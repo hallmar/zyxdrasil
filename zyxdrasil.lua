@@ -111,17 +111,17 @@ function init2()
   end
 
   screen_ind=2
-  show_message("zxcvbn ready.",2)
+  show_message("zyxdrasil ready.",2)
   -- make the default pages
-  os.execute("mkdir -p ".._path.data.."zxcvbn/meta")
-  os.execute("mkdir -p ".._path.data.."zxcvbn/pages")
-  os.execute("mkdir -p ".._path.data.."zxcvbn/tapes")
+  os.execute("mkdir -p ".._path.data.."zyxdrasil/meta")
+  os.execute("mkdir -p ".._path.data.."zyxdrasil/pages")
+  os.execute("mkdir -p ".._path.data.."zyxdrasil/tapes")
   for i=1,10 do
-    os.execute("truncate -s 0 ".._path.data.."zxcvbn/pages/"..i)
+    os.execute("truncate -s 0 ".._path.data.."zyxdrasil/pages/"..i)
   end
-  os.execute(_path.code.."zxcvbn/lib/oscnotify/run.sh &")
-  os.execute(_path.code.."zxcvbn/lib/oscconnect/run.sh &")
-  os.execute(_path.code.."zxcvbn/lib/osccpu/run.sh &")
+  os.execute(_path.code.."zyxdrasil/lib/oscnotify/run.sh &")
+  os.execute(_path.code.."zyxdrasil/lib/oscconnect/run.sh &")
+  os.execute(_path.code.."zyxdrasil/lib/osccpu/run.sh &")
 
   -- load dx7 names
   load_dx7()
@@ -196,15 +196,15 @@ function init2()
   -- bang params
   params:bang()
 
-  if util.file_exists(_path.data.."zxcvbn/meta/load_default") then
-    print(_path.data.."zxcvbn/pset-last.txt")
-    local f=io.open(_path.data.."zxcvbn/pset-last.txt","rb")
+  if util.file_exists(_path.data.."zyxdrasil/meta/load_default") then
+    print(_path.data.."zyxdrasil/pset-last.txt")
+    local f=io.open(_path.data.."zyxdrasil/pset-last.txt","rb")
     local content=f:read("*all")
     f:close()
     print(content)
     if content~=nil and tonumber(content)~=nil then
-      print("zxcvbn: loading default")
-      local default_file=string.format("%szxcvbn/zxcvbn-%02d.pset",_path.data,tonumber(content))
+      print("zyxdrasil: loading default")
+      local default_file=string.format("%zyxdrasil/zyxdrasil-%02d.pset",_path.data,tonumber(content))
       print("default loading: "..default_file)
       params:read(default_file)
       params:set("load_default",3)
@@ -410,9 +410,9 @@ function init2()
     softcut.enable(i,0)
   end
 
-  if util.file_exists(_path.data.."zxcvbn/first") then
-    params:read(_path.data.."zxcvbn/zxcvbn-01.pset")
-    os.execute("rm ".._path.data.."zxcvbn/first")
+  if util.file_exists(_path.data.."zyxdrasil/first") then
+    params:read(_path.data.."zyxdrasil/zyxdrasil-01.pset")
+    os.execute("rm ".._path.data.."zyxdrasil/first")
     params:set("clock_tempo",150)
   end
 
@@ -428,16 +428,16 @@ function init2()
   -- params:set("1scale_mode",2)
 
   --create oilcan folder and move files if it doesn't exist already
-  if (util.file_exists(_path.data.."zxcvbn/oilcan")) == false then
-    util.make_dir(_path.data .. 'zxcvbn/oilcan')
+  if (util.file_exists(_path.data.."zyxdrasil/oilcan")) == false then
+    util.make_dir(_path.data .. 'zyxdrasil/oilcan')
     print("copying oilcan presets")
-    os.execute('cp '.. _path.code .. 'zxcvbn/lib/oilcan_presets/*.oilkit '.. _path.data .. 'zxcvbn/oilcan/')
+    os.execute('cp '.. _path.code .. 'zyxdrasil/lib/oilcan_presets/*.oilkit '.. _path.data .. 'zyxdrasil/oilcan/')
   end
   
 end
 
 function load_dx7()
-  filename=_path.code.."zxcvbn/lib/dx7.json"
+  filename=_path.code.."zyxdrasil/lib/dx7.json"
   if not util.file_exists(filename) then
     print("could not find "..filename)
     do return end
