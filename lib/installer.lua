@@ -20,7 +20,7 @@ function Installer:do_install()
   clock.run(function()
     show_message_text="installing..."
     clock.sleep(1)
-    local install_results=util.os_capture("cd ".._path.code.."zxcvbn/lib/ && chmod +x install.sh && ./install.sh")
+    local install_results=util.os_capture("cd ".._path.code.."zyxdrasil/lib/ && chmod +x install.sh && ./install.sh")
     clock.sleep(1)
     if string.find(install_results,"dpkg was interrupted") then 
       print("correcting installation...")
@@ -64,22 +64,22 @@ function Installer:is_installed()
     do return false end
   end
 
-  if not util.file_exists(_path.code.."zxcvbn/lib/aubiogo/aubiogo") then
+  if not util.file_exists(_path.code.."zyxdrasil/lib/aubiogo/aubiogo") then
     print("INSTALL NEEDED: aubiogo")
     do return false end
   end
 
-  if not util.file_exists(_path.code.."zxcvbn/lib/acrostic/acrostic") then
+  if not util.file_exists(_path.code.."zyxdrasil/lib/acrostic/acrostic") then
     print("INSTALL NEEDED: acrostic")
     do return false end
   end
 
-  if not util.file_exists(_path.code.."zxcvbn/lib/oscconnect/oscconnect") then
+  if not util.file_exists(_path.code.."zyxdrasil/lib/oscconnect/oscconnect") then
     print("INSTALL NEEDED: oscconnect")
     do return false end
   end
 
-  if not util.file_exists(_path.code.."zxcvbn/lib/oscnotify/oscnotify") then
+  if not util.file_exists(_path.code.."zyxdrasil/lib/oscnotify/oscnotify") then
     print("INSTALL NEEDED: oscnotify")
     do return false end
   end
