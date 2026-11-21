@@ -92,7 +92,7 @@ function Archive:load_archive(name)
 end
 
 function Archive:make_archive()
-  local temp_pset="/home/we/dust/data/zxcvbn/temp_pset"
+  local temp_pset="/home/we/dust/data/zyxdrasil/temp_pset"
   params:write(temp_pset)
   local pset_name = params.name
   local name=util.os_capture(string.format("cat %s | sha256sum | head -c 8",temp_pset,pset_num))..pset_name..".zip"
@@ -130,8 +130,8 @@ function Archive:package_audio(fname,path)
   -- local s=util.os_capture(string.format("cd %s && find * -name '%s*' -type f",_path.data.."zxcvbn",filename))
   -- local audio_files=self.fields(s)
   -- for _,v in ipairs(audio_files) do
-  --   if pathname~="/home/we/dust/data/zxcvbn/samples/" then
-  --     os.execute(string.format("cp %s /home/we/dust/data/zxcvbn/samples/",path))
+  --   if pathname~="/home/we/dust/data/zyxdrasil/samples/" then
+  --     os.execute(string.format("cp %s /home/we/dust/data/zyxdrasil/samples/",path))
   --   end
   --   os.execute(string.format("cd %s && zip %s -u %s",_path.data.."zxcvbn",fname,v))
   -- end
@@ -201,9 +201,9 @@ function Archive:remake_pset(fname)
       (string.find(v,".wav") or string.find(v,".flac") or string.find(v,".aif")) then
       local foo=self.string_split(v,":")
       local _,old_fname,_=self.path_split(foo[2])
-      lines[i]=string.format("%s: /home/we/dust/data/zxcvbn/samples/%s",foo[1],old_fname)
+      lines[i]=string.format("%s: /home/we/dust/data/zyxdrasil/samples/%s",foo[1],old_fname)
       -- copy over the sample to the samples folder
-      local cmd=string.format("cp %s /home/we/dust/data/zxcvbn/samples/%s",foo[2],old_fname)
+      local cmd=string.format("cp %s /home/we/dust/data/zyxdrasil/samples/%s",foo[2],old_fname)
       print(cmd)
       os.execute(cmd)
     end

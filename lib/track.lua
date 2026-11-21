@@ -1101,7 +1101,7 @@ end
 function Track:oilcan_new_kit_file()
   local f
   for i=1,999 do
-    f = '/home/we/dust/data/zxcvbn/oilcan/oilkit-'..i
+    f = '/home/we/dust/data/zyxdrasil/oilcan/oilkit-'..i
     if not util.file_exists(f) then
       os.execute('touch '..f)
       self:oilcan_save_kit(f) --save the current settings to the file first so when loading it we dont throw an error

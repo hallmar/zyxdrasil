@@ -97,7 +97,7 @@ Engine_Zxcvbn : CroneEngine {
                 msg[21],msg[22]
         ); }, '/amplitude'));
 
-        dx7syn = ("/home/we/dust/code/zxcvbn/lib/DX7.scd").load;
+        dx7syn = ("/home/we/dust/code/zyxdrasil/lib/DX7.scd").load;
         context.server.sync;
 
         // mixer

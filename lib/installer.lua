@@ -38,7 +38,7 @@ function Installer:is_installed()
   audiowaveform="audiowaveform"
   local foo=util.os_capture(audiowaveform.." --help")
   if not string.find(foo,"Options") then
-    audiowaveform="/home/we/dust/code/zxcvbn/lib/audiowaveform"
+    audiowaveform="/home/we/dust/code/zyxdrasil/lib/audiowaveform"
   end
   foo=util.os_capture(audiowaveform.." --help")
   if not string.find(foo,"Options") then

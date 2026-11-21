@@ -22,8 +22,8 @@
 -- see zxcvbn.norns.online
 --    for further help.
 --
-if not string.find(package.cpath,"/home/we/dust/code/zxcvbn/lib/") then
-  package.cpath=package.cpath..";/home/we/dust/code/zxcvbn/lib/?.so"
+if not string.find(package.cpath,"/home/we/dust/code/zyxdrasil/lib/") then
+  package.cpath=package.cpath..";/home/we/dust/code/zyxdrasil/lib/?.so"
 end
 json=require("cjson")
 parse_chain=include("lib/parse_chain")
@@ -130,7 +130,7 @@ function init2()
   audiowaveform="audiowaveform"
   local foo=util.os_capture(audiowaveform.." --help")
   if not string.find(foo,"Options") then
-    audiowaveform="/home/we/dust/code/zxcvbn/lib/audiowaveform"
+    audiowaveform="/home/we/dust/code/zyxdrasil/lib/audiowaveform"
   end
 
   -- get the mx.samples availability
