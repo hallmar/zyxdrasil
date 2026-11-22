@@ -1,4 +1,4 @@
-module github.com/schollz/zxcvbn/lib/oscconnect
+module github.com/schollz/zyxdrasil/lib/oscconnect
 
 go 1.18
 

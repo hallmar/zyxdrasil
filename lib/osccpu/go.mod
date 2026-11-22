@@ -1,4 +1,4 @@
-module github.com/schollz/zxcvbn/lib/osccpu
+module github.com/schollz/zyxdrasil/lib/osccpu
 
 go 1.19
 

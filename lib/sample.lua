@@ -10,12 +10,12 @@ end
 
 function Sample:init()
   self.dec_to_hex={"0","1","2","3","4","5","6","7","8","9","A","B","C","D","E","F"}
-  if not util.file_exists(_path.data.."zxcvbn/dats/") then
-    os.execute("mkdir -p ".._path.data.."zxcvbn/dats/")
-    os.execute("mkdir -p ".._path.data.."zxcvbn/cursors/")
-    os.execute("mkdir -p ".._path.data.."zxcvbn/pngs/")
+  if not util.file_exists(_path.data.."zyxdrasil/dats/") then
+    os.execute("mkdir -p ".._path.data.."zyxdrasil/dats/")
+    os.execute("mkdir -p ".._path.data.."zyxdrasil/cursors/")
+    os.execute("mkdir -p ".._path.data.."zyxdrasil/pngs/")
   end
-  self.path_to_pngs=_path.data.."zxcvbn/pngs/"
+  self.path_to_pngs=_path.data.."zyxdrasil/pngs/"
 
   -- initialize debouncer
   self.debounce_fn={}
@@ -57,7 +57,7 @@ function Sample:load_sample(path,is_melodic,slices)
   end
 
   -- create dat file
-  self.path_to_dat=_path.data.."zxcvbn/dats/"..self.filename..".dat"
+  self.path_to_dat=_path.data.."zyxdrasil/dats/"..self.filename..".dat"
   if not util.file_exists(self.path_to_dat) then
     local delete_temp=false
     local filename=self.path
@@ -149,7 +149,7 @@ function Sample:get_onsets()
   show_message("determing onsets",4)
   print(self.slice_num)
   show_progress(0)
-  self.path_to_cursors=_path.data.."/zxcvbn/cursors/"..self.filename.."_"..self.slice_num..".cursors"
+  self.path_to_cursors=_path.data.."/zyxdrasil/cursors/"..self.filename.."_"..self.slice_num..".cursors"
   -- try to load the cached cursors
   if util.file_exists(self.path_to_cursors) then
     print("sample: loading existing cursors")
@@ -170,7 +170,7 @@ function Sample:get_onsets()
   -- gather the onsets
   print("executing")
   
-  os.execute(_path.code.."zxcvbn/lib/aubiogo/aubiogo --id "..self.id.." --filename '"..self.path.."' --num "..self.slice_num.." &")
+  os.execute(_path.code.."zyxdrasil/lib/aubiogo/aubiogo --id "..self.id.." --filename '"..self.path.."' --num "..self.slice_num.." &")
   print("executed")
 end
 

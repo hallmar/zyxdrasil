@@ -1,7 +1,8 @@
--- zxcvbn v3.0.2
+-- zyxdrasil 1.0.0
+-- based on zyxdrasil 3.0.1
 --
 --
--- zxcvbn.norns.online
+-- zyxdrasil.norns.online
 --
 --
 --
@@ -19,7 +20,7 @@
 -- tab toggles sample mode
 -- ctrl+s saves and parses
 --
--- see zxcvbn.norns.online
+-- see zyxdrasil.norns.online
 --    for further help.
 --
 if not string.find(package.cpath,"/home/we/dust/code/zyxdrasil/lib/") then
@@ -32,6 +33,7 @@ vterm_=include("lib/vterm")
 sample_=include("lib/sample")
 viewselect_=include("lib/viewselect")
 installer_=include("lib/installer")
+project_=include("lib/project")
 tracker_=include("lib/tracker")
 mixer_=include("lib/mixer")
 softsample_=include("lib/softsample")
@@ -53,7 +55,7 @@ softcut_renders={{},{},{}}
 softcut_rendering={false,false,false,false,false,false}
 softcut_enabled=false
 local fverb_so="/home/we/.local/share/SuperCollider/Extensions/fverb/Fverb.so"
-engine.name=util.file_exists(fverb_so) and "Zxcvbn" or nil
+engine.name="zyxdrasil" or nil
 
 vterm_clipboard = {} --add general clipboard to enable copy paste between tracks
 vterm_clipboard_all ={} --add clipboard for all of the text for a track
@@ -68,21 +70,13 @@ norns_keyboard=0
 function init()
   -- check if engine file exists
   Needs_Restart=false
-  if not util.file_exists(fverb_so) then
-    print("building Fverb...")
-    util.os_capture("cd ".._path.code.."zxcvbn/lib/ignore && ./build.sh")
-    util.os_capture("cp -r " .._path.code.."zxcvbn/lib/ignore/fverb/build /home/we/.local/share/SuperCollider/Extensions/fverb")
-    print("installed Fverb")
-    Needs_Restart=true
-  end
-  Restart_Message=UI.Message.new{"please restart norns"}
-  if Needs_Restart then redraw() return end
   -- rest of init()
   
   -- setup screens
   screens={}
   screen_ind=1
   table.insert(screens,installer_:new())
+  table.insert(screens,project_:new())
   table.insert(screens,tracker_:new())
   table.insert(screens,mixer_:new())
 
@@ -111,17 +105,17 @@ function init2()
   end
 
   screen_ind=2
-  show_message("zxcvbn ready.",2)
+  show_message("zyxdrasil ready.",2)
   -- make the default pages
-  os.execute("mkdir -p ".._path.data.."zxcvbn/meta")
-  os.execute("mkdir -p ".._path.data.."zxcvbn/pages")
-  os.execute("mkdir -p ".._path.data.."zxcvbn/tapes")
+  os.execute("mkdir -p ".._path.data.."zyxdrasil/meta")
+  os.execute("mkdir -p ".._path.data.."zyxdrasil/pages")
+  os.execute("mkdir -p ".._path.data.."zyxdrasil/tapes")
   for i=1,10 do
-    os.execute("truncate -s 0 ".._path.data.."zxcvbn/pages/"..i)
+    os.execute("truncate -s 0 ".._path.data.."zyxdrasil/pages/"..i)
   end
-  os.execute(_path.code.."zxcvbn/lib/oscnotify/run.sh &")
-  os.execute(_path.code.."zxcvbn/lib/oscconnect/run.sh &")
-  os.execute(_path.code.."zxcvbn/lib/osccpu/run.sh &")
+  os.execute(_path.code.."zyxdrasil/lib/oscnotify/run.sh &")
+  os.execute(_path.code.."zyxdrasil/lib/oscconnect/run.sh &")
+  os.execute(_path.code.."zyxdrasil/lib/osccpu/run.sh &")
 
   -- load dx7 names
   load_dx7()
@@ -141,7 +135,7 @@ function init2()
   end
 
   -- add major parameters
-  params:add_separator("zxcvbn","zxcvbn") --add separator if some mod is adding menu items
+  params:add_separator("zyxdrasil","zyxdrasil") --add separator if some mod is adding menu items
   params_meta()
   add_midi_devs()
   params_midi()
@@ -196,15 +190,15 @@ function init2()
   -- bang params
   params:bang()
 
-  if util.file_exists(_path.data.."zxcvbn/meta/load_default") then
-    print(_path.data.."zxcvbn/pset-last.txt")
-    local f=io.open(_path.data.."zxcvbn/pset-last.txt","rb")
+  if util.file_exists(_path.data.."zyxdrasil/meta/load_default") then
+    print(_path.data.."zyxdrasil/pset-last.txt")
+    local f=io.open(_path.data.."zyxdrasil/pset-last.txt","rb")
     local content=f:read("*all")
     f:close()
     print(content)
     if content~=nil and tonumber(content)~=nil then
-      print("zxcvbn: loading default")
-      local default_file=string.format("%szxcvbn/zxcvbn-%02d.pset",_path.data,tonumber(content))
+      print("zyxdrasil: loading default")
+      local default_file=string.format("%zyxdrasil/zyxdrasil-%02d.pset",_path.data,tonumber(content))
       print("default loading: "..default_file)
       params:read(default_file)
       params:set("load_default",3)
@@ -321,7 +315,7 @@ function init2()
           local content=f:read("*a") -- *a or *all reads the whole file
           f:close()
           tracks[id]:load_text(content)
-        elseif path==_path.data.."zxcvbn/pages/all" then
+        elseif path==_path.data.."zyxdrasil/pages/all" then
           local f=io.open(path,"rb") -- r read mode and b binary mode
           if not f then return nil end
           local content=f:read("*a") -- *a or *all reads the whole file
@@ -410,9 +404,9 @@ function init2()
     softcut.enable(i,0)
   end
 
-  if util.file_exists(_path.data.."zxcvbn/first") then
-    params:read(_path.data.."zxcvbn/zxcvbn-01.pset")
-    os.execute("rm ".._path.data.."zxcvbn/first")
+  if util.file_exists(_path.data.."zyxdrasil/first") then
+    params:read(_path.data.."zyxdrasil/zyxdrasil-01.pset")
+    os.execute("rm ".._path.data.."zyxdrasil/first")
     params:set("clock_tempo",150)
   end
 
@@ -428,16 +422,16 @@ function init2()
   -- params:set("1scale_mode",2)
 
   --create oilcan folder and move files if it doesn't exist already
-  if (util.file_exists(_path.data.."zxcvbn/oilcan")) == false then
-    util.make_dir(_path.data .. 'zxcvbn/oilcan')
+  if (util.file_exists(_path.data.."zyxdrasil/oilcan")) == false then
+    util.make_dir(_path.data .. 'zyxdrasil/oilcan')
     print("copying oilcan presets")
-    os.execute('cp '.. _path.code .. 'zxcvbn/lib/oilcan_presets/*.oilkit '.. _path.data .. 'zxcvbn/oilcan/')
+    os.execute('cp '.. _path.code .. 'zyxdrasil/lib/oilcan_presets/*.oilkit '.. _path.data .. 'zyxdrasil/oilcan/')
   end
   
 end
 
 function load_dx7()
-  filename=_path.code.."zxcvbn/lib/dx7.json"
+  filename=_path.code.."zyxdrasil/lib/dx7.json"
   if not util.file_exists(filename) then
     print("could not find "..filename)
     do return end
@@ -480,7 +474,7 @@ function reset_clocks()
   tli:reset()
 end
 
-function keyboard.code(k,v)
+function keyboard.code(k,v) --here lots of stuff happens, for example switching screens!!
   -- print(codes_keyboard[k])
   if string.find(k,"CTRL") then
     ctrl_on=v>0
@@ -552,6 +546,23 @@ function keyboard.code(k,v)
   k=shift_on and "SHIFT+"..k or k
   k=ctrl_on and "CTRL+"..k or k
   k=alt_on and "ALT+"..k or k
+  if k=="ALT+LEFT" then
+    if v==1 then
+      if screen_ind==3 then
+        screen_ind=2
+      end
+      print(screen_ind)
+    end
+    do return end
+  elseif k=="ALT+RIGHT" then 
+    if v==1 then
+      if screen_ind==2 then
+        screen_ind=3
+      end
+      print(screen_ind)
+    end
+    do return end
+  end
   if k:sub(1,5)=="CTRL+" and tonumber(k:sub(6))~=nil then
     if v==1 then
       local track=tonumber(k:sub(6))
@@ -601,11 +612,11 @@ elseif k=="CTRL+SPACE" then
     do return end
   elseif k=="CTRL+L" then
     if v==1 then
-      if screen_ind==2 then
-        screen_ind=3
+      if screen_ind==3 then
+        screen_ind=4
         engine.mixer(1)
-      elseif screen_ind==3 then
-        screen_ind=2
+      elseif screen_ind==4 then
+        screen_ind=3
         engine.mixer(0)
       end
       print(screen_ind)
@@ -892,9 +903,9 @@ function params_meta()
   params:add_option("load_default","load default on startup",{"n/a","no","yes"},1)
   params:set_action("load_default",function(x)
     if x==2 then
-      os.execute("rm ".._path.data.."zxcvbn/meta/load_default")
+      os.execute("rm ".._path.data.."zyxdrasil/meta/load_default")
     elseif x==3 then
-      os.execute("touch ".._path.data.."zxcvbn/meta/load_default")
+      os.execute("touch ".._path.data.."zyxdrasil/meta/load_default")
     end
   end)
   archive_:new()
@@ -1286,7 +1297,7 @@ f5c4 d5 - - - . d5 c5a4
  
 ]])
 
-  params:set("4sample_file",_path.data.."zxcvbn/samples/AP2_Kick_Snare_Loop_135_Jack_key_bpm135_beats32_.flac")
+  params:set("4sample_file",_path.data.."zyxdrasil/samples/AP2_Kick_Snare_Loop_135_Jack_key_bpm135_beats32_.flac")
   params:set("4drive",0.1)
   params:set("4db",-20)
   tracks[4]:load_text([[
@@ -1303,7 +1314,7 @@ pattern c
 2 x13 n1 v-1 24 h90
  
   ]])
-  params:set("5sample_file",_path.data.."zxcvbn/samples/Diver_Break_172_PL_key_bpm172_beats8_.flac")
+  params:set("5sample_file",_path.data.."zyxdrasil/samples/Diver_Break_172_PL_key_bpm172_beats8_.flac")
   params:set("5drive",0.2)
   params:set("5db",-18)
   tracks[5]:load_text([[
@@ -1311,7 +1322,7 @@ pattern c
  
   ]])
 
-  params:set("6sample_file",_path.data.."zxcvbn/samples/whatislove_bpm150.flac")
+  params:set("6sample_file",_path.data.."zyxdrasil/samples/whatislove_bpm150.flac")
   params:set("6db",-18)
   tracks[6]:load_text([[
 chain a

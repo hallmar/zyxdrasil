@@ -1,10 +1,11 @@
-// Engine_Zxcvbn
+// Engine_zyxdrasil 
+// based on the zyxdrasil engine
 
 
 // Inherit methods from CroneEngine
-Engine_Zxcvbn : CroneEngine {
+Engine_zyxdrasil : CroneEngine {
 
-    // Zxcvbn specific v0.1.0
+    // zyxdrasil specific v0.1.0
     var buses;
     var syns;
     var nons; // notes on
@@ -16,7 +17,7 @@ Engine_Zxcvbn : CroneEngine {
     var ouroboro;
     var dx7syn;
     var bufsDelay;
-    // Zxcvbn ^
+    // zyxdrasil ^
 
     *new { arg context, doneCallback;
         ^super.new(context, doneCallback);
@@ -66,7 +67,7 @@ Engine_Zxcvbn : CroneEngine {
     }
 
     alloc {
-        // Zxcvbn specific v0.0.1
+        // zyxdrasil specific v0.0.1
         var s=context.server;
 
 
@@ -816,7 +817,7 @@ Engine_Zxcvbn : CroneEngine {
 
         //passersby/zassersby
         //split the two different envelope modes into two different synthdefs because
-        //1. easier to trigger and kill each note via the voice allocation method of zxcvbn
+        //1. easier to trigger and kill each note via the voice allocation method of zyxdrasil
         //2. it saves some cpu power by not defining and running 3 filters at a time. Instead its 1 filter for lpg and 2 for ASR
         SynthDef("passersby_asr",{
 
@@ -1257,19 +1258,19 @@ Engine_Zxcvbn : CroneEngine {
             snd2 = snd2 + PitchShift.ar(snd, 0.13, 2,0,1,1*shimmer/2);
             snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
             snd2 = snd2 + PitchShift.ar(snd, 0.1, 8,0,1,0.125*shimmer/2);
-            snd2 = Fverb.ar(snd2[0],snd2[1],
-                predelay: predelay,
-                input_amount: input_amount,
-                input_lowpass_cutoff: input_lowpass_cutoff,
-                input_highpass_cutoff: input_highpass_cutoff,
-                input_diffusion_1: input_diffusion_1,
-                input_diffusion_2: input_diffusion_2,
-                tail_density: tail_density,
-                decay: decay,
-                damping: damping,
-                modulator_frequency: modulator_frequency,
-                modulator_depth: modulator_depth,
-            );
+            // snd2 = ZitaReverb.ar(snd2[0],snd2[1], //fverb used to be here btw
+            //    predelay: predelay,
+            //    input_amount: input_amount,
+            //    input_lowpass_cutoff: input_lowpass_cutoff,
+            //    input_highpass_cutoff: input_highpass_cutoff,
+            //    input_diffusion_1: input_diffusion_1,
+            //    input_diffusion_2: input_diffusion_2,
+            //    tail_density: tail_density,
+            //    decay: decay,
+            //    damping: damping,
+             //   modulator_frequency: modulator_frequency,
+            //    modulator_depth: modulator_depth,
+          //  );
             // snd2 = DelayC.ar(snd2, 0.2, SinOsc.ar(0.3, [0, pi]).linlin(-1,1,0,0.001));
             // snd2 = CombN.ar(snd2, 0.1, {Rand(0.01,0.099)}!32, 0.1+(tail*2));
             // snd2 = SplayAz.ar(2, snd2);
@@ -1372,17 +1373,17 @@ Engine_Zxcvbn : CroneEngine {
             buses.put("bus"++i,Bus.audio(s,2));
         });
         context.server.sync;
-        ouroboro=Ouroboro.new(context.server,buses.at("busTape"));
+        ouroboro=OuroboroZyx.new(context.server,buses.at("busTape"));
         context.server.sync;
 
-        mx = MxSamplesZ(Server.default,100,buses.at("busCompressible").index,buses.at("busNotCompressible").index,buses.at("busCompressing"),buses.at("busReverb"),buses.at("busTape"),buses.at("busDelay"));
+        mx = MxSamplesZyx(Server.default,100,buses.at("busCompressible").index,buses.at("busNotCompressible").index,buses.at("busCompressing"),buses.at("busReverb"),buses.at("busTape"),buses.at("busDelay"));
         context.server.sync;
         syns.put("main",Synth.new(\main,[\tape_buf,bufs.at("tape"),\outBus,0,\sidechain_mult,8,\inBus,buses.at("busCompressible"),\inBusNSC,buses.at("busNotCompressible"),\inSC,buses.at("busCompressing"),\delay_bufs,bufsDelay,\inDelay,buses.at("busDelay")]));
         NodeWatcher.register(syns.at("main"));
         context.server.sync;
         this.reverbOn(0);
         context.server.sync;
-        ouroboro=Ouroboro.new(context.server,buses.at("busTape"),syns.at("main"));
+        ouroboro=OuroboroZyx.new(context.server,buses.at("busTape"),syns.at("main"));
         context.server.sync;
 
         syns.put("audioInL",Synth.new("defAudioIn",[ch:0,
@@ -2240,7 +2241,7 @@ Engine_Zxcvbn : CroneEngine {
             });
         });
 
-        // ^ Zxcvbn specific
+        // ^ zyxdrasil specific
 
 
         // <ouroboro>
@@ -2383,7 +2384,7 @@ Engine_Zxcvbn : CroneEngine {
     }
 
     free {
-        // Zxcvbn Specific v0.0.1
+        // zyxdrasil Specific v0.0.1
         // free dx7
         dx7syn.value(2);
         bufs.keysValuesDo({ arg buf, val;
@@ -2401,6 +2402,6 @@ Engine_Zxcvbn : CroneEngine {
         dx7syn.free;
         ouroboro.free;
         bufsDelay.do(_.free);
-        // ^ Zxcvbn specific
+        // ^ zyxdrasil specific
     }
 }

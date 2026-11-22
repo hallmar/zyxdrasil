@@ -138,7 +138,7 @@ function VTerm:save()
 
   -- save all
   debounce_fn["save_all"]={3,function() 
-    local f=io.open(_path.data.."zxcvbn/pages/"..self.id,"w")
+    local f=io.open(_path.data.."zyxdrasil/pages/"..self.id,"w")
     io.output(f)
     io.write(self.text)
     io.close(f)
@@ -147,7 +147,7 @@ function VTerm:save()
     for i=2,10 do 
       s=string.format("%s\n\n###\n\n%s",s,(tracks[i].states[1].text or ""))
     end
-    local f=io.open(_path.data.."zxcvbn/pages/all","w")
+    local f=io.open(_path.data.."zyxdrasil/pages/all","w")
     io.output(f)
     io.write(s)
     io.close(f)      
@@ -375,11 +375,11 @@ function VTerm:keyboard(k,v)
     if v==1 then
       -- do explode
       if tracks[self.id].tli~=nil then
-        local f=io.open(_path.data.."zxcvbn/tli.json","w")
+        local f=io.open(_path.data.."zyxdrasil/tli.json","w")
         io.output(f)
         io.write(json.encode(tracks[self.id].tli))
         io.close(f)
-        os.execute(_path.code.."zxcvbn/lib/acrostic/acrostic --in ".._path.data.."zxcvbn/tli.json --out ".._path.data.."zxcvbn/pages/")
+        os.execute(_path.code.."zyxdrasil/lib/acrostic/acrostic --in ".._path.data.."zyxdrasil/tli.json --out ".._path.data.."zyxdrasil/pages/")
       end
     end
   elseif k=="CTRL+T" or k=="CTRL+L" then

@@ -195,7 +195,7 @@ function Track:init()
     end
   end
 
-  params:add_file(self.id..'target_file','OPEN', _path.data .. 'zxcvbn/oilcan/default-1.oilkit')
+  params:add_file(self.id..'target_file','OPEN', _path.data .. 'zyxdrasil/oilcan/default-1.oilkit')
 	params:set_action(self.id..'target_file', function() self:oilcan_load_kit() end)
   params:add_binary(self.id.."save_kit","save kit")
 	params:set_action(self.id.."save_kit", function() self:oilcan_save_kit() end)
@@ -1139,7 +1139,7 @@ function Track:dumps()
   end
   data.state=self.state
   data.lseq=self.lseq.d
-  engine.loop_save(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
+  engine.loop_save(self.id,_path.data.."zyxdrasil/tapes/"..params:get("random_string").."_")
   return json.encode(data)
 end
 
@@ -1157,7 +1157,7 @@ function Track:loads(s)
       end
     end
   end
-  engine.loop_load(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
+  engine.loop_load(self.id,_path.data.."zyxdrasil/tapes/"..params:get("random_string").."_")
   self.state=data.state
   if data.lseq~=nil then
     self.lseq.d=data.lseq

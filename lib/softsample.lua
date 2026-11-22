@@ -21,7 +21,7 @@ function SoftSample:init()
     return random_string(length-1)..charset[math.random(1,#charset)]
   end
 
-  self.path_to_save=_path.data.."zxcvbn/softcut/"
+  self.path_to_save=_path.data.."zyxdrasil/softcut/"
   os.execute("mkdir -p "..self.path_to_save)
   self.path_to_save=self.path_to_save..random_string(6)..self.id..".wav"
 
@@ -62,7 +62,7 @@ function SoftSample:get_onsets()
   self:write_wav()
 
   debounce_fn[self.id.."onsets"]={1,function()
-    os.execute(_path.code.."zxcvbn/lib/aubiogo/aubiogo --id "..self.id.." --filename '"..self.path_to_save.."' --num 16 --rm &")
+    os.execute(_path.code.."zyxdrasil/lib/aubiogo/aubiogo --id "..self.id.." --filename '"..self.path_to_save.."' --num 16 --rm &")
   end}
 end
 

@@ -55,7 +55,7 @@ function ViewSelect:init()
   self.k3_hold_time=20
   self.k3_hold_min=5
   self.debounce_regen=0
-  self.path_to_pngs=_path.data.."zxcvbn/pngs/"
+  self.path_to_pngs=_path.data.."zyxdrasil/pngs/"
   self:regen("/home/we/dust/audio/")
 end
 
@@ -239,7 +239,7 @@ function ViewSelect:get_render()
     self.attempting_render[self.path]=true
     self.attempting_render2[self.path]=nil
     self.pathname,self.filename,self.ext=string.match(self.path,"(.-)([^\\/]-%.?([^%.\\/]*))$")
-    self.path_to_dat=_path.data.."zxcvbn/dats/"..self.filename..".dat"
+    self.path_to_dat=_path.data.."zyxdrasil/dats/"..self.filename..".dat"
     if not util.file_exists(self.path_to_dat) then
 	    local delete_temp=false
 	    local filename=self.path

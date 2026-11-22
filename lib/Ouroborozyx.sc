@@ -1,4 +1,4 @@
-Ouroboro {
+OuroboroZyx {
 	var server;
 	var synRecord;
 	var bu1Record;

@@ -52,9 +52,9 @@ function Archive:init()
     return lines
   end
 
-  os.execute("mkdir -p ".._path.data.."zxcvbn/archives")
-  os.execute("mkdir -p ".._path.data.."zxcvbn/samples")
-  params:add_file("load_archive","load archive",_path.data.."zxcvbn/archives/")
+  os.execute("mkdir -p ".._path.data.."zyxdrasil/archives")
+  os.execute("mkdir -p ".._path.data.."zyxdrasil/samples")
+  params:add_file("load_archive","load archive",_path.data.."zyxdrasil/archives/")
   params:set_action("load_archive",function(x)
     if string.find(x,".zip") then
       _,fname,_=self.path_split(x)
@@ -67,7 +67,7 @@ function Archive:init()
     if v==1 then
       params:set("make_archive",0,false)
       params:set("archive_info","")
-      params:set("load_archive",_path.data.."zxcvbn/archives/",true)
+      params:set("load_archive",_path.data.."zyxdrasil/archives/",true)
       local fname=self:make_archive()
       if fname~=nil then
         params:set("archive_info","saved "..fname)
@@ -80,15 +80,15 @@ end
 
 function Archive:load_archive(name)
   print("loading archive: "..name)
-  local path=_path.data.."zxcvbn/archives/"..name
+  local path=_path.data.."zyxdrasil/archives/"..name
   if not util.file_exists(path) then
     print("loading archive: archive not found")
     do return end
   end
-  os.execute("cp "..path.." ".._path.data.."zxcvbn/")
-  os.execute("cd ".._path.data.."zxcvbn".." && unzip -o "..name)
-  os.execute("rm ".._path.data.."zxcvbn/"..name)
-  params:read(_path.data.."zxcvbn/temp_pset")
+  os.execute("cp "..path.." ".._path.data.."zyxdrasil/")
+  os.execute("cd ".._path.data.."zyxdrasil".." && unzip -o "..name)
+  os.execute("rm ".._path.data.."zyxdrasil/"..name)
+  params:read(_path.data.."zyxdrasil/temp_pset")
 end
 
 function Archive:make_archive()
@@ -102,8 +102,8 @@ function Archive:make_archive()
 end
 
 function Archive:dump(fname,pset)
-  local path_final=_path.data.."zxcvbn/archives/"..fname
-  local path=_path.data.."zxcvbn/"..fname
+  local path_final=_path.data.."zyxdrasil/archives/"..fname
+  local path=_path.data.."zyxdrasil/"..fname
   if util.file_exists(path_final) then
     os.execute("cp "..path_final.." "..path)
   end
@@ -120,42 +120,42 @@ function Archive:dump(fname,pset)
 
   self:package_tapes(fname)
 
-  os.execute("mv "..path.." ".._path.data.."zxcvbn/archives")
+  os.execute("mv "..path.." ".._path.data.."zyxdrasil/archives")
 end
 
 function Archive:package_audio(fname,path)
   local pathname,filename,ext=self.path_split(path)
-  os.execute(string.format("cd %s && zip %s -u samples/%s",_path.data.."zxcvbn",fname,filename))
+  os.execute(string.format("cd %s && zip %s -u samples/%s",_path.data.."zyxdrasil",fname,filename))
   -- pathname=self.trim(pathname)
-  -- local s=util.os_capture(string.format("cd %s && find * -name '%s*' -type f",_path.data.."zxcvbn",filename))
+  -- local s=util.os_capture(string.format("cd %s && find * -name '%s*' -type f",_path.data.."zyxdrasil",filename))
   -- local audio_files=self.fields(s)
   -- for _,v in ipairs(audio_files) do
   --   if pathname~="/home/we/dust/data/zyxdrasil/samples/" then
   --     os.execute(string.format("cp %s /home/we/dust/data/zyxdrasil/samples/",path))
   --   end
-  --   os.execute(string.format("cd %s && zip %s -u %s",_path.data.."zxcvbn",fname,v))
+  --   os.execute(string.format("cd %s && zip %s -u %s",_path.data.."zyxdrasil",fname,v))
   -- end
 end
 
 
 function Archive:package_psets(fname,pset)
-  local s=util.os_capture(string.format("cd %s && find * -name '%s*' -type f",_path.data.."zxcvbn",pset))
+  local s=util.os_capture(string.format("cd %s && find * -name '%s*' -type f",_path.data.."zyxdrasil",pset))
   local pset_files=self.fields(s)
   local pset_lines={}
   local pset_lines=self:remake_pset(pset)
   for _,v in ipairs({pset,pset..".json"}) do
-    os.execute(string.format("cd %s && zip %s -u %s",_path.data.."zxcvbn",fname,v))
+    os.execute(string.format("cd %s && zip %s -u %s",_path.data.."zyxdrasil",fname,v))
   end
   return pset_lines
 end
 
 function Archive:package_tapes(fname)
-  local cmd=string.format("cd %s && find * -name '%s*' -type f",_path.data.."zxcvbn/tapes",params:get("random_string"))
+  local cmd=string.format("cd %s && find * -name '%s*' -type f",_path.data.."zyxdrasil/tapes",params:get("random_string"))
   print(cmd)
   local s=util.os_capture(cmd)
   local files=self.fields(s)
   for _,v in ipairs(files) do
-    os.execute(string.format("cd %s && zip %s -u tapes/%s",_path.data.."zxcvbn",fname,v))
+    os.execute(string.format("cd %s && zip %s -u tapes/%s",_path.data.."zyxdrasil",fname,v))
   end
 end
 
@@ -170,10 +170,10 @@ function Archive:get_lines(fname)
 end
 
 function Archive:get_psets()
-  local s=util.os_capture(string.format("cd %s && find * -name '*.pset' -type f",_path.data.."zxcvbn"))
+  local s=util.os_capture(string.format("cd %s && find * -name '*.pset' -type f",_path.data.."zyxdrasil"))
   local psets={}
   for _,v in ipairs(self.fields(s)) do
-    local ss=util.os_capture(string.format("cd %s && head -n1 %s",_path.data.."zxcvbn",v))
+    local ss=util.os_capture(string.format("cd %s && head -n1 %s",_path.data.."zyxdrasil",v))
     local foo=string.split(v,".pset")
     foo=string.split(foo[1],"-")
     local num=tonumber(foo[#foo])
@@ -184,17 +184,17 @@ function Archive:get_psets()
 end
 
 function Archive:get_archives()
-  local s=util.os_capture(string.format("cd %s && find * -name '*.zip' -type f",_path.data.."zxcvbn"))
+  local s=util.os_capture(string.format("cd %s && find * -name '*.zip' -type f",_path.data.."zyxdrasil"))
   return self.fields(s)
 end
 
 function Archive:get_list(fname)
-  local s=util.os_capture(string.format("cd %s && zipinfo -1 %s",_path.data.."zxcvbn",fname))
+  local s=util.os_capture(string.format("cd %s && zipinfo -1 %s",_path.data.."zyxdrasil",fname))
   return self.fields(s)
 end
 
 function Archive:remake_pset(fname)
-  local lines=self:get_lines(_path.data.."zxcvbn/"..fname)
+  local lines=self:get_lines(_path.data.."zyxdrasil/"..fname)
 
   for i,v in ipairs(lines) do
     if string.find(v,"sample_file") and
@@ -209,7 +209,7 @@ function Archive:remake_pset(fname)
     end
   end
 
-  local f=io.open(_path.data.."zxcvbn/"..fname,"w")
+  local f=io.open(_path.data.."zyxdrasil/"..fname,"w")
   io.output(f)
   io.write(table.concat(lines,"\n"))
   io.close()

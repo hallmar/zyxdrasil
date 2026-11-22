@@ -2,7 +2,7 @@
 
 sudo apt update
 sudo apt-get install -y --no-install-recommends zip unzip libavcodec-dev libavformat-dev
-wget -q https://github.com/schollz/zxcvbn/releases/download/assets/release.tar.gz
+wget -q https://github.com/schollz/zyxdrasil/releases/download/assets/release.tar.gz
 tar -xzf release.tar.gz
 rm -f release.tar.gz
 chmod +x aubiogo/aubiogo
@@ -11,12 +11,12 @@ chmod +x oscnotify/oscnotify
 chmod +x acrostic/acrostic
 
 ## install audiowaveform
-wget https://github.com/schollz/zxcvbn/releases/download/assets/audiowaveform.tar.gz
+wget https://github.com/schollz/zyxdrasil/releases/download/assets/audiowaveform.tar.gz
 tar -xvzf audiowaveform.tar.gz 
 rm audiowaveform.tar.gz
 
 ## install aubio
-wget https://github.com/schollz/zxcvbn/releases/download/assets/aubio.tar.gz
+wget https://github.com/schollz/zyxdrasil/releases/download/assets/aubio.tar.gz
 tar -xvzf aubio.tar.gz
 sudo cp aubio/libaubio.a /usr/local/lib/
 sudo cp aubio/libaubio.so /usr/local/lib/
@@ -29,7 +29,7 @@ rm -rf aubio.tar.gz
 
 # install first data folder
 cd ~/dust/data/
-wget https://github.com/schollz/zxcvbn/releases/download/assets/zxcvbn_v2.tar.gz
-tar -xvzf zxcvbn_v2.tar.gz
-rm zxcvbn_v2.tar.gz
+wget https://github.com/schollz/zyxdrasil/releases/download/assets/zyxdrasil_v2.tar.gz
+tar -xvzf zyxdrasil_v2.tar.gz
+rm zyxdrasil_v2.tar.gz
 

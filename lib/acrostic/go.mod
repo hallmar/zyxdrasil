@@ -1,4 +1,4 @@
-module github.com/schollz/zxcvbn/lib/acrostic
+module github.com/schollz/zyxdrasil/lib/acrostic
 
 go 1.18
 

@@ -1,4 +1,4 @@
-module github.com/schollz/zxcvbnm/lib/oscnotify
+module github.com/schollz/zyxdrasilm/lib/oscnotify
 
 go 1.18
 
