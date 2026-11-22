@@ -1248,36 +1248,121 @@ Engine_zyxdrasil : CroneEngine {
             Out.ar(0,Silent.ar());
         }).send(context.server);
 
+		// modified version of @khoin's implementation of dattorros reverb (thank you!)
+		// https://github.com/khoin/dx463-final/blob/b863d1982d34823f8f39df9b92e3ea948c8243c0/sdefs.sc#L150
         SynthDef("reverb1", {
+			
             arg shimmer=1,predelay=20,input_amount=100,input_lowpass_cutoff=10000,
             input_highpass_cutoff=100,input_diffusion_1=75,input_diffusion_2=62.5,
-            tail_density=70,decay=50,damping=5500,modulator_frequency=1,modulator_depth=0.1;
-            var snd, snd2;
-            snd = In.ar(\in.kr(0), 2);
-            snd2 = DelayN.ar(snd, 0.03, 0.03);
-            snd2 = snd2 + PitchShift.ar(snd, 0.13, 2,0,1,1*shimmer/2);
-            snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
-            snd2 = snd2 + PitchShift.ar(snd, 0.1, 8,0,1,0.125*shimmer/2);
-            // snd2 = ZitaReverb.ar(snd2[0],snd2[1], //fverb used to be here btw
-            //    predelay: predelay,
-            //    input_amount: input_amount,
-            //    input_lowpass_cutoff: input_lowpass_cutoff,
-            //    input_highpass_cutoff: input_highpass_cutoff,
-            //    input_diffusion_1: input_diffusion_1,
-            //    input_diffusion_2: input_diffusion_2,
-            //    tail_density: tail_density,
-            //    decay: decay,
-            //    damping: damping,
-             //   modulator_frequency: modulator_frequency,
-            //    modulator_depth: modulator_depth,
-          //  );
-            // snd2 = DelayC.ar(snd2, 0.2, SinOsc.ar(0.3, [0, pi]).linlin(-1,1,0,0.001));
-            // snd2 = CombN.ar(snd2, 0.1, {Rand(0.01,0.099)}!32, 0.1+(tail*2));
-            // snd2 = SplayAz.ar(2, snd2);
-            // 5.do{snd2 = AllpassN.ar(snd2, 0.1, {Rand(0.01,0.099)}!2, 0.1+(tail*1.5))};
-            snd = LeakDC.ar(snd2);
-            Out.ar(\out.kr(0),\compressible.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*snd);
+            tail_density=70,decay=50,damping=5500,modulator_frequency=1,modulator_depth=0.1;	
+            // signals
+            var snd = In.ar(\in.kr(0), 2);
+            var wetL = Silent.ar;
+            var wetR = Silent.ar;
+            var preTank, tank, wet;
+            //for some god damn reason these 4 lines crash SC?? need to revisit later on...
+            //var snd2 = DelayN.ar(snd, 0.03, 0.03);
+            //snd2 = snd2 + PitchShift.ar(snd, 0.13, 2,0,1,1*shimmer/2);
+            //snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
+            //snd2 = snd2 + PitchShift.ar(snd, 0.1, 8,0,1,0.125*shimmer/2);
+            // // sample rate used by dattorro
+            var dSR = 29761;
+
+            // max excursion (samples) dattoro used 16@29khz
+            var exMax = 24;
+
+            // exp decay rate
+            var gFacT60 = { |delay, gFac|
+                gFac.sign * (-3 * delay / log10(gFac.abs));
+            };
+
+            // values for pre-tank
+            var preTankT1 = 142/dSR;
+            var preTankT2 = 107/dSR;
+            var preTankT3 = 379/dSR;
+            var preTankT4 = 277/dSR;
+            var preTankD1 = 0.750;
+            var preTankD2 = 0.625;
+
+            // values for tank part
+            var tankAP1GFac = -0.7; // tail density > seems a nice spot
+            var tankAP1Time = 672;
+            var tankDel1    = 4453/dSR;
+            var tankAP2GFac = (decay + 0.15).clip(0.25, 0.5); // decay2 as from paper
+            var tankAP2Time = 1800/dSR;
+            var tankDel2    = 3720/dSR;
+            var wetLDel1    = 1990/dSR;
+            var wetRDel1    = 3300/dSR;
+
+            var tankAP3GFac = tankAP1GFac;
+            var tankAP3Time = 908;
+            var tankDel3    = 4217/dSR;
+            var tankAP4GFac = tankAP2GFac;
+            var tankAP4Time = 2656/dSR;
+            var tankDel4    = 3163/dSR;
+            var wetLDel2    = 2700/dSR;
+            var wetRDel2    = 2100/dSR;
+            var wetRDel3    = 200/dSR;
+
+            // map and clamp
+            damping = damping.lincurve(10, 15000, 0.002, 0.998, -2.2).lag; // remap damp to log curve
+            input_lowpass_cutoff = input_lowpass_cutoff.linlin(0, 18000, 0.002, 0.78); // limit bandwidth
+            decay = decay.linlin(0.4, 100, 0.01, 0.99); // near infinite hold
+            predelay = predelay.linlin(0,100,0,1);
+            input_amount = input_amount.linlin(0,100,0,1);
+            modulator_depth = modulator_depth.linlin(0,10,0,1);
+            /// preTank
+            // sum/preDelay/bandwidth
+            preTank = (snd[0] + snd[1]) * -6.dbamp;
+            preTank = DelayN.ar(preTank, 0.5, predelay); //something wrong here
+            preTank = OnePole.ar(preTank, input_lowpass_cutoff);
+            // diffusion
+            preTank = AllpassN.ar(preTank, preTankT1, preTankT1, gFacT60.value(preTankT1, preTankD1));
+            preTank = AllpassN.ar(preTank, preTankT2, preTankT2, gFacT60.value(preTankT2, preTankD1));
+            preTank = AllpassN.ar(preTank, preTankT3, preTankT3, gFacT60.value(preTankT3, preTankD2));
+            preTank = AllpassN.ar(preTank, preTankT4, preTankT4, gFacT60.value(preTankT4, preTankD2));
+
+            //// reverb tank
+            // first branch
+            tank  = AllpassC.ar(preTank + (decay * LocalIn.ar(1)),
+                maxdelaytime: (tankAP1Time + exMax) / dSR,
+                delaytime: (tankAP1Time/dSR) + ((exMax/dSR) * SinOsc.ar(modulator_frequency, 0, modulator_depth)),
+                decaytime: gFacT60.value(tankAP1Time/dSR, tankAP1GFac)
+            );
+            wetL = -0.6 * DelayN.ar(tank, wetLDel1, wetLDel1) + wetL;
+            wetR = 0.6 * tank + wetR;
+            wetR = 0.6 * DelayN.ar(tank, wetRDel1, wetRDel1) + wetR;
+            tank = DelayN.ar(tank, tankDel1, tankDel1);
+            tank = OnePole.ar(tank, damping) * decay;
+            wetL = -0.6 * tank + wetL;
+            tank = AllpassN.ar(tank, tankAP2Time, tankAP2Time, gFacT60.value(tankAP2Time, tankAP2GFac));
+            wetR = -0.6 * tank + wetR;
+            tank = DelayN.ar(tank, tankDel2, tankDel2);
+            wetR = 0.6 * tank + wetR;
+
+            // second branch
+            tank = AllpassC.ar((tank * decay) + preTank,
+                maxdelaytime: (tankAP3Time + exMax)/dSR,
+                delaytime: (tankAP3Time/dSR) + ((exMax/dSR) * SinOsc.ar(modulator_frequency * 0.8, pi/2, modulator_depth)),
+                decaytime: gFacT60.value(tankAP3Time/dSR, tankAP3GFac)
+            );
+            wetR = -0.6 * DelayN.ar(tank, wetRDel2, wetRDel2) + wetR;
+            wetL = 0.6 * DelayN.ar(tank, wetLDel2, wetLDel2) + wetL;
+            wetL = 0.6 * tank + wetL;
+            tank = DelayC.ar(tank, tankDel3, tankDel3);
+            tank = OnePole.ar(tank, damping) * decay;
+            tank = AllpassN.ar(tank, tankAP4Time, tankAP4Time, gFacT60.value(tankAP4Time, tankAP4GFac));
+            wetL = -0.6 * tank + wetL;
+            wetR = -0.6 * DelayN.ar(tank, wetRDel3, wetRDel3) + wetR;
+            tank = DelayN.ar(tank, tankDel4, tankDel4);
+            wetL = 0.6 * tank + wetL;
+            tank = (tank * decay).tanh;
+            LocalOut.ar(tank);
+            //// end of tank
+            wet = [wetL, wetR];
+            wet = HPF.ar(wet, 60);
+            Out.ar(\out.kr(0),\compressible.kr(0)*wet);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*wet);
         }).send(context.server);
 
         (1..2).do({arg ch;
