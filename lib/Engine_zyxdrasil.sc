@@ -1251,20 +1251,16 @@ Engine_zyxdrasil : CroneEngine {
 		// modified version of @khoin's implementation of dattorros reverb (thank you!)
 		// https://github.com/khoin/dx463-final/blob/b863d1982d34823f8f39df9b92e3ea948c8243c0/sdefs.sc#L150
         SynthDef("reverb1", {
-			
             arg shimmer=1,predelay=20,input_amount=100,input_lowpass_cutoff=10000,
             input_highpass_cutoff=100,input_diffusion_1=75,input_diffusion_2=62.5,
             tail_density=70,decay=50,damping=5500,modulator_frequency=1,modulator_depth=0.1;	
             // signals
-            var snd = In.ar(\in.kr(0), 2);
+            
+            var snd,snd2;
             var wetL = Silent.ar;
             var wetR = Silent.ar;
-            var preTank, tank, wet;
-            //for some god damn reason these 4 lines crash SC?? need to revisit later on...
-            //var snd2 = DelayN.ar(snd, 0.03, 0.03);
-            //snd2 = snd2 + PitchShift.ar(snd, 0.13, 2,0,1,1*shimmer/2);
-            //snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
-            //snd2 = snd2 + PitchShift.ar(snd, 0.1, 8,0,1,0.125*shimmer/2);
+            var preTank, tank, wet;            
+            
             // // sample rate used by dattorro
             var dSR = 29761;
 
@@ -1293,7 +1289,7 @@ Engine_zyxdrasil : CroneEngine {
             var tankDel2    = 3720/dSR;
             var wetLDel1    = 1990/dSR;
             var wetRDel1    = 3300/dSR;
-
+            //DO NOT PUT snd = In.ar whatever here, won't work. 
             var tankAP3GFac = tankAP1GFac;
             var tankAP3Time = 908;
             var tankDel3    = 4217/dSR;
@@ -1304,6 +1300,11 @@ Engine_zyxdrasil : CroneEngine {
             var wetRDel2    = 2100/dSR;
             var wetRDel3    = 200/dSR;
 
+            snd = In.ar(\in.kr(0), 2);
+            snd2 = DelayN.ar(snd, 0.03, 0.03);
+            snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
+            snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
+            snd2 = snd2 + PitchShift.ar(snd, 0.1, 8,0,1,0.125*shimmer/2);
             // map and clamp
             damping = damping.lincurve(10, 15000, 0.002, 0.998, -2.2).lag; // remap damp to log curve
             input_lowpass_cutoff = input_lowpass_cutoff.linlin(0, 18000, 0.002, 0.78); // limit bandwidth
@@ -1313,8 +1314,8 @@ Engine_zyxdrasil : CroneEngine {
             modulator_depth = modulator_depth.linlin(0,10,0,1);
             /// preTank
             // sum/preDelay/bandwidth
-            preTank = (snd[0] + snd[1]) * -6.dbamp;
-            preTank = DelayN.ar(preTank, 0.5, predelay); //something wrong here
+            preTank = (snd2[0] + snd2[1]);
+            preTank = DelayN.ar(preTank, 0.5, predelay); 
             preTank = OnePole.ar(preTank, input_lowpass_cutoff);
             // diffusion
             preTank = AllpassN.ar(preTank, preTankT1, preTankT1, gFacT60.value(preTankT1, preTankD1));
@@ -1361,8 +1362,9 @@ Engine_zyxdrasil : CroneEngine {
             //// end of tank
             wet = [wetL, wetR];
             wet = HPF.ar(wet, 60);
-            Out.ar(\out.kr(0),\compressible.kr(0)*wet);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*wet);
+            snd = LeakDC.ar(wet);
+            Out.ar(\out.kr(0),\compressible.kr(0)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*snd);
         }).send(context.server);
 
         (1..2).do({arg ch;
