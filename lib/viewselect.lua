@@ -4,12 +4,12 @@ function ViewSelect:new(o)
   o=o or {}
   setmetatable(o,self)
   self.__index=self
-  local osc_event=osc.event
-  osc.event=function(path,args,from)
-    osc_event(path,args,from)
-    o.show_pos=args[2]
-    o.show=1
-  end
+  -- local osc_event=osc.event
+  -- osc.event=function(path,args,from)
+  --   osc_event(path,args,from)
+  --   o.show_pos=args[2]
+  --   o.show=1
+  -- end
   o:init()
   return o
 end
@@ -132,7 +132,7 @@ function ViewSelect:list_files(path)
 end
 
 function ViewSelect:list_all(path)
-      print("[viewselect] generating list for "..path)
+      --print("[viewselect] generating list for "..path)
   local files=self:list_folders(path)
   for _,v in ipairs(self:list_files(path)) do
     table.insert(files,v)
@@ -307,9 +307,9 @@ function ViewSelect:redraw()
           show_message(string.format("[%d] loading...",self.id),2)
           show_progress(100)
           clock.sleep(0.5)
-          params:set(params:get("track").."sample_file",self.ls[self.current][1])
+          params:set(params:get("instrument").."sample_file",self.ls[self.current][1])
           clock.sleep(0.5)
-          tracks[self.id].state=2
+          clades[self.id].state=2
         end)
       end
     end

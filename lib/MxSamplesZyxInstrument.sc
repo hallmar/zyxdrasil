@@ -1,4 +1,4 @@
-MxSamplesZyxInstrument {
+MxSamplesZyxclades {
 
     var server;
 
