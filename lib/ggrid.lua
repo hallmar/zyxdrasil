@@ -1,1 +1,0 @@
---will add clip launcher code here! Once I get a grid that is
