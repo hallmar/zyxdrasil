@@ -1,5 +1,7 @@
 local VTerm={}
-
+-- THIS is the file that contains the text, so in essence it's a pattern. It also handles writing the text to the screen :) With tracker.lua being everything else. 
+-- Nice.
+-- So I need to initialize 256 objects of this and be able to switch between them. 
 function VTerm:new(o)
   o=o or {}
   setmetatable(o,self)
@@ -143,9 +145,9 @@ function VTerm:save()
     io.write(self.text)
     io.close(f)
   
-    local s=(tracks[1].states[1].text or "")
+    local s=(clades[1].states[1].text or "")
     for i=2,10 do 
-      s=string.format("%s\n\n###\n\n%s",s,(tracks[i].states[1].text or ""))
+      s=string.format("%s\n\n###\n\n%s",s,(clades[i].states[1].text or ""))
     end
     local f=io.open(_path.data.."zyxdrasil/pages/all","w")
     io.output(f)
@@ -312,212 +314,214 @@ end
 
 function VTerm:keyboard(k,v)
   local upper=false
-  if k=="BACKSPACE" then
-    if v>0 then
-      self:cursor_delete()
-    end
-  elseif k=="DELETE" then
-    if v>0 then
-      if self.cursor.col<#self.lines[self.cursor.row] then
+  if screen_ind == 3 then -- check if we're in the TLI interface or not 
+    if k=="BACKSPACE" then
+      if v>0 then
+        self:cursor_delete()
+      end
+    elseif k=="DELETE" then
+      if v>0 then
+        if self.cursor.col<#self.lines[self.cursor.row] then
+          self:move_cursor(0,1)
+          self:cursor_delete()
+        elseif self.cursor.col==#self.lines[self.cursor.row] and self.cursor.row<#self.lines then
+          local first_pos=self.cursor.col
+          self:move_cursor(1,-10000)
+          self:cursor_delete()
+          self:move_cursor(0,-10000)
+          self:move_cursor(0,first_pos)
+        end
+      end
+    elseif k=="LEFT" then
+      if v>0 then
+        self:move_cursor(0,-1)
+      end
+    elseif k=="SHIFT+RIGHT" then
+      if v>0 then
+        params:delta(self.id.."clades_type",1)
+      end
+    elseif k=="SHIFT+LEFT" then
+      if v>0 then
+        params:delta(self.id.."clades_type",-1)
+      end
+    elseif k=="SHIFT+UP" then
+      self.shift_updown(v)
+    elseif k=="SHIFT+DOWN" then
+      self.shift_updown(v*-1)
+    elseif k=="CTRL+LEFT" then
+      if v==1 then
+        params:delta("clade",-1)
+        do return end
+      end
+    elseif k=="CTRL+RIGHT" then
+      if v==1 then
+        params:delta("clade",1)
+        do return end
+      end
+    elseif k=="CTRL+UP" then
+      self.lines[self.cursor.row]=self:change_octave_in_line(self.lines[self.cursor.row],v)
+    elseif k=="CTRL+DOWN" then
+      self.lines[self.cursor.row]=self:change_octave_in_line(self.lines[self.cursor.row],-1*v)
+    elseif k=="RIGHT" then
+      if v>0 then
         self:move_cursor(0,1)
-        self:cursor_delete()
-      elseif self.cursor.col==#self.lines[self.cursor.row] and self.cursor.row<#self.lines then
-        local first_pos=self.cursor.col
-        self:move_cursor(1,-10000)
-        self:cursor_delete()
-        self:move_cursor(0,-10000)
-        self:move_cursor(0,first_pos)
       end
-    end
-  elseif k=="LEFT" then
-    if v>0 then
-      self:move_cursor(0,-1)
-    end
-  elseif k=="SHIFT+RIGHT" then
-    if v>0 then
-      params:delta(self.id.."track_type",1)
-    end
-  elseif k=="SHIFT+LEFT" then
-    if v>0 then
-      params:delta(self.id.."track_type",-1)
-    end
-  elseif k=="SHIFT+UP" then
-    self.shift_updown(v)
-  elseif k=="SHIFT+DOWN" then
-    self.shift_updown(v*-1)
-  elseif k=="CTRL+LEFT" then
-    if v==1 then
-      params:delta("track",-1)
+    elseif k=="DOWN" then
+      if v>0 then
+        self:move_cursor(1,0)
+      end
+    elseif k=="UP" then
+      if v>0 then
+        self:move_cursor(-1,0)
+      end
+    elseif k=="CTRL+E" then
+      if v==1 then
+        -- do explode
+        if clades[self.id].tli~=nil then
+          local f=io.open(_path.data.."zyxdrasil/tli.json","w")
+          io.output(f)
+          io.write(json.encode(clades[self.id].tli))
+          io.close(f)
+          os.execute(_path.code.."zyxdrasil/lib/acrostic/acrostic --in ".._path.data.."zyxdrasil/tli.json --out ".._path.data.."zyxdrasil/pages/")
+        end
+      end
+    elseif k=="CTRL+T" or k=="CTRL+L" then
+      if v==1 then
+        if clades[self.id].loop.pos_rec<0 then
+          clades[self.id]:loop_record()
+        else
+          clades[self.id]:loop_toggle()
+        end
+      end
       do return end
-    end
-  elseif k=="CTRL+RIGHT" then
-    if v==1 then
-      params:delta("track",1)
+    elseif k=="CTRL+R" then
+      if v==1 then
+        clades[self.id]:loop_record()
+      end
       do return end
-    end
-  elseif k=="CTRL+UP" then
-    self.lines[self.cursor.row]=self:change_octave_in_line(self.lines[self.cursor.row],v)
-  elseif k=="CTRL+DOWN" then
-    self.lines[self.cursor.row]=self:change_octave_in_line(self.lines[self.cursor.row],-1*v)
-  elseif k=="RIGHT" then
-    if v>0 then
-      self:move_cursor(0,1)
-    end
-  elseif k=="DOWN" then
-    if v>0 then
-      self:move_cursor(1,0)
-    end
-  elseif k=="UP" then
-    if v>0 then
-      self:move_cursor(-1,0)
-    end
-  elseif k=="CTRL+E" then
-    if v==1 then
-      -- do explode
-      if tracks[self.id].tli~=nil then
-        local f=io.open(_path.data.."zyxdrasil/tli.json","w")
-        io.output(f)
-        io.write(json.encode(tracks[self.id].tli))
-        io.close(f)
-        os.execute(_path.code.."zyxdrasil/lib/acrostic/acrostic --in ".._path.data.."zyxdrasil/tli.json --out ".._path.data.."zyxdrasil/pages/")
+    elseif k=="CTRL+P" then
+      if v==1 then
+        params:set(self.id.."play",1-params:get(self.id.."play"))
+      end
+    elseif k=="CTRL+Q" then
+      if v==1 then
+        self:blank()
+      end
+    elseif k=="CTRL+Z" then
+      if v==1 then
+        self:undo()
+      end
+    elseif k=="CTRL+Y" then
+      if v==1 then
+        self:redo()
+      end
+    elseif k=="CTRL+C" then
+      if v==1 then
+        self:copy()
+      end
+    elseif k=="CTRL+SHIFT+C" then
+      if v==1 then
+        self:copy_all()
+      end
+    elseif k=="CTRL+SHIFT+V" then
+      if v==1 then
+        self:paste_all()
+      end
+    elseif k=="CTRL+V" then
+      if v==1 then
+        self:paste()
+      end
+    elseif k=="CTRL+X" then
+      if v==1 then
+        self:remove()
+      end
+    elseif k=="CTRL+S" then
+      if v==1 then
+        show_message("saved",2)
+        self:save()
+      end
+    elseif k=="HOME" then
+      if v==1 then
+        self:move_cursor(0,-self.cursor.col)
+      end
+    elseif k=="END" then
+      if v==1 then
+        self:move_cursor(0,#self.lines[self.cursor.row]-self.cursor.col)
+      end
+    elseif k=="PAGEUP" then
+      if v==1 then
+        self:move_cursor(-4,0)
+      end
+    elseif k=="PAGEDOWN" then
+      if v==1 then
+        self:move_cursor(4,0)
+      end
+    elseif v==1 then
+      local unknown=false
+      if k=="SPACE" then
+        k=" "
+      elseif k=="SEMICOLON" then
+        k=";"
+      elseif k=="SHIFT+SEMICOLON" then
+        k=":"
+      elseif k=="APOSTROPHE" then
+        k="'"
+      elseif k=="SHIFT+APOSTROPHE" then
+        k='"'
+      elseif k=="SLASH" then
+        k="/"
+      elseif k=="SHIFT+SLASH" then
+        k="?"
+      elseif k=="DOT" then
+        k="."
+      elseif k=="SHIFT+DOT" then
+        k=">"
+      elseif k=="ENTER" then
+        k="\n"
+      elseif k=="MINUS" then
+        k="-"
+      elseif k=="SHIFT+MINUS" then
+        k="_"
+      elseif k=="COMMA" then
+        k=","
+      elseif k=="SHIFT+COMMA" then
+        k="<"
+      elseif k=="EQUAL" then
+        k="="
+      elseif k=="SHIFT+EQUAL" then
+        k="+"
+      elseif k=="SHIFT+1" then
+        k="!"
+      elseif k=="SHIFT+2" then
+        k="@"
+      elseif k=="SHIFT+3" then
+        k="#"
+      elseif k=="SHIFT+4" then
+        k="$"
+      elseif k=="SHIFT+5" then
+        k="%"
+      elseif k=="SHIFT+6" then
+        k="^"
+      elseif k=="SHIFT+7" then
+        k="&"
+      elseif k=="SHIFT+8" then
+        k="*"
+      elseif k=="SHIFT+9" then
+        k="("
+      elseif k=="SHIFT+0" then
+        k=")"
+      elseif string.find(k,"SHIFT") and #k:sub(7)==1 then
+        k=k:sub(7)
+        upper=true
+      elseif #k>1 then
+        unknown=true
+        print("vterm: unknown character: "..k)
+      end
+      if not unknown then
+        self:cursor_insert(upper and k or string.lower(k))
       end
     end
-  elseif k=="CTRL+T" or k=="CTRL+L" then
-    if v==1 then
-      if tracks[self.id].loop.pos_rec<0 then
-        tracks[self.id]:loop_record()
-      else
-        tracks[self.id]:loop_toggle()
-      end
-    end
-    do return end
-  elseif k=="CTRL+R" then
-    if v==1 then
-      tracks[self.id]:loop_record()
-    end
-    do return end
-  elseif k=="CTRL+P" then
-    if v==1 then
-      params:set(self.id.."play",1-params:get(self.id.."play"))
-    end
-  elseif k=="CTRL+Q" then
-    if v==1 then
-      self:blank()
-    end
-  elseif k=="CTRL+Z" then
-    if v==1 then
-      self:undo()
-    end
-  elseif k=="CTRL+Y" then
-    if v==1 then
-      self:redo()
-    end
-  elseif k=="CTRL+C" then
-    if v==1 then
-      self:copy()
-    end
-  elseif k=="CTRL+SHIFT+C" then
-    if v==1 then
-      self:copy_all()
-    end
-  elseif k=="CTRL+SHIFT+V" then
-    if v==1 then
-      self:paste_all()
-    end
-  elseif k=="CTRL+V" then
-    if v==1 then
-      self:paste()
-    end
-  elseif k=="CTRL+X" then
-    if v==1 then
-      self:remove()
-    end
-  elseif k=="CTRL+S" then
-    if v==1 then
-      show_message("saved",2)
-      self:save()
-    end
-  elseif k=="HOME" then
-    if v==1 then
-      self:move_cursor(0,-self.cursor.col)
-    end
-  elseif k=="END" then
-    if v==1 then
-      self:move_cursor(0,#self.lines[self.cursor.row]-self.cursor.col)
-    end
-  elseif k=="PAGEUP" then
-    if v==1 then
-      self:move_cursor(-4,0)
-    end
-  elseif k=="PAGEDOWN" then
-    if v==1 then
-      self:move_cursor(4,0)
-    end
-  elseif v==1 then
-    local unknown=false
-    if k=="SPACE" then
-      k=" "
-    elseif k=="SEMICOLON" then
-      k=";"
-    elseif k=="SHIFT+SEMICOLON" then
-      k=":"
-    elseif k=="APOSTROPHE" then
-      k="'"
-    elseif k=="SHIFT+APOSTROPHE" then
-      k='"'
-    elseif k=="SLASH" then
-      k="/"
-    elseif k=="SHIFT+SLASH" then
-      k="?"
-    elseif k=="DOT" then
-      k="."
-    elseif k=="SHIFT+DOT" then
-      k=">"
-    elseif k=="ENTER" then
-      k="\n"
-    elseif k=="MINUS" then
-      k="-"
-    elseif k=="SHIFT+MINUS" then
-      k="_"
-    elseif k=="COMMA" then
-      k=","
-    elseif k=="SHIFT+COMMA" then
-      k="<"
-    elseif k=="EQUAL" then
-      k="="
-    elseif k=="SHIFT+EQUAL" then
-      k="+"
-    elseif k=="SHIFT+1" then
-      k="!"
-    elseif k=="SHIFT+2" then
-      k="@"
-    elseif k=="SHIFT+3" then
-      k="#"
-    elseif k=="SHIFT+4" then
-      k="$"
-    elseif k=="SHIFT+5" then
-      k="%"
-    elseif k=="SHIFT+6" then
-      k="^"
-    elseif k=="SHIFT+7" then
-      k="&"
-    elseif k=="SHIFT+8" then
-      k="*"
-    elseif k=="SHIFT+9" then
-      k="("
-    elseif k=="SHIFT+0" then
-      k=")"
-    elseif string.find(k,"SHIFT") and #k:sub(7)==1 then
-      k=k:sub(7)
-      upper=true
-    elseif #k>1 then
-      unknown=true
-      print("vterm: unknown character: "..k)
-    end
-    if not unknown then
-      self:cursor_insert(upper and k or string.lower(k))
-    end
-  end
+  end -- check if correct screen is up 
 end
 
 function VTerm:enc(k,d)
@@ -542,13 +546,13 @@ function VTerm:key(k,z)
     if self.k1 then
       params:set(self.id.."mute",1-params:get(self.id.."mute"))
     else
-      params:delta("track",-1)
+      params:delta("clade",-1)
     end
   elseif k==3 and z==1 then
     if self.k1 then
       params:set(self.id.."play",1-params:get(self.id.."play"))
     else
-      params:delta("track",1)
+      params:delta("clade",1)
     end
   end
 end
@@ -583,9 +587,9 @@ function VTerm:redraw()
   screen.level(7)
   screen.rect(7,0,128,7)
   screen.fill()
-  screen.level(params:get(params:get("track").."mute")==1 and 3 or 0)
+  screen.level(params:get(params:get("clade").."mute")==1 and 3 or 0)
   screen.move(8,6)
-  screen.text(tracks[params:get("track")]:description())
+  screen.text(clades[params:get("clade")]:description())
 
   for i=1,3 do
     local k=""..i
@@ -596,26 +600,26 @@ function VTerm:redraw()
     end
   end
 
-  if tracks[params:get("track")].loop.pos_rec>0 then
-    local pos=tracks[params:get("track")].loop.pos_play
+  if clades[params:get("clade")].loop.pos_rec>0 then
+    local pos=clades[params:get("clade")].loop.pos_play
     screen.level(3)
     screen.move(7,64)
-    screen.line(util.linlin(0,1,7,128,tracks[params:get("track")].loop.pos_rec),64)
+    screen.line(util.linlin(0,1,7,128,clades[params:get("clade")].loop.pos_rec),64)
     screen.stroke()
     screen.level(0)
     if pos>-1 then
-      screen.level(debounce_fn[params:get("track").."looping"][1]+1)
+      screen.level(debounce_fn[params:get("clade").."looping"][1]+1)
       pos=util.linlin(0,1,7,128,pos)
       screen.move(7,64)
       screen.line(pos,64)
       screen.stroke()
     end
-  elseif tracks[params:get("track")].loop.arm_rec then
+  elseif clades[params:get("clade")].loop.arm_rec then
     screen.level(self.cursor.blink%2==1 and 3 or 0)
     screen.move(7,64)
     screen.line(128,64)
     screen.stroke()
-  elseif tracks[params:get("track")].loop.arm_play then
+  elseif clades[params:get("clade")].loop.arm_play then
     screen.level(self.cursor.blink%2==1 and 15 or 3)
     screen.move(7,64)
     screen.line(128,64)

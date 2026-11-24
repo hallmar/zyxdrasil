@@ -30,20 +30,20 @@ func init() {
 }
 
 type Data struct {
-	Track        []Track            `json:"track"`
+	clades        []clades            `json:"clade"`
 	Chain        []string           `json:"chain"`
 	Pulses       int                `json:"pulses"`
 	Patterns     map[string]Pattern `json:"patterns"`
 	PatternChain []string           `json:"pattern_chain"`
 	FullText     string             `json:"fulltext"`
 }
-type Track struct {
+type clades struct {
 	Duration int `json:"duration"`
 	Start    int `json:"start"`
 	M        int `json:"m"`
 }
 type Parsed struct {
-	Track     []Track    `json:"track,omitempty"`
+	clades     []clades    `json:"clades,omitempty"`
 	Positions []Position `json:"positions,omitempty"`
 	Pulses    int        `json:pulses,omitempty"`
 }
