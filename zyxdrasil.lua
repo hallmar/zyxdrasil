@@ -187,14 +187,6 @@ function init2()
     table.insert(tracks,track_:new{id=i})
   end
 
-  pattern_count = 256
-  patterns={}
-  for i=1,pattern_count do
-    table.insert(patterns,pattern_:new{id=i})
-  end
-
-
-
   -- define param actions
   params_action()
 
@@ -376,8 +368,8 @@ function init2()
         clock_pulse=new_clock_pulse
         new_clock_pulse=-1
       end
-      for _,clade in ipairs(clades) do
-        clade:emit(clock_pulse)
+      for _,track in ipairs(tracks) do
+        track:emit(clock_pulse)
       end
       -- norns syncing
       --if next(other_norns)~=nil then
@@ -1145,5 +1137,6 @@ function add_midi_devs()
         end
       end
 end
+
 
 

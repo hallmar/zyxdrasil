@@ -57,22 +57,27 @@ function Project:redraw() --TODO: make a sick UI
 -- Then with that moving window I would draw things.
   screen.level(12)
  -- draw tracker columns
+     local start
+    local stop
+    local track_patterns_window = {}
+  if(TP_y < 7) then
+      start = 1
+      stop = 6
+    else
+      start = 1+TP_y%6
+      stop = TP_y+6
   
+    end
   for i=1,track_count do
     screen.move(gridmatrix_x[i]+5,7)
     screen.text_center(i)
-    local start
-    if(TP_y < 7) then
-      start = 1
-    else
-      start = 1+TP_y%6
-    end
-    for j=start,TP_y%6+6 do
+    for j=1,6 do
+      track_patterns_window  = tracks[i].track_patterns[(start-1)+i][stop+j]
       screen.move(0,gridmatrix_y[j]+6) -- draw row numbers
       screen.text(string.format("%02X", j))
       screen.move(gridmatrix_x[i]+5,gridmatrix_y[j]+6) --adding 5 and 6 to center with rect
       if tracks[i].track_patterns[i][j] ~= 0 then -- if current pattern slot isn't a 0 (no pattern assigned)
-        screen.text_center(string.format("%02X", tracks[i].track_patterns[i][j])) --convert id to hex
+        screen.text_center(string.format("%02X", track_patterns_window[i].track_patterns[start][stop])) --convert id to hex
       else
         screen.text_center("--")
       end
@@ -89,4 +94,3 @@ function Project:redraw() --TODO: make a sick UI
 end
 
 return Project
-
