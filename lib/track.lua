@@ -66,7 +66,6 @@ function track:init()
       self.track_patterns[i][j] = 0
     end
   end
-
 end
 
 function track:scale_build() --this belongs in pattern?
@@ -286,6 +285,28 @@ function track:keyboard(k,v)
         self.track_patterns[TP_x][TP_y] = self.track_patterns[TP_x][TP_y]-1
       end
     end
+    print(self.TP_y)
+    do return end
+  elseif k=="DOWN" then
+    if(self.TP_y > 1) then
+      self.TP_y = self.TP_y - 1
+    end
+    do return end
+  elseif k=="LEFT" then
+    if(self.TP_y > 1) then
+      self.TP_y = self.TP_y - 1
+    end
+    do return end
+  elseif k=="RIGHT" then
+    if(self.TP_y < 8) then
+      self.TP_y = self.TP_x + 1
+    end
+    do return end
+  elseif k=="CTRL+SHIFT+C" then
+    -- copy pattern in Project view 
+    do return end
+  elseif k=="CTRL+SHIFT+P" then
+    -- paste pattern in Project view
     do return end
   elseif k=="CTRL+RIGHT" then
     if v==1 then

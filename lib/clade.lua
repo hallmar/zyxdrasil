@@ -64,8 +64,7 @@ function clade:init()
 
   self.clade_type_options={"mx.synths","dx7","infinite pad","zassersby","oilcan","melodic","mx.samples","tonic","drum","crow","midi","jf","wsyn"} 
 
-  --this is here to support legacy psets 
-  -- TODO remove this and have it as a general param for Pattern specifically...
+  --this is here to support legacy psets
   params:add_option(self.id.."clade_type","clade",self.clade_type_options,1)
   params:set_action(self.id.."clade_type",function(x)
     local chosenclade=self.clade_type_options[x]

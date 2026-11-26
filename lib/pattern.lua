@@ -34,14 +34,14 @@ table.insert(self.states,vterm_:new{id=self.id,on_save=function(x)
   local success=self:parse_tli()
   return success
 end})
-self.cfgClade=clades[1] --assign clade 1 by default
+self.cfgPtn=clades(1) --assign clade 1 by default
 end
 
 
 function pattern:changeclade(clade_no)
 -- TODO: add clamp, params should take care of it, but who knows.
     self.kill_clade() --changing the clade, so best to kill all notes right away. Most likely changing pattern.
-    self.cfgClade=clades(clade_no)
+    self.cfgPtn=clades(clade_no)
 end
 
 function pattern:load_text(text)
