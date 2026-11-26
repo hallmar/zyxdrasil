@@ -97,7 +97,7 @@ function Mixer:redraw()
       screen.fill()
     end
     if not show_val then
-      screen.level(params:get("track")==i and 9 or 3)
+      screen.level(params:get("clade")==i and 9 or 3)
       screen.move(x_offset+1+(i-1)*spacing,64)
       screen.text_center(i)
     end

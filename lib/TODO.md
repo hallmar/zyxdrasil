@@ -1,0 +1,2 @@
+- Change the structure of pattern, clades and project so it makes sense god damn it
+- 

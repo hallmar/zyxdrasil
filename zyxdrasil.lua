@@ -9,14 +9,14 @@
 --    ▼ instructions below ▼
 --
 -- E1/E2/E3 change parameters
--- K2/K3 change track
+-- K2/K3 change clade
 -- K1+K2 mutes
 -- K1+K3 plays
 --
 -- keyboard quickstart
 --
 -- ctrl+p plays
--- ctrl+<num> change track
+-- ctrl+<num> change clade
 -- tab toggles sample mode
 -- ctrl+s saves and parses
 --
@@ -28,7 +28,9 @@ if not string.find(package.cpath,"/home/we/dust/code/zyxdrasil/lib/") then
 end
 json=require("cjson")
 parse_chain=include("lib/parse_chain")
-track_=include("lib/track")
+clade_= include("lib/clade") --this is the old Track format minus the TLI
+track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
+pattern_= include("lib/pattern") -- this is the new pattern file, this contains a link to what vterm is used and what clade is used. They can be changed individually per pattern.
 vterm_=include("lib/vterm")
 sample_=include("lib/sample")
 viewselect_=include("lib/viewselect")
@@ -38,7 +40,6 @@ tracker_=include("lib/tracker")
 mixer_=include("lib/mixer")
 softsample_=include("lib/softsample")
 lseq_=include("lib/lseq")
-grid_=include("lib/ggrid")
 tli_=include("lib/tli")
 archive_=include("lib/archive")
 tli=tli_:new()
@@ -48,17 +49,10 @@ lfos_=require("lfo")
 UI=require("ui")
 
 -- globals
-softcut_buffers={1,1,2,1,1,2}
-softcut_offsets={2,70,2,2,70,2}
-softcut_positions={0,0,0,0,0,0}
-softcut_renders={{},{},{}}
-softcut_rendering={false,false,false,false,false,false}
-softcut_enabled=false
-local fverb_so="/home/we/.local/share/SuperCollider/Extensions/fverb/Fverb.so"
 engine.name="zyxdrasil" or nil
 
-vterm_clipboard = {} --add general clipboard to enable copy paste between tracks
-vterm_clipboard_all ={} --add clipboard for all of the text for a track
+vterm_clipboard = {} --add general clipboard to enable copy paste between patterns
+vterm_clipboard_all ={} --add clipboard for all of the text for a clade
 
 debounce_fn={}
 osc_fun={}
@@ -110,9 +104,6 @@ function init2()
   os.execute("mkdir -p ".._path.data.."zyxdrasil/meta")
   os.execute("mkdir -p ".._path.data.."zyxdrasil/pages")
   os.execute("mkdir -p ".._path.data.."zyxdrasil/tapes")
-  for i=1,10 do
-    os.execute("truncate -s 0 ".._path.data.."zyxdrasil/pages/"..i)
-  end
   os.execute(_path.code.."zyxdrasil/lib/oscnotify/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/oscconnect/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/osccpu/run.sh &")
@@ -160,16 +151,39 @@ function init2()
   params:hide("random_string")
   print("RANDOM STRING",params:string("random_string"))
 
-  -- setup tracks
-  params:add_number("track","track",1,10,1)
-  params:set_action("track",function(x)
-    for i,track in ipairs(tracks) do
-      track:select(i==x)
+  -- setup clades and tracks
+  -- TODO: set this to 256?? too much?? Dirtywave M8 can do it, why not
+  clade_count = 256 -- make clade count dynamic so that I can test out various counts
+  params:add_number("clade","clade",1,clade_count,1)
+  params:set_action("clade",function(x)
+    for i,clade in ipairs(clades) do
+      clade:select(i==x)
     end
   end)
-
-  tracks={}
-  for i=1,10 do
+  track_count = 8 --TODO Do i even need this? 
+  -- params:add_number("track","track",1,track_count,1)
+  -- params:set_action("track",function(x)
+  --   for i,track in ipairs(tracks) do
+  --     track:select(i==x)
+  --   end
+  -- end)
+-- this part is dumb as shit, shouldn't initialize 256 clades and patterns.
+-- need a set of functions that both create and destroy a clade and pattern.
+  clades={} -- initiate clades table.
+  table.insert(clades,clade_:new{id=1})
+  -- for i=1,clade_count do
+  --   table.insert(clades,clade_:new{id=i})
+  -- end
+  pattern_count = 256 -- init patterns before tracks since tracks requires the patterns global var 
+  patterns={} --initiate patterns table. 
+  -- for i=1,pattern_count do
+  --   table.insert(patterns,pattern_:new{id=i})
+  -- end
+  TP_x = 1 --indicator positions for 2D array for knowing which pattern and track is selected.
+  TP_y = 1 --indicator positions for 2D array for knowing which pattern and track is selected.
+  tracks={} -- new track definition, reduce to 8. Immutable number!!!
+ 
+  for i=1,track_count do
     table.insert(tracks,track_:new{id=i})
   end
 
@@ -206,143 +220,143 @@ function init2()
   end
 
   -- setup osc
-  other_norns={}
-  clock_pulse=0
-  new_clock_pulse=-1
-  osc_fun={
-    keyboard=function(args)
-      keyboard.code(args[1],tonumber(args[2]))
-    end,
-    recordingProgress=function(args)
-      local id=math.floor(tonumber(args[1]))
-      local progress=tonumber(args[2])
-      print("recordingProgress",id,progress)
-      tracks[id].loop.pos_rec=progress
-    end,
-    osccpu=function(args)
-      cpu_usage[args[1]]=tonumber(args[2])
-    end,
-    amplitude=function(args)
-      screens[3]:set_levels(args)
-    end,
-    loopPosition=function(args)
-      local id=math.floor(tonumber(args[1]))
-      local position=tonumber(args[2])
-      tracks[id].loop.pos_play=position
-      debounce_fn[id.."looping"]={7,function()
-        print("looping done")
-        tracks[id].loop.pos_play=-1
-      end}
-    end,
-    recordingDone=function(args)
-      local id=math.floor(tonumber(args[1]))
-      print("recordingDone",id)
-      tracks[id].loop.pos_rec=100
-      tracks[id].loop.send_tape=0
-      params:set(id.."mute",1)
-    end,
-    progress=function(args)
-      tracks[params:get("track")]:set_position(tonumber(args[1]))
-    end,
-    progressbar=function(args)
-      show_message(args[1])
-      show_progress(tonumber(args[2]))
-    end,
-    oscload=function(args)
-      print("args[1]",args[1])
-      print("args[2]",args[2])
-      local track=tonumber(args[1])
-      if track>=1 and track<=10 then
-        tracks[track]:load_text(args[2])
-      end
-    end,
-    oscnotify=function(args)
-      print("file edited ok!")
-      rerun()
-    end,
-    oscdiscover=function(args)
-      print("discovered other norns; "..args[1])
-      table.insert(other_norns,args[1])
-      for _,addr in ipairs(other_norns) do
-        osc.send({addr,10111},"/requestsync",{clock_pulse})
-      end
-    end,
-    requestsync=function(args)
-      -- as leader, send back the current pulse and tempo, along with
-      -- original pulse to offset with christian's algorithm
-      if params:get("norns_sync")>1 then
-        for _,addr in ipairs(other_norns) do
-          osc.send({addr,10111},"/pulsesync",{args[1],clock_pulse,clock.get_tempo()})
-        end
-      end
-    end,
-    dopulsesync=function(args)
-      -- as follower, received request from leader to sync up
-      -- send out the current pulse to use with christian's algorithm
-      if params:get("norns_sync")<3 then
-        for _,addr in ipairs(other_norns) do
-          osc.send({addr,10111},"/requestsync",{clock_pulse})
-        end
-      end
-    end,
-    pulsesync=function(args)
-      -- as follower, received final out-and-back to sync up
-      if params:get("norns_sync")<3 then
-        local original_clock_pulse=tonumber(args[1])
-        local other_clock_pulse=tonumber(args[2])
-        local tempo=tonumber(args[3])
-        if tempo~=clock.get_tempo() then
-          params:set("clock_tempo",tempo)
-        end
-        local new_clock_pulse1=util.round(other_clock_pulse+(clock_pulse-original_clock_pulse)/2)
-        if math.abs(new_clock_pulse1-clock_pulse)>1 then
-          print(string.format("other norns clock: %d @ %d bpm, rtt: %d pulses,setting current pulse%d->%d",other_clock_pulse,tempo,clock_pulse-original_clock_pulse,clock_pulse,new_clock_pulse1))
-          new_clock_pulse=new_clock_pulse1
-        end
-        debounce_fn["dopulsesync"]={15,function()end}
-      end
-    end,
-    oscpage=function(args)
-      local path=args[1]
-      if debounce_fn["ignore_page"]==nil and path~=nil then
-        print("oscpage")
-        tab.print(args)
-        local name=string.sub(path,#path)
-        local id=tonumber(name)
-        if id~=nil then
-          local f=io.open(path,"rb") -- r read mode and b binary mode
-          if not f then return nil end
-          local content=f:read("*a") -- *a or *all reads the whole file
-          f:close()
-          tracks[id]:load_text(content)
-        elseif path==_path.data.."zyxdrasil/pages/all" then
-          local f=io.open(path,"rb") -- r read mode and b binary mode
-          if not f then return nil end
-          local content=f:read("*a") -- *a or *all reads the whole file
-          f:close()
-          for i,text in ipairs(tli.string_split(content,"###")) do
-            tracks[i]:load_text(tli.trim(text))
-          end
-        end
-      end
-    end,
-    audition=function(args)
-      tracks[params:get("track")].states[3]:set_pos(tonumber(args[1]))
-    end,
-    aubiodone=function(args)
-      local id=tonumber(args[1])
-      local data_s=args[2]
-      tracks[id]:got_onsets(data_s)
-    end,
-  }
-  osc.event=function(path,args,from)
-    if string.sub(path,1,1)=="/" then
-      path=string.sub(path,2)
-    end
-    if osc_fun[path]~=nil then osc_fun[path](args) else
-      -- print("osc.event: '"..path.."' ?")
-    end
-  end
+  -- other_norns={}
+   clock_pulse=0
+   new_clock_pulse=-1
+  -- osc_fun={
+  --   keyboard=function(args)
+  --     keyboard.code(args[1],tonumber(args[2]))
+  --   end,
+  --   recordingProgress=function(args)
+  --     local id=math.floor(tonumber(args[1]))
+  --     local progress=tonumber(args[2])
+  --     print("recordingProgress",id,progress)
+  --     clades[id].loop.pos_rec=progress
+  --   end,
+  --   osccpu=function(args)
+  --     cpu_usage[args[1]]=tonumber(args[2])
+  --   end,
+  --   amplitude=function(args)
+  --     screens[3]:set_levels(args)
+  --   end,
+  --   loopPosition=function(args)
+  --     local id=math.floor(tonumber(args[1]))
+  --     local position=tonumber(args[2])
+  --     clades[id].loop.pos_play=position
+  --     debounce_fn[id.."looping"]={7,function()
+  --       print("looping done")
+  --       clades[id].loop.pos_play=-1
+  --     end}
+  --   end,
+  --   recordingDone=function(args)
+  --     local id=math.floor(tonumber(args[1]))
+  --     print("recordingDone",id)
+  --     clades[id].loop.pos_rec=100
+  --     clades[id].loop.send_tape=0
+  --     params:set(id.."mute",1)
+  --   end,
+  --   progress=function(args)
+  --     clades[params:get("clade")]:set_position(tonumber(args[1]))
+  --   end,
+  --   progressbar=function(args)
+  --     show_message(args[1])
+  --     show_progress(tonumber(args[2]))
+  --   end,
+  --   oscload=function(args)
+  --     print("args[1]",args[1])
+  --     print("args[2]",args[2])
+  --     local clade=tonumber(args[1])
+  --     if clade>=1 and clade<=10 then
+  --       tracks[clade]:load_text(args[2])
+  --     end
+  --   end,
+  --   oscnotify=function(args)
+  --     print("file edited ok!")
+  --     rerun()
+  --   end,
+  --   oscdiscover=function(args)
+  --     print("discovered other norns; "..args[1])
+  --     table.insert(other_norns,args[1])
+  --     for _,addr in ipairs(other_norns) do
+  --       osc.send({addr,10111},"/requestsync",{clock_pulse})
+  --     end
+  --   end,
+  --   requestsync=function(args)
+  --     -- as leader, send back the current pulse and tempo, along with
+  --     -- original pulse to offset with christian's algorithm
+  --     if params:get("norns_sync")>1 then
+  --       for _,addr in ipairs(other_norns) do
+  --         osc.send({addr,10111},"/pulsesync",{args[1],clock_pulse,clock.get_tempo()})
+  --       end
+  --     end
+  --   end,
+  --   dopulsesync=function(args)
+  --     -- as follower, received request from leader to sync up
+  --     -- send out the current pulse to use with christian's algorithm
+  --     if params:get("norns_sync")<3 then
+  --       for _,addr in ipairs(other_norns) do
+  --         osc.send({addr,10111},"/requestsync",{clock_pulse})
+  --       end
+  --     end
+  --   end,
+  --   pulsesync=function(args)
+  --     -- as follower, received final out-and-back to sync up
+  --     if params:get("norns_sync")<3 then
+  --       local original_clock_pulse=tonumber(args[1])
+  --       local other_clock_pulse=tonumber(args[2])
+  --       local tempo=tonumber(args[3])
+  --       if tempo~=clock.get_tempo() then
+  --         params:set("clock_tempo",tempo)
+  --       end
+  --       local new_clock_pulse1=util.round(other_clock_pulse+(clock_pulse-original_clock_pulse)/2)
+  --       if math.abs(new_clock_pulse1-clock_pulse)>1 then
+  --         print(string.format("other norns clock: %d @ %d bpm, rtt: %d pulses,setting current pulse%d->%d",other_clock_pulse,tempo,clock_pulse-original_clock_pulse,clock_pulse,new_clock_pulse1))
+  --         new_clock_pulse=new_clock_pulse1
+  --       end
+  --       debounce_fn["dopulsesync"]={15,function()end}
+  --     end
+  --   end,
+  --   oscpage=function(args)
+  --     local path=args[1]
+  --     if debounce_fn["ignore_page"]==nil and path~=nil then
+  --       print("oscpage")
+  --       tab.print(args)
+  --       local name=string.sub(path,#path)
+  --       local id=tonumber(name)
+  --       if id~=nil then
+  --         local f=io.open(path,"rb") -- r read mode and b binary mode
+  --         if not f then return nil end
+  --         local content=f:read("*a") -- *a or *all reads the whole file
+  --         f:close()
+  --         tracks[id]:load_text(content)
+  --       elseif path==_path.data.."zyxdrasil/pages/all" then
+  --         local f=io.open(path,"rb") -- r read mode and b binary mode
+  --         if not f then return nil end
+  --         local content=f:read("*a") -- *a or *all reads the whole file
+  --         f:close()
+  --         for i,text in ipairs(tli.string_split(content,"###")) do
+  --           tracks[i]:load_text(tli.trim(text))
+  --         end
+  --       end
+  --     end
+  --   end,
+  --   audition=function(args)
+  --     clades[params:get("clade")].states[3]:set_pos(tonumber(args[1]))
+  --   end,
+  --   aubiodone=function(args)
+  --     local id=tonumber(args[1])
+  --     local data_s=args[2]
+  --     clades[id]:got_onsets(data_s)
+  --   end,
+  -- }
+  -- osc.event=function(path,args,from)
+  --   if string.sub(path,1,1)=="/" then
+  --     path=string.sub(path,2)
+  --   end
+  --   if osc_fun[path]~=nil then osc_fun[path](args) else
+  --     -- print("osc.event: '"..path.."' ?")
+  --   end
+  -- end
 
   -- start lattice
   current_tempo=clock.get_tempo()
@@ -358,20 +372,20 @@ function init2()
         track:emit(clock_pulse)
       end
       -- norns syncing
-      if next(other_norns)~=nil then
+      --if next(other_norns)~=nil then
         -- if (clock_pulse-1)%24==0 then
         --   print("beat",(clock_pulse-1)/24)
         -- end
-        if debounce_fn["dopulsesync"]==nil and (clock_pulse%clock_pulse_sync==0 or current_tempo~=clock.get_tempo() or clock_pulse==1) and
-          params:get("norns_sync")>1 then
-          current_tempo=clock.get_tempo()
-          -- leader tells other norns to sync up
-          for _,addr in ipairs(other_norns) do
-            osc.send({addr,10111},"/dopulsesync",{})
-          end
+        -- if debounce_fn["dopulsesync"]==nil and (clock_pulse%clock_pulse_sync==0 or current_tempo~=clock.get_tempo() or clock_pulse==1) and
+          -- params:get("norns_sync")>1 then
+          -- current_tempo=clock.get_tempo()
+          -- --leader tells other norns to sync up
+          -- for _,addr in ipairs(other_norns) do
+          --   osc.send({addr,10111},"/dopulsesync",{})
+          -- end
           clock_pulse_sync=math.random(24*12,24*48)
-        end
-      end
+        -- end
+      --end
       clock.sync(1/24)
     end
   end)
@@ -396,13 +410,10 @@ function init2()
     pitch_polls[i]:stop()
   end
 
-  -- setup softcut (initially disabled)
+  -- softcut removed
   audio.level_adc_cut(1)
   audio.level_eng_cut(0)
   audio.level_tape_cut(1)
-  for i=1,6 do
-    softcut.enable(i,0)
-  end
 
   if util.file_exists(_path.data.."zyxdrasil/first") then
     params:read(_path.data.."zyxdrasil/zyxdrasil-01.pset")
@@ -411,12 +422,12 @@ function init2()
   end
 
   -- setup grid
-  g_=grid_:new()
+ -- g_=grid_:new()
 
   -- DEBUG DEBUG
   -- params:set("1play",1 )
   --   params:set("4track_type",2)
-  --   params:set("track",4)
+  --   params:set("clade",4)
   -- params:set("4play",1)
   -- params:set("audioinpanL",0)
   -- params:set("1scale_mode",2)
@@ -478,21 +489,21 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   -- print(codes_keyboard[k])
   if string.find(k,"CTRL") then
     ctrl_on=v>0
-    if norns_keyboard>0 then
-      osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
-    end
+    -- if norns_keyboard>0 then
+    --   osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
+    -- end
     do return end
   elseif string.find(k,"SHIFT") then
     shift_on=v>0
-    if norns_keyboard>0 then
-      osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
-    end
+    -- if norns_keyboard>0 then
+    --   osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
+    -- end
     do return end
   elseif string.find(k,"ALT") then
     alt_on=v>0
-    if norns_keyboard>0 then
-      osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
-    end
+    -- if norns_keyboard>0 then
+    --   osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
+    -- end
     do return end
   elseif string.find(k,"META") then
     meta_on=v>0
@@ -512,8 +523,8 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     do return end
   end
   if norns_keyboard>0 then
-    osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
-    do return end
+    -- osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
+    -- do return end
   end
   if alt_on and tonumber(k)~=nil and tonumber(k)>=0 and tonumber(k)<=9 then
     if v==1 then
@@ -523,7 +534,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
         mute_group=10
       end
       local do_mute=-1
-      for i,_ in ipairs(tracks) do
+      for i,_ in ipairs(clades) do
         if params:get(i.."mute_group")==mute_group then
           if do_mute<0 then
             do_mute=1-params:get(i.."mute")
@@ -531,7 +542,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
           end
         end
       end
-      for i,_ in ipairs(tracks) do
+      for i,_ in ipairs(clades) do
         if params:get(i.."mute_group")==mute_group then
           params:set(i.."mute",do_mute)
         end
@@ -565,11 +576,11 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   end
   if k:sub(1,5)=="CTRL+" and tonumber(k:sub(6))~=nil then
     if v==1 then
-      local track=tonumber(k:sub(6))
-      if track==0 then
-        track=10
+      local clade=tonumber(k:sub(6))
+      if clade==0 then
+        clade=10
       end
-      params:set("track",track)
+      params:set("clade",clade)
       do return end
     end
   elseif k=="CTRL+I" then
@@ -588,8 +599,8 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     do return end
   elseif k=="CTRL+P" then
     if v==1 then
-      params:set(params:get("track").."play",1-params:get(params:get("track").."play"))
-      show_message((params:get(params:get("track").."play")==0 and "stopped" or "playing").." track "..params:get("track"))
+      params:set(params:get("clade").."play",1-params:get(params:get("clade").."play"))
+      show_message((params:get(params:get("clade").."play")==0 and "stopped" or "playing").." clade "..params:get("clade"))
     end
     do return end
 elseif k=="CTRL+SPACE" then
@@ -651,7 +662,7 @@ function play_all(sync_receive)
   local nb_check
   local midi_device_name
   for i=1,10 do
-    if tracks[i].tli~=nil and tracks[i].tli.pulses>0 then
+    if clades[i].tli~=nil and clades[i].tli.pulses>0 then
       params:set(i.."play",1)
     end
     if(params:string(i.."track_type") == "midi") and sync_receive ~= 1 then
@@ -822,9 +833,9 @@ end
 function params_action()
   params.action_write=function(filename,name)
     print("write",filename,name)
-    local data={tracks={}}
-    for i,track in ipairs(tracks) do
-      data.tracks[i]=track:dumps()
+    local data={clades={}}
+    for i,clade in ipairs(clades) do
+      data.clades[i]=clade:dumps()
     end
 
     filename=filename..".json"
@@ -851,11 +862,11 @@ function params_action()
     if data==nil then
       do return end
     end
-    for i,s in ipairs(data.tracks) do
+    for i,s in ipairs(data.clades) do
       --print("loads",i,s)
       --print("resetting LFO's")
-      tracks[i]:loads(s)
-      tracks[i]:resetlfos()
+      clades[i]:loads(s)
+      clades[i]:resetlfos()
     end
   end
 end
@@ -909,7 +920,6 @@ function params_meta()
     end
   end)
   archive_:new()
-  params:add_option("grid_mono","grid mono",{"no","yes"},2)
 end
 
 function params_audioin()
@@ -1115,7 +1125,7 @@ function add_midi_devs()
               end
             elseif msg.type=="note_on" then
               if(midi_device[params:get("midi_dev_note")].dev_name == name) then
-                tracks[i].play_fn[params:get(i.."track_type")].note_on(d,mods)
+                clades[i].play_fn[params:get(i.."track_type")].note_on(d,mods)
               end
             elseif msg.type=="note_off" then
               if(midi_device[params:get("midi_dev_note")].dev_name == name) then
@@ -1129,229 +1139,3 @@ function add_midi_devs()
 end
 
 
-function setup_softcut()
-  softcut_enabled=true
-  for i=1,3 do
-    -- enable playback head
-    softcut.buffer(i,softcut_buffers[i])
-    softcut.enable(i,1)
-    softcut.play(i,1)
-    softcut.loop(i,0)
-    softcut.fade_time(i,0.005)
-    softcut.loop_start(i,softcut_offsets[i])
-    softcut.loop_end(i,softcut_offsets[i]+30) -- will get overridden when we load sample folders, anyway
-    softcut.position(i,softcut_offsets[i]+30) -- set to the loop end for each voice, so we aren't playing anything
-    softcut.rate(i,1)
-    softcut.rate_slew_time(i,0.005)
-    softcut.pan_slew_time(i,0.005)
-    softcut.level_slew_time(i,0.005)
-    softcut.post_filter_dry(i,0)
-    softcut.post_filter_lp(i,1)
-    softcut.post_filter_fc(i,12000)
-    softcut.level(i,1)
-  end
-  for i=4,6 do
-    -- enable recording head (decoupled from playback head)
-    softcut.buffer(i,softcut_buffers[i])
-    softcut.enable(i,1)
-    softcut.play(i,1)
-    softcut.loop(i,1)
-    softcut.rec(i,1)
-    softcut.level(i,0)
-    softcut.rec_level(i,0)
-    softcut.pre_level(i,1)
-    softcut.fade_time(i,0.05)
-    softcut.loop_start(i,softcut_offsets[i])
-    softcut.level_input_cut(1,i,1)
-    softcut.level_input_cut(2,i,1)
-    softcut.loop_end(i,softcut_offsets[i]+30) -- will get overridden when we load sample folders, anyway
-    softcut.position(i,softcut_offsets[i])
-  end
-
-  -- start softcut polling
-  softcut.event_phase(function(i,x)
-    softcut_positions[i]=x
-  end)
-
-  softcut.event_render(function(ch,start,sec_per_sample,samples)
-    print("got render for ",ch,start,sec_per_sample)
-    for i=1,3 do
-      if ch==softcut_buffers[i] and start>=softcut_offsets[i] and start<=softcut_offsets[i]+60 then
-        print("assigned to ",i)
-        softcut_renders[i]=samples
-        softcut_rendering[i]=false
-        do return end
-      end
-    end
-  end)
-  softcut.poll_start_phase()
-end
-
-function whatislove()
-  params:set("3track_type",5)
-  params:set("3mx_sample",3)
-  params:set("3mx_synths",9)
-  params:set("3mod1",0.5)
-  params:set("3mod2",0.2)
-  params:set("3mod3",-0.3)
-  params:set("3mod4",0.2)
-  params:set("3db",-19)
-  params:set("3attack",50)
-  params:set("3release",800)
-  params:set("3send_reverb",99)
-  tracks[3]:load_text([[
-- - - Bb;3
-- - - Dm;3
-- - - F;3
-- - - Gm;3 
-- - - Bb;3
-- - - Dm;3
-- - - F;3
-- - - Gm;3 
-- - - Bb;3
-- - - Dm;3
-- - - F;3
-- - - Gm;3
-- - - Bb;3
-- - - Dm;3
-- - - F;3
-- - - Gm;3 
-- - - Bb;3
-- - - Dm;3
-- - - F;3
-- - - Gm;3 
-- - - Bb;3
-- - - Dm;3
-- - - F;3
-- - - Gm;3
-         
-]])
-  -- Em;3 p2*m z50 k500 l100
-  -- Bm;3
-  -- C;3
-  -- G;3
-  -- chain a*4 b*4
-
-  -- p96
-
-  -- pattern a
-  -- Em;3 rud s12 t12
-  -- Bm;3 rud s12 t12
-  -- C;3 rud s12 t12
-  -- G;3 rud s12 t12
-
-  -- pattern b
-  -- G;3 rud s12 t12
-  -- D;3 rud s12 t12
-
-  params:set("2track_type",4)
-  params:set("2mx_sample",3)
-  params:set("2mx_synths",6)
-  params:set("2mod1",0.5)
-  params:set("2mod2",0.2)
-  params:set("2mod3",-0.3)
-  params:set("2mod4",0.01)
-  params:set("2db",-10)
-  params:set("2db_sub",-96)
-
-  params:set("2release",1000)
-  tracks[2]:load_text([[
-chain a*2 b*2 c*2 d*2
- 
-ph
- 
-pattern a
-bb6 a6 bb6 g6
-pattern b
-bb6 a6 bb6 f6
-pattern c
-a6 g6 a6 f6 
-pattern d
-a6 g6 a6 f6 
- 
-]])
-
-  params:set("1track_type",4)
-  params:set("1mx_sample",1)
-  params:set("1mx_synths",7)
-  params:set("1mod1",0.7)
-  params:set("1mod2",0.3)
-  params:set("1mod3",-0.32)
-  params:set("1mod4",0.0)
-  params:set("1release",3000)
-  tracks[1]:load_text([[
-chain a
- 
-pm
- 
-pattern a
-g5bb4 - - - d5 eb5 d5 f5
-- d5bb4 - - . . d5 f5
-f5c4 d5 - - - . d5 c5a4
--
-. . . . d5 eb5 d5 f5
--  d5 . . . . d5 f5
-- d5 . . . . d5 c5
-. . . . . d5 f4 g5
- 
- 
-]])
-
-  params:set("4sample_file",_path.data.."zyxdrasil/samples/AP2_Kick_Snare_Loop_135_Jack_key_bpm135_beats32_.flac")
-  params:set("4drive",0.1)
-  params:set("4db",-20)
-  tracks[4]:load_text([[
-chain a b b a c b
- 
-pattern a
-0b1d0234 rud p96 u90 n0 h100 w0
- 
-pattern b
-01234 rud n0 h100 w0
- 
-pattern c
-2 x11 n-1 36 h70:100 w-50:50
-2 x13 n1 v-1 24 h90
- 
-  ]])
-  params:set("5sample_file",_path.data.."zyxdrasil/samples/Diver_Break_172_PL_key_bpm172_beats8_.flac")
-  params:set("5drive",0.2)
-  params:set("5db",-18)
-  tracks[5]:load_text([[
-0123 rud s12 t12
- 
-  ]])
-
-  params:set("6sample_file",_path.data.."zyxdrasil/samples/whatislove_bpm150.flac")
-  params:set("6db",-18)
-  tracks[6]:load_text([[
-chain a
- 
-pattern a
-- p4*m-32 n0 mi10,30,90
-0 p32
-- p8*m
- 
-  ]])
-
-  params:set("7track_type",7)
-  params:set("7attack",200)
-  params:set("7release",400)
-  tracks[7]:load_text([[
-chain a*4 b*4
- 
-p96 
- 
-pattern a
-g2 . . a2 
-bb2 . . f2 
-d2 . . a2
-f2 . . g2 a2 bb2 
- 
-pattern b
-Gm;2 rtu t6 s7
-Bb;2 rtud t6 s8
-Dm;2 rtu t6 s9
-F;2 rtud t6 s7
-  ]])
-end

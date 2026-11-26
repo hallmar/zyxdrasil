@@ -57,7 +57,7 @@ MxSamplesZyx {
 	note {
 		arg folder,note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay;
 		if (ins.at(folder).isNil,{
-			ins.put(folder,MxSamplesZyxInstrument(server,folder,maxSamples,busCompressible,busNotCompressible,busCompressing,busReverb,busTape,busDelay));
+			ins.put(folder,MxSamplesZyxclades(server,folder,maxSamples,busCompressible,busNotCompressible,busCompressing,busReverb,busTape,busDelay));
 		});
 		ins.at(folder).noteOn(note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay);
 	}

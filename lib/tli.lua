@@ -1,5 +1,5 @@
 local TLI={}
-
+-- afaik this is the file that parses the VTERM text and creates MIDI notes or series of notes for it?
 function TLI:new(o)
   o=o or {}
   setmetatable(o,self)
@@ -890,8 +890,8 @@ function TLI:parse_pattern(text,use_hex,default_pulses)
     end
   end
 
-  -- initialize the track
-  local track={}
+  -- initialize the clades
+  local clades={}
 
   -- adjustments
   for _,p in ipairs(positions) do
@@ -914,18 +914,18 @@ function TLI:parse_pattern(text,use_hex,default_pulses)
       for i=p.start,p.stop-1,skip do
         j=j+1
         if j<=#arp_notes then
-          table.insert(track,{start=i,m=arp_notes[j],mods=p.mods,duration=skip})
+          table.insert(clades,{start=i,m=arp_notes[j],mods=p.mods,duration=skip})
         end
       end
     else
       -- introduce normally
       for i,note in ipairs(p.parsed) do
-        table.insert(track,{start=p.start,m=note.m,mods=p.mods,duration=p.stop-p.start})
+        table.insert(clades,{start=p.start,m=note.m,mods=p.mods,duration=p.stop-p.start})
       end
     end
   end
 
-  local result={track=track,positions=positions,pulses=total_pulses}
+  local result={clades=clades,positions=positions,pulses=total_pulses}
   if err==nil then
     self.cache[key]=result
   end
@@ -1281,14 +1281,14 @@ function TLI:parse_tli_(text,use_hex)
   end
 
   -- combine the chain
-  data.track={}
+  data.clades={}
   local pos=0
   for i,p in ipairs(data.chain) do
-    if data.patterns[p]==nil or data.patterns[p].parsed==nil or data.patterns[p].parsed.track==nil then
+    if data.patterns[p]==nil or data.patterns[p].parsed==nil or data.patterns[p].parsed.clades==nil then
       error("pattern "..p.." not found")
     end
-    for j,v in ipairs(data.patterns[p].parsed.track) do
-      table.insert(data.track,{start=pos+v.start,duration=v.duration,mods=v.mods,m=v.m})
+    for j,v in ipairs(data.patterns[p].parsed.clades) do
+      table.insert(data.clades,{start=pos+v.start,duration=v.duration,mods=v.mods,m=v.m})
     end
     pos=pos+data.patterns[p].parsed.pulses
   end
