@@ -55,17 +55,6 @@ end
 function track:init()
   self.cfgPtn_Clipboard = {} -- placeholder for copying pattern!
   self.cfgPtn = patterns[1] -- start with 1 to test
--- create the dumb ass large 2D array, 8x256. This might make 0 fucking sense.
--- plan is that for each track there is a 2D array that represents each track and its POTENTIAL 256 patterns. 
--- TODO Wondering if it might make more sense to adjust the pattern_count dynamically as you add more patterns. Dunno, lets see how it performs. 
-  self.track_patterns = {}          -- create the matrix
-  -- TODO: somehow store this track_patterns in the PSET for the script
-  for i=1,track_count do
-    self.track_patterns[i] = {}     -- create a new row
-    for j=1,pattern_count do
-      self.track_patterns[i][j] = 0
-    end
-  end
 
 end
 
@@ -245,115 +234,7 @@ end
 -- TODO: change these so they reflect what the Track.lua file actually does, this should be the functional layer of the Tracker/project UI
 
 function track:keyboard(k,v)
-  if k=="TAB" then
-    -- if v==1 and (params:get(self.id.."clade_type")==TYPE_DRUM or params:get(self.id.."clade_type")==TYPE_MELODIC) then
-    --   if self.state==STATE_VTERM then
-    --     self.state=STATE_SAMPLE
-    --   else
-    --     self.state=STATE_VTERM
-    --   end
-    -- elseif v==1 and params:get(self.id.."clade_type")==TYPE_SOFTSAMPLE then
-    --   if self.state>1 then
-    --     self.state=1
-    --     softcut.phase_quant(params:get(self.id.."sc"),2)
-    --     softcut.phase_quant(params:get(self.id.."sc")+3,2)
-    --   else
-    --     self.state=STATE_SOFTSAMPLE
-    --     softcut.phase_quant(params:get(self.id.."sc"),0.1)
-    --     softcut.phase_quant(params:get(self.id.."sc")+3,0.1)
-    --   end
-    -- end
-    do return end
-  elseif k=="CTRL+M" then
-    if v==1 then
-      params:set(self.id.."mute",1-params:get(self.id.."mute"))
-      show_message((params:get(self.id.."mute")==1 and "muted" or "unmuted").." clade "..self.id)
-    end
-    do return end
-  elseif k=="CTRL+UP" then
-    if v==1 then
-    -- change clade for the slot/pattern?
-    end
-    do return end
-  elseif k=="CTRL+DOWN" then
-    if v==1 then
-    -- change clade? 
-    end
-    do return end
-  elseif k=="CTRL+LEFT" then
-    if v==1 then
-      if self.track_patterns[TP_x][TP_y] > 1 then 
-        self.track_patterns[TP_x][TP_y] = self.track_patterns[TP_x][TP_y]-1
-      end
-    end
-    do return end
-  elseif k=="CTRL+RIGHT" then
-    if v==1 then
-      if self.track_patterns[TP_x][TP_y]< 256 then 
-        self.track_patterns[TP_x][TP_y] = self.track_patterns[TP_x][TP_y]+1
-      end
-    end
-    do return end
-  elseif k=="BACKSPACE" then
-    if v==1 then
-      self.track_patterns[TP_x][TP_y] = 0
-    end
-    do return end
-  elseif k=="DOWN" then
-    if v==1 then
-      if(TP_y < 256) then
-        TP_y = TP_y + 1 --lower we go in tracker, higher the number.
-            print(TP_y%7)
-    print(TP_y%6)
-    print(TP_y+6)
-      end
-    end
-    do return end
-  elseif k=="UP" then
-    if v==1 then
-      if(TP_y > 1) then
-        TP_y = TP_y - 1
-            print(TP_y%7)
-    print(TP_y%6)
-    print(TP_y+6)
-      end 
-    end
-    do return end
-  elseif k=="LEFT" then
-    if v==1 then
-      if(TP_x > 1) then
-        TP_x = TP_x - 1
-      end
-    end
-    do return end
-  elseif k=="RIGHT" then
-    if v==1 then
-      if(TP_x < 8) then
-        TP_x = TP_x + 1
-      end
-    end
-    do return end
-  elseif k=="CTRL+SHIFT+C" then
-    if v==1 then
-    -- copy pattern in Project view 
-    end
-    do return end
-  elseif k=="CTRL+SHIFT+P" then
-    if v==1 then
-    -- paste pattern in Project view
-    end
-    do return end
-  elseif k=="SHIFT+ENTER" then
-    if v==1 then
-    -- select pattern for playing
-    end
-    do return end
-  elseif k=="SHIFT+P" then
-    if v==1 then
-    -- play/stop selected patterns
-    end
-    do return end
-  end
+  
   
   self.states[self.state]:keyboard(k,v)
 end
