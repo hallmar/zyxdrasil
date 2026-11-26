@@ -377,4 +377,3 @@ function track:remove_pattern()
 end
 
 return track
-
