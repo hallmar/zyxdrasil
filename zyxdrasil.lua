@@ -38,7 +38,6 @@ installer_=include("lib/installer")
 project_=include("lib/project")
 tracker_=include("lib/tracker")
 mixer_=include("lib/mixer")
-softsample_=include("lib/softsample")
 lseq_=include("lib/lseq")
 tli_=include("lib/tli")
 archive_=include("lib/archive")
@@ -157,16 +156,16 @@ function init2()
   params:add_number("clade","clade",1,clade_count,1)
   params:set_action("clade",function(x)
     for i,clade in ipairs(clades) do
-      clade:select(i==x)
+      --clade:select(i==x)
     end
   end)
   track_count = 8 --TODO Do i even need this? 
-  -- params:add_number("track","track",1,track_count,1)
-  -- params:set_action("track",function(x)
-  --   for i,track in ipairs(tracks) do
-  --     track:select(i==x)
-  --   end
-  -- end)
+  params:add_number("track","track",1,track_count,1)
+  params:set_action("track",function(x)
+    for i,track in ipairs(tracks) do
+      track:select(i==x)
+    end
+  end)
 -- this part is dumb as shit, shouldn't initialize 256 clades and patterns.
 -- need a set of functions that both create and destroy a clade and pattern.
   clades={} -- initiate clades table.
@@ -599,8 +598,9 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     do return end
   elseif k=="CTRL+P" then
     if v==1 then
-      params:set(params:get("clade").."play",1-params:get(params:get("clade").."play"))
-      show_message((params:get(params:get("clade").."play")==0 and "stopped" or "playing").." clade "..params:get("clade"))
+      params:set(tracks[TP_x].id.."play",1-params:get(tracks[TP_x].id.."play")) --TODO- how to do reconfigure this
+      show_message((params:get(tracks[TP_x].id.."play")==0 and "stopped" or "playing").." track "..tracks[TP_x].id)
+
     end
     do return end
 elseif k=="CTRL+SPACE" then
@@ -963,7 +963,7 @@ end
 
 function check_reverb()
   local reverb_should_be_on=false
-  for i=1,10 do
+  for i=1,8 do
     if params:get(i.."play")==1 and params:get(i.."send_reverb")>0 then
       reverb_should_be_on=true
       break

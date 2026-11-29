@@ -20,6 +20,8 @@ function Project:new(o)
   return o
 end
 function Project:init()
+  self.state=STATE_VTERM
+  self.states={}
   self.ctrl_on=false
   self.shift_on=false
   self.alt_on=false
@@ -35,6 +37,8 @@ function Project:init()
       self.track_patterns[i][j] = 0
     end
   end
+
+  
 
    for i=1,8 do
     if i == 1 then
@@ -59,23 +63,7 @@ end
 
 function Project:keyboard(k,v)
     if k=="TAB" then
-    -- if v==1 and (params:get(self.id.."clade_type")==TYPE_DRUM or params:get(self.id.."clade_type")==TYPE_MELODIC) then
-    --   if self.state==STATE_VTERM then
-    --     self.state=STATE_SAMPLE
-    --   else
-    --     self.state=STATE_VTERM
-    --   end
-    -- elseif v==1 and params:get(self.id.."clade_type")==TYPE_SOFTSAMPLE then
-    --   if self.state>1 then
-    --     self.state=1
-    --     softcut.phase_quant(params:get(self.id.."sc"),2)
-    --     softcut.phase_quant(params:get(self.id.."sc")+3,2)
-    --   else
-    --     self.state=STATE_SOFTSAMPLE
-    --     softcut.phase_quant(params:get(self.id.."sc"),0.1)
-    --     softcut.phase_quant(params:get(self.id.."sc")+3,0.1)
-    --   end
-    -- end
+
     do return end
   elseif k=="CTRL+M" then
     if v==1 then
@@ -152,6 +140,7 @@ function Project:keyboard(k,v)
     if v==1 then
       if(TP_x > 1) then
         TP_x = TP_x - 1
+        params:set("track",TP_x)
       end
     end
     do return end
@@ -159,6 +148,7 @@ function Project:keyboard(k,v)
     if v==1 then
       if(TP_x < 8) then
         TP_x = TP_x + 1
+        params:set("track",TP_x)
       end
     end
     do return end
