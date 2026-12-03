@@ -175,9 +175,9 @@ function init2()
   -- end
   pattern_count = 256 -- init patterns before tracks since tracks requires the patterns global var 
   patterns={} --initiate patterns table. 
-  -- for i=1,pattern_count do
-  --   table.insert(patterns,pattern_:new{id=i})
-  -- end
+  for i=1,pattern_count do
+    table.insert(patterns,pattern_:new{id=i})
+  end
   TP_x = 1 --indicator positions for 2D array for knowing which pattern and track is selected.
   TP_y = 1 --indicator positions for 2D array for knowing which pattern and track is selected.
   tracks={} -- new track definition, reduce to 8. Immutable number!!!
@@ -230,7 +230,7 @@ function init2()
   --     local id=math.floor(tonumber(args[1]))
   --     local progress=tonumber(args[2])
   --     print("recordingProgress",id,progress)
-  --     clades[id].loop.pos_rec=progress
+  --     tracks[id].loop.pos_rec=progress
   --   end,
   --   osccpu=function(args)
   --     cpu_usage[args[1]]=tonumber(args[2])
@@ -241,21 +241,21 @@ function init2()
   --   loopPosition=function(args)
   --     local id=math.floor(tonumber(args[1]))
   --     local position=tonumber(args[2])
-  --     clades[id].loop.pos_play=position
+  --     tracks[id].loop.pos_play=position
   --     debounce_fn[id.."looping"]={7,function()
   --       print("looping done")
-  --       clades[id].loop.pos_play=-1
+  --       tracks[id].loop.pos_play=-1
   --     end}
   --   end,
   --   recordingDone=function(args)
   --     local id=math.floor(tonumber(args[1]))
   --     print("recordingDone",id)
-  --     clades[id].loop.pos_rec=100
-  --     clades[id].loop.send_tape=0
+  --     tracks[id].loop.pos_rec=100
+  --     tracks[id].loop.send_tape=0
   --     params:set(id.."mute",1)
   --   end,
   --   progress=function(args)
-  --     clades[params:get("clade")]:set_position(tonumber(args[1]))
+  --     tracks[params:get("track")]:set_position(tonumber(args[1]))
   --   end,
   --   progressbar=function(args)
   --     show_message(args[1])
@@ -264,9 +264,9 @@ function init2()
   --   oscload=function(args)
   --     print("args[1]",args[1])
   --     print("args[2]",args[2])
-  --     local clade=tonumber(args[1])
-  --     if clade>=1 and clade<=10 then
-  --       tracks[clade]:load_text(args[2])
+  --     local track=tonumber(args[1])
+  --     if track>=1 and track<=8 then
+  --       tracks[track]:load_text(args[2])
   --     end
   --   end,
   --   oscnotify=function(args)
@@ -340,12 +340,12 @@ function init2()
   --     end
   --   end,
   --   audition=function(args)
-  --     clades[params:get("clade")].states[3]:set_pos(tonumber(args[1]))
+  --     tracks[params:get("track")].states[3]:set_pos(tonumber(args[1]))
   --   end,
   --   aubiodone=function(args)
   --     local id=tonumber(args[1])
   --     local data_s=args[2]
-  --     clades[id]:got_onsets(data_s)
+  --     tracks[id]:got_onsets(data_s)
   --   end,
   -- }
   -- osc.event=function(path,args,from)
@@ -426,7 +426,7 @@ function init2()
   -- DEBUG DEBUG
   -- params:set("1play",1 )
   --   params:set("4track_type",2)
-  --   params:set("clade",4)
+  --   params:set("track",4)
   -- params:set("4play",1)
   -- params:set("audioinpanL",0)
   -- params:set("1scale_mode",2)
@@ -533,7 +533,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
         mute_group=10
       end
       local do_mute=-1
-      for i,_ in ipairs(clades) do
+      for i,_ in ipairs(tracks) do
         if params:get(i.."mute_group")==mute_group then
           if do_mute<0 then
             do_mute=1-params:get(i.."mute")
@@ -541,7 +541,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
           end
         end
       end
-      for i,_ in ipairs(clades) do
+      for i,_ in ipairs(tracks) do
         if params:get(i.."mute_group")==mute_group then
           params:set(i.."mute",do_mute)
         end
@@ -566,20 +566,21 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     do return end
   elseif k=="ALT+RIGHT" then 
     if v==1 then
-      if screen_ind==2 then
+      if screen_ind==2 and screens[2].track_patterns[TP_x][TP_y] ~= 0 then
         screen_ind=3
       end
       print(screen_ind)
+      print("Current pattern: "..screens[2].track_patterns[TP_x][TP_y])
     end
     do return end
   end
   if k:sub(1,5)=="CTRL+" and tonumber(k:sub(6))~=nil then
     if v==1 then
-      local clade=tonumber(k:sub(6))
-      if clade==0 then
-        clade=10
+      local track=tonumber(k:sub(6))
+      if track==0 then
+        track=8
       end
-      params:set("clade",clade)
+      params:set("track",track)
       do return end
     end
   elseif k=="CTRL+I" then
@@ -608,7 +609,7 @@ elseif k=="CTRL+SPACE" then
       -- pause/play all
       print("pause/play all")
       local any_playing=false
-      for i=1,10 do
+      for i=1,8 do
         if params:get(i.."play")>0 then
           any_playing=true
           break
@@ -661,8 +662,8 @@ function play_all(sync_receive)
   local dev_temp = {}
   local nb_check
   local midi_device_name
-  for i=1,10 do
-    if clades[i].tli~=nil and clades[i].tli.pulses>0 then
+  for i=1,8 do
+    if tracks[i].tli~=nil and tracks[i].tli.pulses>0 then
       params:set(i.."play",1)
     end
     if(params:string(i.."track_type") == "midi") and sync_receive ~= 1 then
@@ -685,7 +686,7 @@ function stop_all(sync_receive)
   local nb_check
   local midi_device_name
   show_message("stopping all")
-  for i=1,10 do
+  for i=1,8 do
     params:set(i.."play",0)
     if(params:string(i.."track_type") == "midi") and sync_receive ~= 1 then
       dev_temp = params:get(i.."midi_dev") 
@@ -833,9 +834,9 @@ end
 function params_action()
   params.action_write=function(filename,name)
     print("write",filename,name)
-    local data={clades={}}
-    for i,clade in ipairs(clades) do
-      data.clades[i]=clade:dumps()
+    local data={tracks={}}
+    for i,track in ipairs(tracks) do
+      data.tracks[i]=track:dumps()
     end
 
     filename=filename..".json"
@@ -862,11 +863,11 @@ function params_action()
     if data==nil then
       do return end
     end
-    for i,s in ipairs(data.clades) do
+    for i,s in ipairs(data.tracks) do
       --print("loads",i,s)
       --print("resetting LFO's")
-      clades[i]:loads(s)
-      clades[i]:resetlfos()
+      tracks[i]:loads(s)
+      tracks[i]:resetlfos()
     end
   end
 end
@@ -1125,7 +1126,7 @@ function add_midi_devs()
               end
             elseif msg.type=="note_on" then
               if(midi_device[params:get("midi_dev_note")].dev_name == name) then
-                clades[i].play_fn[params:get(i.."track_type")].note_on(d,mods)
+                tracks[i].play_fn[params:get(i.."track_type")].note_on(d,mods)
               end
             elseif msg.type=="note_off" then
               if(midi_device[params:get("midi_dev_note")].dev_name == name) then

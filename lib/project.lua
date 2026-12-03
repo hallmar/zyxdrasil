@@ -85,6 +85,7 @@ function Project:keyboard(k,v)
     if v==1 then
       if self.track_patterns[TP_x][TP_y] > 1 then 
             self.track_patterns[TP_x][TP_y] = self.track_patterns[TP_x][TP_y]-1
+            tracks[TP_x]:changePtn(self.track_patterns[TP_x][TP_y]) --actually assign the pattern
       end
     end
     last_pattern_no = self.track_patterns[TP_x][TP_y]
@@ -93,10 +94,13 @@ function Project:keyboard(k,v)
     if v==1 then
       if(self.track_patterns[TP_x][TP_y] ~= 0) then
             self.track_patterns[TP_x][TP_y] = self.track_patterns[TP_x][TP_y]+1
+            tracks[TP_x]:changePtn(self.track_patterns[TP_x][TP_y]) --actually assign the pattern
         else
             self.track_patterns[TP_x][TP_y] = last_pattern_no
+            tracks[TP_x]:changePtn(last_pattern_no) --assign whatever the last one was
         end
         last_pattern_no = self.track_patterns[TP_x][TP_y]
+        print("Pattern in proj: "..self.track_patterns[TP_x][TP_y])
     end
     do return end
   elseif k=="BACKSPACE" then
@@ -154,12 +158,9 @@ function Project:keyboard(k,v)
     do return end
   elseif k=="CTRL+SHIFT+C" then
     if v==1 then
-    -- copy pattern in Project view 
-    end
-    do return end
-  elseif k=="CTRL+SHIFT+P" then
-    if v==1 then
-    -- paste pattern in Project view
+    -- Clone pattern
+       tracks[TP_x]:clone_pattern(self.track_patterns[TP_x][TP_y],2) --test
+       self.track_patterns[TP_x][TP_y] = 2
     end
     do return end
   elseif k=="SHIFT+ENTER" then
@@ -173,7 +174,7 @@ function Project:keyboard(k,v)
     end
     do return end
   end
-  self.states[self.state]:keyboard(k,v)
+  --self.states[self.state]:keyboard(k,v)
 end
 
 function Project:enc(k,d)
@@ -185,19 +186,20 @@ function Project:key(k,z)
 end
 
 function Project:redraw() --TODO: make a sick UI
--- TODO set a moving window for what I am displaying on the grid. Needs to do screen.move or screen.move relative?
--- Then with that moving window I would draw things.
+-- TODO - Make square for pattern show length of pattern and what current play status is
   screen.level(12)
+ 
  -- draw tracker columns
---TODO figure out how to do rolling window, requires some math. Or just a simple idea
   if(TP_y_old ~= TP_y) then
     screen.clear() --refresh screen if something has changed!
   end
-
+  
   for i=1,track_count do
     screen.move(gridmatrix_x[i]+5,7)
     screen.text_center(i)
+    screen.stroke()
     for j=1,6 do
+      screen.level(15)
       screen.move(0,gridmatrix_y[j]+6) -- draw row numbers
       screen.text(string.format("%02X", j+project_view_shift))
       screen.move(gridmatrix_x[i]+5,gridmatrix_y[j]+6) --adding 5 and 6 to center with rect
@@ -206,11 +208,18 @@ function Project:redraw() --TODO: make a sick UI
       else
         screen.text_center("--")
       end
+      
     end
+    
   end
-  screen.stroke()
   -- draw indicator
-  screen.blend_mode(1) 
+  screen.stroke()
+  screen.blend_mode(1)
+  for i=1,track_count do --todo, why is this not working as it should
+    screen.level(params:get(i.."mute")==0 and 15 or 5)
+    screen.rect(gridmatrix_x[i],0,11,8)
+  end
+  screen.fill()
   screen.rect(gridmatrix_x[TP_x],gridmatrix_y[TP_y_rect],11,8)
   screen.fill()
   screen.move(115,10)

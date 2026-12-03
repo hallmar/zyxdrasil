@@ -142,10 +142,10 @@ function VTerm:save()
     io.output(f)
     io.write(self.text)
     io.close(f)
-  
-    local s=(tracks[1].states[1].text or "")
-    for i=2,10 do 
-      s=string.format("%s\n\n###\n\n%s",s,(tracks[i].states[1].text or ""))
+    
+    local s=(tracks[1].cfgPtn.states[1].text or "")
+    for i=2,8 do 
+      s=string.format("%s\n\n###\n\n%s",s,(tracks[i].cfgPtn.states[1].text or ""))
     end
     local f=io.open(_path.data.."zxcvbn/pages/all","w")
     io.output(f)
@@ -342,19 +342,20 @@ function VTerm:keyboard(k,v)
       params:delta(self.id.."track_type",-1)
     end
   elseif k=="SHIFT+UP" then
-    self.shift_updown(v)
+    self:shift_updown(v)
   elseif k=="SHIFT+DOWN" then
-    self.shift_updown(v*-1)
+    self:shift_updown(v*-1)
   elseif k=="CTRL+LEFT" then
     if v==1 then
-      params:delta("track",-1)
-      TP_x = params:get("track")
+      -- disable this for now.
+      -- params:delta("track",-1)
+      -- TP_x = params:get("track")
       do return end
     end
   elseif k=="CTRL+RIGHT" then
     if v==1 then
-      params:delta("track",1)
-      TP_x = params:get("track")
+      -- params:delta("track",1)
+      -- TP_x = params:get("track")
       do return end
     end
   elseif k=="CTRL+UP" then
@@ -534,6 +535,32 @@ function VTerm:enc(k,d)
     if params.id_to_name[self.id..self.enc3()]~=nil then 
       debounce_fn["3"]={15,function() return params.id_to_name[self.id..self.enc3()]..": "..params:string(self.id..self.enc3()) end}
     end
+  end
+end
+
+function VTerm:enc3()
+  return tracks[TP_x].enc3[params:get(tracks[TP_x].id.."track_type")]
+end
+
+function VTerm:shift_updown(d) --this is a function used for shift+up and down.
+  if params:get(tracks[TP_x].id.."track_type")==TYPE_MXSAMPLES then
+    params:delta(tracks[TP_x].id.."mx_sample",d)
+  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_MXSYNTHS then
+    params:delta(tracks[TP_x].id.."mx_synths",d)
+  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_DX7 then
+    params:delta(tracks[TP_x].id.."dx7_preset",d)
+  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_MIDI then
+    params:delta(tracks[TP_x].id.."midi_dev",d)
+  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_CROW then
+    params:delta(tracks[TP_x].id.."crow_type",d)
+  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_JF then
+    params:delta(tracks[TP_x].id.."jf_type",d)
+  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_WSYN then
+    params:delta(tracks[TP_x].id.."wsyn_type",d)
+  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_ZASSERSBY then
+    params:delta(tracks[TP_x].id.."envelope_type",d)
+  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_OILCAN then
+    params:delta(tracks[TP_x].id.."target_file",d)
   end
 end
 

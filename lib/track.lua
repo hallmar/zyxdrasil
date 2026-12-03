@@ -51,7 +51,8 @@ end
 function track:init()
 -- zyxdrasil specific stuff!
 
-  self.cfgPtn = 0
+  self.cfgClade=nil --assign clade 1 by default
+  self.cfgPtn = nil--assign pattern 1 by default
   self.last_note=0
   self.lfos={}
   self.lfo_shape_options={"sine","saw","square","random"}
@@ -485,38 +486,15 @@ self.enc3[TYPE_ZASSERSBY]="wavefold"
 self.enc3[TYPE_OILCAN]="oil_release"
 
 -- initialize track data
-self.state=STATE_VTERM
-self.states={}
-table.insert(self.states,vterm_:new{id=self.id,on_save=function(x)
-  local success=self:parse_tli()
-  return success
-end,shift_updown=function(d)
-  if params:get(self.id.."track_type")==TYPE_MXSAMPLES then
-    params:delta(self.id.."mx_sample",d)
-  elseif params:get(self.id.."track_type")==TYPE_MXSYNTHS then
-    params:delta(self.id.."mx_synths",d)
-  elseif params:get(self.id.."track_type")==TYPE_DX7 then
-    params:delta(self.id.."dx7_preset",d)
-  elseif params:get(self.id.."track_type")==TYPE_MIDI then
-    params:delta(self.id.."midi_dev",d)
-  elseif params:get(self.id.."track_type")==TYPE_CROW then
-    params:delta(self.id.."crow_type",d)
-  elseif params:get(self.id.."track_type")==TYPE_JF then
-    params:delta(self.id.."jf_type",d)
-  elseif params:get(self.id.."track_type")==TYPE_WSYN then
-    params:delta(self.id.."wsyn_type",d)
-  elseif params:get(self.id.."track_type")==TYPE_ZASSERSBY then
-    params:delta(self.id.."envelope_type",d)
-  elseif params:get(self.id.."track_type")==TYPE_OILCAN then
-    params:delta(self.id.."target_file",d)
-  end
-end,
+-- I need to be able to dynamically create new vterm and sample instances per "pattern". So I need a dynamically changing array. 
+-- So to sum up, these three need to belong to the pattern and not a track.
+-- table.insert(self.cfgPtn.states,vterm_:new{id=self.id,on_save=function(x)
+--   local success=self:parse_tli()
+--   return success
+-- end}) --table insert ends
 
-enc3=function()
-  return self.enc3[params:get(self.id.."track_type")]
-end})
-table.insert(self.states,sample_:new{id=self.id})
-table.insert(self.states,viewselect_:new{id=self.id})
+-- table.insert(self.cfgPtn.states,sample_:new{id=self.id})
+-- table.insert(self.cfgPtn.states,viewselect_:new{id=self.id})
 
 -- keep track of notes
 self.midi_notes={}
@@ -532,15 +510,16 @@ self.play_fn[TYPE_DRUM]={
       do return end
     end
     local id=self.id.."_"..d.note_to_emit
-    self.states[STATE_SAMPLE]:play{
+    --self.cfgPtn.states
+    self.cfgPtn.states[STATE_SAMPLE]:play{
       on=true,
       id=id,
-      ci=(d.note_to_emit-1)%self.states[STATE_SAMPLE].slice_num+1,
+      ci=(d.note_to_emit-1)%self.cfgPtn.states[STATE_SAMPLE].slice_num+1,
       db=(mods.v or 0)+params:get(self.id.."db_add")*params:get(self.id.."activate_dnr"),
       pan=params:get(self.id.."pan"),
       duration=d.duration_scaled,
       rate=clock.get_tempo()/params:get(self.id.."bpm")*params:get(self.id.."rate"),
-      watch=(params:get("track")==self.id and self.state==STATE_SAMPLE) and 1 or 0,
+      watch=(params:get("track")==self.id and self.cfgPtn.state==STATE_SAMPLE) and 1 or 0,
       retrig=(util.clamp((mods.x or 1)-1,0,30) or 0)+params:get(self.id.."retrig_add")*params:get(self.id.."activate_dnr"),
       pitch=params:get(self.id.."pitch")+params:get(self.id.."note_add")*params:get(self.id.."activate_dnr"),
       gate=params:get(self.id.."gate")/100,
@@ -557,14 +536,14 @@ self.play_fn[TYPE_MELODIC]={
     local id=self.id.."_"..d.note_to_emit
     local duration=params:get(self.id.."gate_note")/24*clock.get_beat_sec()
     duration=duration>0 and duration or d.duration_scaled
-    self.states[STATE_SAMPLE]:play{
+    self.cfgPtn.states[STATE_SAMPLE]:play{
       on=true,
       id=id,
       db=mods.v or 0,
       pitch=d.note_to_emit-params:get(self.id.."source_note")+params:get(self.id.."pitch"),
       duration=duration,
       retrig=util.clamp((mods.x or 1)-1,0,30) or 0,
-      watch=(params:get("track")==self.id and self.state==STATE_SAMPLE) and 1 or 0,
+      watch=(params:get("track")==self.id and self.cfgPtn.state==STATE_SAMPLE) and 1 or 0,
       gate=params:get(self.id.."gate")/100,
       send_tape=self.loop.send_tape,
     }
@@ -1064,12 +1043,12 @@ end
 
 function track:dumps()
   local data={states={}}
-  for i,v in ipairs(self.states) do
+  for i,v in ipairs(self.cfgPtn.states) do
     if i==STATE_SAMPLE or i==STATE_VTERM then
       data.states[i]=v:dumps()
     end
   end
-  data.state=self.state
+  data.state=self.cfgPtn.state
   data.lseq=self.lseq.d
   engine.loop_save(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
   return json.encode(data)
@@ -1085,89 +1064,26 @@ function track:loads(s)
     if i==STATE_SAMPLE or i==STATE_VTERM then
       if v~="{}" then
         -- print("track: loads",i,v)
-        self.states[i]:loads(v)
+        self.cfgPtn.states[i]:loads(v)
       end
     end
   end
   engine.loop_load(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
-  self.state=data.state
+  self.cfgPtn.state=data.state
   if data.lseq~=nil then
     self.lseq.d=data.lseq
   end
 end
 
-function track:load_text(text)
-  self.states[STATE_VTERM]:load_text(text)
-  self:parse_tli()
-end
+-- load_text was here
 
 function track:got_onsets(data)
   if params:get(self.id.."track_type")==TYPE_DRUM then
-    self.states[STATE_SAMPLE]:got_onsets(data)
+    self.cfgPtn.states[STATE_SAMPLE]:got_onsets(data)
   end
 end
 
-function track:parse_tli()
-  print("parsing",self.id)
-  local text=self.states[STATE_VTERM]:get_text()
-  local tli_parsed=nil
-  local is_hex=false
-  --add check if track should be parsed as notes or hex
-  is_hex=params:get(self.id.."track_type")==TYPE_DRUM or params:get(self.id.."track_type")==TYPE_OILCAN 
-  tli_parsed,err=tli:parse_tli(text,is_hex)
-  if err~=nil then
-    print("error: "..err)
-    local foo=string.split(err,":")
-    show_message(foo[#foo])
-    do return end
-  end
-  self.tli=tli_parsed
-  self.track={}
-  for i,v in ipairs(tli_parsed.track) do
-    if self.track[v.start]==nil then
-      self.track[v.start]={}
-    end
-    table.insert(self.track[v.start],v)
-  end
-  -- update the meta
-  if self.tli.meta~=nil then
-    for k,v in pairs(self.tli.meta) do
-      local id=params.name_to_id[k]
-      if id~=nil then
-        id=id:gsub('%d','')
-      end
-      if params.name_to_id[k]~=nil and params.id_to_name[self.id..id]~=nil then
-        local ok,err=pcall(function()
-          print("setting "..self.id..id.." = "..v)
-          params:set(self.id..id,v)
-        end)
-        if not ok then
-          show_message("error setting "..params.id_to_name[self.id..id])
-        end
-      elseif params.id_to_name[k]~=nil then
-        local ok,err=pcall(function()
-          print("setting "..k.." = "..v)
-          params:set(k,v)
-        end)
-        if not ok then
-          show_message("error setting "..k)
-        end
-      elseif params.id_to_name[self.id..k]~=nil then
-        local ok,err=pcall(function()
-          print("setting "..self.id..k.." = "..v)
-          params:set(self.id..k,v)
-        end)
-        if not ok then
-          show_message("error setting "..self.id..k)
-        end
-      end
-    end
-    show_message("parsed track "..self.id,1)
-  end
-  -- add flag to turn off on notes
-  self.flag_parsed=true
-  return true
-end
+--parse tli was here
 
 function track:emit(beat)
   -- activate any lseq notes
@@ -1191,8 +1107,8 @@ function track:emit(beat)
   if params:get(self.id.."play")==0 then
     do return end
   end
-  if self.tli~=nil and self.track~=nil and self.tli.pulses>0 then
-    local i=(beat-1)%self.tli.pulses+1
+  if self.cfgPtn.tli~=nil and self.cfgPtn.track~=nil and self.cfgPtn.tli.pulses>0 then
+    local i=(beat-1)%self.cfgPtn.tli.pulses+1
     if i==1 then
       if self.loop.arm_play then
         print("track: disarming play")
@@ -1201,10 +1117,10 @@ function track:emit(beat)
       elseif self.loop.arm_rec then
         print("track: disarming rec")
         self.loop.arm_rec=false
-        if self.tli~=nil and self.tli.pulses~=nil then
-          local duration=self.tli.pulses/24.0*clock.get_beat_sec()
+        if self.cfgPtn.tli~=nil and self.cfgPtn.tli.pulses~=nil then
+          local duration=self.cfgPtn.tli.pulses/24.0*clock.get_beat_sec()
           local crossfade=duration>0.1 and 0.1 or duration/2
-          print("recording "..self.tli.pulses.." pulses ".." for "..duration.." seconds")
+          print("recording "..self.cfgPtn.tli.pulses.." pulses ".." for "..duration.." seconds")
           engine.loop_record(self.id,duration,crossfade,params:get(self.id.."track_type")<TYPE_CROW and 3 or 2)
           -- something with jf / wsyn here?
           self.loop.arm_play=true
@@ -1212,13 +1128,13 @@ function track:emit(beat)
         end
       end
     end
-    local t=self.track[i]
+    local t=self.cfgPtn.track[i]
     if t==nil then
       do return end
     end
-    -- print("beati",beat,i,self.tli.pulses,json.encode(t))
+    -- print("beati",beat,i,self.cfgPtn.tli.pulses,json.encode(t))
     for k,d in ipairs(t) do
-      -- print(k,json.encode(d))
+     -- print(k,json.encode(d))
       local mods={}
       if next(d.mods)~=nil then
         for _,vvv in ipairs(d.mods) do
@@ -1312,14 +1228,28 @@ function track:scroll_add(m)
 end
 
 function track:set_position(pos)
-  self.states[STATE_SAMPLE]:set_position(pos)
+  self.cfgPtn.states[STATE_SAMPLE]:set_position(pos)
 end
 
 function track:load_sample(path)
   print(string.format("track %d: load sample %s",self.id,path))
   if params:get(self.id.."track_type")==TYPE_MELODIC then
-    self.states[STATE_SAMPLE]:load_sample(path,params:get(self.id.."track_type")==TYPE_MELODIC,params:get(self.id.."slices"))
+    self.cfgPtn.states[STATE_SAMPLE]:load_sample(path,params:get(self.id.."track_type")==TYPE_MELODIC,params:get(self.id.."slices"))
   end
+end
+
+function track:changePtn(no) --this changes the pattern currently assigned to the track. 
+  self.cfgPtn = patterns[no]
+  print("cfg pattern is: " .. no)
+end
+
+function track:clone_pattern(from,to)
+  print("pattern cloned!")
+  --TODO: figure out a way to find a pattern no. that doesn't exist and clone this one to that one. By value that is.
+  -- Probably requires a good shit algorithm.
+  -- start with copy-ing pattern 1 to 2
+  patterns[2] = patterns[1] --this is by fucking reference, fuck my life. 
+  -- apparently doing this is not trivial at all, since patterns contains pattern, which contains vterm, viewselect and sample...
 end
 
 
@@ -1350,10 +1280,10 @@ end
 function track:keyboard(k,v)
   if k=="TAB" then
     if v==1 and (params:get(self.id.."track_type")==TYPE_DRUM or params:get(self.id.."track_type")==TYPE_MELODIC) then
-      if self.state==STATE_VTERM then
-        self.state=STATE_SAMPLE
+      if self.cfgPtn.state==STATE_VTERM then
+        self.cfgPtn.state=STATE_SAMPLE
       else
-        self.state=STATE_VTERM
+        self.cfgPtn.state=STATE_VTERM
       end
     end
     do return end
@@ -1365,27 +1295,27 @@ function track:keyboard(k,v)
     do return end
   elseif k=="CTRL+O" and (params:get(self.id.."track_type")==TYPE_DRUM or params:get(self.id.."track_type")==TYPE_MELODIC) then
     if v==1 then
-      if self.state==STATE_LOADSCREEN then
-        self.state=STATE_SAMPLE
+      if self.cfgPtn.state==STATE_LOADSCREEN then
+        self.cfgPtn.state=STATE_SAMPLE
       else
-        self.state=STATE_LOADSCREEN
+        self.cfgPtn.state=STATE_LOADSCREEN
       end
     end
     do return end
   end
-  self.states[self.state]:keyboard(k,v)
+  self.cfgPtn.states[self.cfgPtn.state]:keyboard(k,v)
 end
 
 function track:enc(k,d)
-  self.states[self.state]:enc(k,d)
+  self.cfgPtn.states[self.cfgPtn.state]:enc(k,d)
 end
 
 function track:key(k,z)
-  self.states[self.state]:key(k,z)
+  self.cfgPtn.states[self.cfgPtn.state]:key(k,z)
 end
 
 function track:redraw()
-  self.states[self.state]:redraw()
+  self.cfgPtn.states[self.cfgPtn.state]:redraw()
 end
 
 return track
