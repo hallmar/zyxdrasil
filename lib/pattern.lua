@@ -30,7 +30,7 @@ end
 function pattern:init()
 -- assign Vterm to this pattern
 self.text = ""
-
+self.play_percent = 0
 -- this is for the pattern to contain everything needed.
 self.state=STATE_VTERM
 self.states={}
@@ -39,8 +39,8 @@ table.insert(self.states,vterm_:new{id=self.id,on_save=function(x)
   return success
 end}) --table insert ends
 
-table.insert(self.states,sample_:new{id=self.id})
-table.insert(self.states,viewselect_:new{id=self.id})
+table.insert(self.states,sample_:new{id=self.id}) --I think these two should belong to Clade 
+table.insert(self.states,viewselect_:new{id=self.id}) 
 
 
 self.last_note=0
@@ -62,13 +62,13 @@ end
 function pattern:parse_tli()
   print("parsing",self.id) 
   local text=self.states[STATE_VTERM]:get_text()
-  print("text: " .. text)
+  --print("text: " .. text)
   local tli_parsed=nil
   local is_hex=false
   --add check if track should be parsed as notes or hex
   is_hex=params:get(self.id.."track_type")==TYPE_DRUM or params:get(self.id.."track_type")==TYPE_OILCAN 
   tli_parsed,err=tli:parse_tli(text,is_hex)
-  --print("tli parsed: " .. json.encode(tli_parsed))
+  --print("tli parsed: " .. json.encode(tli_parsed.track))
   if err~=nil then
     print("error: "..err)
     local foo=string.split(err,":")
@@ -120,6 +120,7 @@ function pattern:parse_tli()
   end
   -- add flag to turn off on notes
   self.flag_parsed=true
+  
   return true
 end
 

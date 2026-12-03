@@ -85,7 +85,7 @@ function Project:keyboard(k,v)
     if v==1 then
       if self.track_patterns[TP_x][TP_y] > 1 then 
             self.track_patterns[TP_x][TP_y] = self.track_patterns[TP_x][TP_y]-1
-            tracks[TP_x]:changePtn(self.track_patterns[TP_x][TP_y]) --actually assign the pattern
+            tracks[TP_x]:addPtn(self.track_patterns[TP_x][TP_y],TP_y) --actually assign the pattern
       end
     end
     last_pattern_no = self.track_patterns[TP_x][TP_y]
@@ -94,10 +94,10 @@ function Project:keyboard(k,v)
     if v==1 then
       if(self.track_patterns[TP_x][TP_y] ~= 0) then
             self.track_patterns[TP_x][TP_y] = self.track_patterns[TP_x][TP_y]+1
-            tracks[TP_x]:changePtn(self.track_patterns[TP_x][TP_y]) --actually assign the pattern
+            tracks[TP_x]:addPtn(self.track_patterns[TP_x][TP_y],TP_y) --actually assign the pattern
         else
             self.track_patterns[TP_x][TP_y] = last_pattern_no
-            tracks[TP_x]:changePtn(last_pattern_no) --assign whatever the last one was
+            tracks[TP_x]:addPtn(last_pattern_no,TP_y) --assign whatever the last one was
         end
         last_pattern_no = self.track_patterns[TP_x][TP_y]
         print("Pattern in proj: "..self.track_patterns[TP_x][TP_y])
@@ -106,6 +106,7 @@ function Project:keyboard(k,v)
   elseif k=="BACKSPACE" then
     if v==1 then
       self.track_patterns[TP_x][TP_y] = 0
+      tracks[TP_x]:addPtn(0,TP_y)
     end
     do return end
   elseif k=="DOWN" then
@@ -193,7 +194,8 @@ function Project:redraw() --TODO: make a sick UI
   if(TP_y_old ~= TP_y) then
     screen.clear() --refresh screen if something has changed!
   end
-  
+  -- to get the current status of how far the pattern has played I need to call
+  -- tracks[TP_x].cfgPtn.track[i] where i is the note number. Figure out what how many indices are in the table.
   for i=1,track_count do
     screen.move(gridmatrix_x[i]+5,7)
     screen.text_center(i)
@@ -215,12 +217,16 @@ function Project:redraw() --TODO: make a sick UI
   -- draw indicator
   screen.stroke()
   screen.blend_mode(1)
-  for i=1,track_count do --todo, why is this not working as it should
-    screen.level(params:get(i.."mute")==0 and 15 or 5)
-    screen.rect(gridmatrix_x[i],0,11,8)
+  screen.rect(gridmatrix_x[TP_x]+1,gridmatrix_y[TP_y_rect],10,8)
+  screen.stroke()
+  for i=1,track_count do --draw progress bar for pattern playing
+    for j=1,6 do
+      screen.level(15)
+      if self.track_patterns[i][j+project_view_shift] ~= 0 and tracks[i].CurrentPtn ~= nil and tracks[i].cfgPtns[tracks[i].CurrentPtn] ~= 0 then -- if current pattern slot isn't a 0 (no pattern assigned)
+        screen.rect(gridmatrix_x[i],gridmatrix_y[tracks[i].CurrentPtn],11*tracks[i].cfgPtns[tracks[i].CurrentPtn].play_percent,7)
+      end
+    end
   end
-  screen.fill()
-  screen.rect(gridmatrix_x[TP_x],gridmatrix_y[TP_y_rect],11,8)
   screen.fill()
   screen.move(115,10)
   local beatpermin = tostring(clock.get_tempo())

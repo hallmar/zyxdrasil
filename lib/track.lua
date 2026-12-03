@@ -51,8 +51,15 @@ end
 function track:init()
 -- zyxdrasil specific stuff!
 
-  self.cfgClade=nil --assign clade 1 by default
-  self.cfgPtn = nil--assign pattern 1 by default
+  self.cfgClade= clades[1] --assign clade 1 by default
+  self.cfgPtns = {}--create an array of patterns that contains all patterns in the island.
+  for i=1,pattern_count do
+    table.insert(self.cfgPtns,i,0) --initialize the table. Everything contains a 0
+  end
+  self.PtnStart = nil --index of which pattern slot we started playing 
+  self.CurrentPtn = nil--index of the current pattern playing
+  self.cfgPtn = nil
+  self.PlayIndex = 0
   self.last_note=0
   self.lfos={}
   self.lfo_shape_options={"sine","saw","square","random"}
@@ -511,15 +518,15 @@ self.play_fn[TYPE_DRUM]={
     end
     local id=self.id.."_"..d.note_to_emit
     --self.cfgPtn.states
-    self.cfgPtn.states[STATE_SAMPLE]:play{
+    self.cfgPtns[TP_y].states[STATE_SAMPLE]:play{
       on=true,
       id=id,
-      ci=(d.note_to_emit-1)%self.cfgPtn.states[STATE_SAMPLE].slice_num+1,
+      ci=(d.note_to_emit-1)%self.cfgPtns[TP_y].states[STATE_SAMPLE].slice_num+1,
       db=(mods.v or 0)+params:get(self.id.."db_add")*params:get(self.id.."activate_dnr"),
       pan=params:get(self.id.."pan"),
       duration=d.duration_scaled,
       rate=clock.get_tempo()/params:get(self.id.."bpm")*params:get(self.id.."rate"),
-      watch=(params:get("track")==self.id and self.cfgPtn.state==STATE_SAMPLE) and 1 or 0,
+      watch=(params:get("track")==self.id and self.cfgPtns[TP_y].state==STATE_SAMPLE) and 1 or 0,
       retrig=(util.clamp((mods.x or 1)-1,0,30) or 0)+params:get(self.id.."retrig_add")*params:get(self.id.."activate_dnr"),
       pitch=params:get(self.id.."pitch")+params:get(self.id.."note_add")*params:get(self.id.."activate_dnr"),
       gate=params:get(self.id.."gate")/100,
@@ -536,14 +543,14 @@ self.play_fn[TYPE_MELODIC]={
     local id=self.id.."_"..d.note_to_emit
     local duration=params:get(self.id.."gate_note")/24*clock.get_beat_sec()
     duration=duration>0 and duration or d.duration_scaled
-    self.cfgPtn.states[STATE_SAMPLE]:play{
+    self.cfgPtns[TP_y].states[STATE_SAMPLE]:play{
       on=true,
       id=id,
       db=mods.v or 0,
       pitch=d.note_to_emit-params:get(self.id.."source_note")+params:get(self.id.."pitch"),
       duration=duration,
       retrig=util.clamp((mods.x or 1)-1,0,30) or 0,
-      watch=(params:get("track")==self.id and self.cfgPtn.state==STATE_SAMPLE) and 1 or 0,
+      watch=(params:get("track")==self.id and self.cfgPtns[TP_y].state==STATE_SAMPLE) and 1 or 0,
       gate=params:get(self.id.."gate")/100,
       send_tape=self.loop.send_tape,
     }
@@ -1043,12 +1050,12 @@ end
 
 function track:dumps()
   local data={states={}}
-  for i,v in ipairs(self.cfgPtn.states) do
+  for i,v in ipairs(self.cfgPtns[TP_y].states) do
     if i==STATE_SAMPLE or i==STATE_VTERM then
       data.states[i]=v:dumps()
     end
   end
-  data.state=self.cfgPtn.state
+  data.state=self.cfgPtns[TP_y].state
   data.lseq=self.lseq.d
   engine.loop_save(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
   return json.encode(data)
@@ -1064,12 +1071,12 @@ function track:loads(s)
     if i==STATE_SAMPLE or i==STATE_VTERM then
       if v~="{}" then
         -- print("track: loads",i,v)
-        self.cfgPtn.states[i]:loads(v)
+        self.cfgPtns[TP_y].states[i]:loads(v)
       end
     end
   end
   engine.loop_load(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
-  self.cfgPtn.state=data.state
+  self.cfgPtns[TP_y].state=data.state
   if data.lseq~=nil then
     self.lseq.d=data.lseq
   end
@@ -1079,7 +1086,7 @@ end
 
 function track:got_onsets(data)
   if params:get(self.id.."track_type")==TYPE_DRUM then
-    self.cfgPtn.states[STATE_SAMPLE]:got_onsets(data)
+    self.cfgPtns[TP_y].states[STATE_SAMPLE]:got_onsets(data)
   end
 end
 
@@ -1089,6 +1096,7 @@ function track:emit(beat)
   -- activate any lseq notes
   self.lseq:emit(beat)
 
+  --print("ptn playing: " .. self.cfgPtns[self.CurrentPtn].id)
   -- turn off any midi notes
   if next(self.midi_notes)~=nil then
     local to_remove={}
@@ -1105,10 +1113,12 @@ function track:emit(beat)
     end
   end
   if params:get(self.id.."play")==0 then
+    self.playIndex = 0
     do return end
   end
-  if self.cfgPtn.tli~=nil and self.cfgPtn.track~=nil and self.cfgPtn.tli.pulses>0 then
-    local i=(beat-1)%self.cfgPtn.tli.pulses+1
+  local ptn = self.cfgPtns[self.CurrentPtn]
+  if ptn.tli~=nil and ptn.track~=nil and ptn.tli.pulses>0 then
+    local i=(beat-1)%ptn.tli.pulses+1
     if i==1 then
       if self.loop.arm_play then
         print("track: disarming play")
@@ -1117,10 +1127,10 @@ function track:emit(beat)
       elseif self.loop.arm_rec then
         print("track: disarming rec")
         self.loop.arm_rec=false
-        if self.cfgPtn.tli~=nil and self.cfgPtn.tli.pulses~=nil then
-          local duration=self.cfgPtn.tli.pulses/24.0*clock.get_beat_sec()
+        if ptn.tli~=nil and ptn.tli.pulses~=nil then
+          local duration=ptn.tli.pulses/24.0*clock.get_beat_sec()
           local crossfade=duration>0.1 and 0.1 or duration/2
-          print("recording "..self.cfgPtn.tli.pulses.." pulses ".." for "..duration.." seconds")
+          print("recording "..ptn.tli.pulses.." pulses ".." for "..duration.." seconds")
           engine.loop_record(self.id,duration,crossfade,params:get(self.id.."track_type")<TYPE_CROW and 3 or 2)
           -- something with jf / wsyn here?
           self.loop.arm_play=true
@@ -1128,13 +1138,25 @@ function track:emit(beat)
         end
       end
     end
-    local t=self.cfgPtn.track[i]
+    local t=ptn.track[i]
+    --print("T: " .. json.encode(t))
+    
+    --TODO Figure out this loop so that it syncs perfectly
+    self.PlayIndex = self.PlayIndex +1
+    if(self.PlayIndex == ptn.tli.pulses+1) then
+      self.PlayIndex = 0
+    end
+    
+    local current_percent = self.PlayIndex/ptn.tli.pulses--need to figure out better way for percentage
+    print("Play index: " .. self.PlayIndex .. " Total pulses: " .. json.encode(ptn.tli.pulses) .. " Current percent: "..current_percent)
+    self.cfgPtns[self.CurrentPtn].play_percent = current_percent
     if t==nil then
       do return end
     end
     -- print("beati",beat,i,self.cfgPtn.tli.pulses,json.encode(t))
+
     for k,d in ipairs(t) do
-     -- print(k,json.encode(d))
+      --print(k,json.encode(d))
       local mods={}
       if next(d.mods)~=nil then
         for _,vvv in ipairs(d.mods) do
@@ -1154,7 +1176,7 @@ function track:emit(beat)
         self.flag_parsed=nil
       end
       d.duration_scaled=d.duration*(clock.get_beat_sec()/24)
-      --print("d.duration_scaled",d.duration_scaled,"d.duration",d.duration)
+     -- print("d.duration_scaled",d.duration_scaled,"d.duration",d.duration)
       local note_to_emit=d.m
       if note_to_emit~=nil then
         -- add transposition to note before getting scale
@@ -1167,13 +1189,29 @@ function track:emit(beat)
       end
       if math.random(0,100)<=params:get(self.id.."probability") then
         d.note_to_emit=note_to_emit
+        print("note played: " .. d.note_to_emit)
         self.play_fn[params:get(self.id.."track_type")].note_on(d,mods)
       end
+      
+      
     end
+      
+      if(current_percent == 1) then --if pattern has finished
+        if(self.cfgPtns[self.CurrentPtn+1] ~= 0) then --check that the island hasn't finished
+        print("play next pattern in island")
+          self.CurrentPtn = self.CurrentPtn + 1
+          self.cfgPtn = self.cfgPtns[self.CurrentPtn]
+        else
+          print("reset to first pattern")
+          self.cfgPtn = self.cfgPtns[self.PtnStart] --start with the first pattern we played and reset CurrentPtn.
+          self.CurrentPtn = self.PtnStart
+          print("currentpattern: " .. self.CurrentPtn)
+        end
+      end
   end
 end
 
-function track:select(selected)
+function track:select (selected)
   self.selected=selected
   -- first hide params
   for k,ps in pairs(self.params) do
@@ -1228,27 +1266,37 @@ function track:scroll_add(m)
 end
 
 function track:set_position(pos)
-  self.cfgPtn.states[STATE_SAMPLE]:set_position(pos)
+  self.cfgPtns[TP_y].states[STATE_SAMPLE]:set_position(pos)
 end
 
 function track:load_sample(path)
   print(string.format("track %d: load sample %s",self.id,path))
   if params:get(self.id.."track_type")==TYPE_MELODIC then
-    self.cfgPtn.states[STATE_SAMPLE]:load_sample(path,params:get(self.id.."track_type")==TYPE_MELODIC,params:get(self.id.."slices"))
+    self.cfgPtns[TP_y].states[STATE_SAMPLE]:load_sample(path,params:get(self.id.."track_type")==TYPE_MELODIC,params:get(self.id.."slices"))
   end
 end
 
-function track:changePtn(no) --this changes the pattern currently assigned to the track. 
-  self.cfgPtn = patterns[no]
-  print("cfg pattern is: " .. no)
+function track:addPtn(no,i) --this appends a pattern to the pattern queue if it exists for that track. If 0 then no pattern. 
+ if(no ~= 0) then
+  self.cfgPtns[i] = patterns[no]
+  print("cfg pattern is: " .. self.cfgPtns[i].id)
+ elseif (no == 0) then
+  self.cfgPtns[i] = 0--insert empty value, this serves as a "break" between pattern islands in the tracker.
+ end
 end
 
+function track:playPtn(i)
+  self.PtnStart = i
+  self.CurrentPtn = i
+  self.cfgPtn = self.cfgPtns[self.PtnStart]
+  --print("playptn! " .. self.cfgPtn.id)
+end
 function track:clone_pattern(from,to)
   print("pattern cloned!")
   --TODO: figure out a way to find a pattern no. that doesn't exist and clone this one to that one. By value that is.
   -- Probably requires a good shit algorithm.
   -- start with copy-ing pattern 1 to 2
-  patterns[2] = patterns[1] --this is by fucking reference, fuck my life. 
+  --patterns[2] = patterns[1] --this is by fucking reference, fuck my life. 
   -- apparently doing this is not trivial at all, since patterns contains pattern, which contains vterm, viewselect and sample...
 end
 
@@ -1280,10 +1328,10 @@ end
 function track:keyboard(k,v)
   if k=="TAB" then
     if v==1 and (params:get(self.id.."track_type")==TYPE_DRUM or params:get(self.id.."track_type")==TYPE_MELODIC) then
-      if self.cfgPtn.state==STATE_VTERM then
-        self.cfgPtn.state=STATE_SAMPLE
+      if self.cfgPtns[TP_y].state==STATE_VTERM then
+        self.cfgPtns[TP_y].state=STATE_SAMPLE
       else
-        self.cfgPtn.state=STATE_VTERM
+        self.cfgPtns[TP_y].state=STATE_VTERM
       end
     end
     do return end
@@ -1295,27 +1343,27 @@ function track:keyboard(k,v)
     do return end
   elseif k=="CTRL+O" and (params:get(self.id.."track_type")==TYPE_DRUM or params:get(self.id.."track_type")==TYPE_MELODIC) then
     if v==1 then
-      if self.cfgPtn.state==STATE_LOADSCREEN then
-        self.cfgPtn.state=STATE_SAMPLE
+      if self.cfgPtns[TP_y].state==STATE_LOADSCREEN then
+        self.cfgPtns[TP_y].state=STATE_SAMPLE
       else
-        self.cfgPtn.state=STATE_LOADSCREEN
+        self.cfgPtns[TP_y].state=STATE_LOADSCREEN
       end
     end
     do return end
   end
-  self.cfgPtn.states[self.cfgPtn.state]:keyboard(k,v)
+  self.cfgPtns[TP_y].states[self.cfgPtns[TP_y].state]:keyboard(k,v)
 end
 
 function track:enc(k,d)
-  self.cfgPtn.states[self.cfgPtn.state]:enc(k,d)
+  self.cfgPtns[TP_y].states[self.cfgPtns[TP_y].state]:enc(k,d)
 end
 
 function track:key(k,z)
-  self.cfgPtn.states[self.cfgPtn.state]:key(k,z)
+  self.cfgPtns[TP_y].states[self.cfgPtns[TP_y].state]:key(k,z)
 end
 
 function track:redraw()
-  self.cfgPtn.states[self.cfgPtn.state]:redraw()
+  self.cfgPtns[TP_y].states[self.cfgPtns[TP_y].state]:redraw()
 end
 
 return track

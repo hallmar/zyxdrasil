@@ -143,10 +143,10 @@ function VTerm:save()
     io.write(self.text)
     io.close(f)
     
-    local s=(tracks[1].cfgPtn.states[1].text or "")
-    for i=2,8 do 
-      s=string.format("%s\n\n###\n\n%s",s,(tracks[i].cfgPtn.states[1].text or ""))
-    end
+    local s=(tracks[1].cfgPtns[tracks[1].currentPtn].states[1].text or "")
+    -- for i=2,8 do -- TODO re-enable this whenever I get the chance to take a proper look at it.
+    --   s=string.format("%s\n\n###\n\n%s",s,(tracks[i].cfgPtn.states[1].text or ""))
+    -- end
     local f=io.open(_path.data.."zxcvbn/pages/all","w")
     io.output(f)
     io.write(s)
@@ -401,7 +401,10 @@ function VTerm:keyboard(k,v)
     do return end
   elseif k=="CTRL+P" then
     if v==1 then
-      params:set(self.id.."play",1-params:get(self.id.."play"))
+      --why is this even here if xysdrasil.lua has it as well??
+      --params:set(self.id.."play",1-params:get(self.id.."play"))
+      --tracks[TP_x]:playPtn(TP_y) --start/stop pattern
+      print("play from Vterm")
     end
   elseif k=="CTRL+Q" then
     if v==1 then
