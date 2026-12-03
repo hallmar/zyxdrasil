@@ -154,11 +154,11 @@ function init2()
   -- TODO: set this to 256?? too much?? Dirtywave M8 can do it, why not
   clade_count = 256 -- make clade count dynamic so that I can test out various counts
   params:add_number("clade","clade",1,clade_count,1)
-  params:set_action("clade",function(x)
-    for i,clade in ipairs(clades) do
-      --clade:select(i==x)
-    end
-  end)
+  -- params:set_action("clade",function(x)
+  --   for i,clade in ipairs(clades) do
+  --     --clade:select(i==x)
+  --   end
+  -- end)
   track_count = 8 --TODO Do i even need this? 
   params:add_number("track","track",1,track_count,1)
   params:set_action("track",function(x)
@@ -169,10 +169,10 @@ function init2()
 -- this part is dumb as shit, shouldn't initialize 256 clades and patterns.
 -- need a set of functions that both create and destroy a clade and pattern.
   clades={} -- initiate clades table.
-  table.insert(clades,clade_:new{id=1})
-  -- for i=1,clade_count do
-  --   table.insert(clades,clade_:new{id=i})
-  -- end
+  --table.insert(clades,clade_:new{id=1})
+  for i=1,clade_count do
+    table.insert(clades,clade_:new{id=i})
+  end
   pattern_count = 256 -- init patterns before tracks since tracks requires the patterns global var 
   patterns={} --initiate patterns table. 
   for i=1,pattern_count do
@@ -570,7 +570,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
         screen_ind=3
       end
       print(screen_ind)
-      print("Current pattern: "..screens[2].track_patterns[TP_x][TP_y])
+     -- print("Current pattern: "..screens[2].track_patterns[TP_x][TP_y])
     end
     do return end
   end
@@ -599,9 +599,9 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     do return end
   elseif k=="CTRL+P" then
     if v==1 then
-      params:set(tracks[TP_x].id.."play",1-params:get(tracks[TP_x].id.."play")) --TODO- how to do reconfigure this
-      show_message((params:get(tracks[TP_x].id.."play")==0 and "stopped" or "playing").." track "..tracks[TP_x].id)
-
+      params:set(tracks[TP_x].id.."play",1-params:get(tracks[TP_x].id.."play"))
+      tracks[TP_x]:playPtn(TP_y) --start/stop pattern
+      show_message((params:get(tracks[TP_x].id.."play")==0 and "stopped" or "playing").." track "..tracks[TP_x].id .. " ptn " .. tracks[TP_x].cfgPtn.id)
     end
     do return end
 elseif k=="CTRL+SPACE" then
@@ -909,9 +909,9 @@ end
 
 function params_meta()
 
-  params:add_group("META",7)
-  params:add_option("norns_sync","norns sync",{"follower","follower+leader","leader"},2)
-  params:add_option("ambisonics","loop ambisonics",{"no","yes"},1)
+  params:add_group("META",5)
+  --params:add_option("norns_sync","norns sync",{"follower","follower+leader","leader"},2)
+  --params:add_option("ambisonics","loop ambisonics",{"no","yes"},1)
   params:add_option("load_default","load default on startup",{"n/a","no","yes"},1)
   params:set_action("load_default",function(x)
     if x==2 then
@@ -1009,7 +1009,7 @@ function params_reverb()
     {id="modulator_depth",name="mod depth",min=0.0,max=10.0,exp=false,div=0.01,default=1.2},
     {id="compressible",name="compressible",min=0,max=1,exp=false,div=1,default=0.0,response=1,formatter=function(param) return param:get()==1 and "yes" or "no" end},
   }
-  params:add_group("ZEVERB",#params_menu)
+  params:add_group("ZYXVERB",#params_menu)
   for _,pram in ipairs(params_menu) do
     params:add{
       type="control",

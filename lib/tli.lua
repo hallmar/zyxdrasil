@@ -1213,14 +1213,14 @@ function TLI:parse_tli_(text,use_hex)
       table.insert(lines,line)
     end
   end
-  local data={chain={},patterns={},meta={}}
+  local data={chain={},phrases={},meta={}}
   local current_pattern={}
   local pattern_chain={}
   local default_pulses=24*4
-  if (not string.find(text,"pattern")) and (not string.find(text,"chain")) then
-    -- whole thing is a pattern
+  if (not string.find(text,"phrase")) and (not string.find(text,"chain")) then
+    -- whole thing is a phrase
     current_pattern={text=""}
-    current_pattern.pattern="a"
+    current_pattern.phrase="a"
     table.insert(pattern_chain,"a")
   end
   for _,line in ipairs(lines) do
@@ -1235,16 +1235,16 @@ function TLI:parse_tli_(text,use_hex)
     if line=="" then
     elseif string.sub(line,1,1)=="#" then
       -- skip comments
-    elseif #fi==2 and fi[1]=="pattern" then
-      -- save current pattern
+    elseif #fi==2 and fi[1]=="phrase" then
+      -- save current phrase
       if next(current_pattern)~=nil then
-        data.patterns[current_pattern.pattern]=current_pattern
+        data.phrases[current_pattern.phrase]=current_pattern
       end
       current_pattern={text=""}
-      current_pattern.pattern=fi[2]
+      current_pattern.phrase=fi[2]
       table.insert(pattern_chain,fi[2])
     elseif fi[1]=="chain" then
-      -- save current pattern
+      -- save current phrase
       local w={}
       for i=2,#fi do
         table.insert(w,fi[i])
@@ -1267,14 +1267,14 @@ function TLI:parse_tli_(text,use_hex)
     end
   end
   if next(current_pattern)~=nil then
-    data.patterns[current_pattern.pattern]=current_pattern
+    data.phrases[current_pattern.phrase]=current_pattern
   end
 
-  for k,pattern in pairs(data.patterns) do
-    data.patterns[k]["parsed"]=self:parse_pattern(pattern.text,use_hex,default_pulses)
+  for k,phrase in pairs(data.phrases) do
+    data.phrases[k]["parsed"]=self:parse_pattern(phrase.text,use_hex,default_pulses)
   end
 
-  -- default to a chain of how the patterns are defined
+  -- default to a chain of how the phrases are defined
   data.pattern_chain=pattern_chain
   if next(data.chain)==nil then
     data.chain=pattern_chain
@@ -1284,13 +1284,13 @@ function TLI:parse_tli_(text,use_hex)
   data.track={}
   local pos=0
   for i,p in ipairs(data.chain) do
-    if data.patterns[p]==nil or data.patterns[p].parsed==nil or data.patterns[p].parsed.track==nil then
-      error("pattern "..p.." not found")
+    if data.phrases[p]==nil or data.phrases[p].parsed==nil or data.phrases[p].parsed.track==nil then
+      error("phrase "..p.." not found")
     end
-    for j,v in ipairs(data.patterns[p].parsed.track) do
+    for j,v in ipairs(data.phrases[p].parsed.track) do
       table.insert(data.track,{start=pos+v.start,duration=v.duration,mods=v.mods,m=v.m})
     end
-    pos=pos+data.patterns[p].parsed.pulses
+    pos=pos+data.phrases[p].parsed.pulses
   end
   data.pulses=pos
   return data
