@@ -58,8 +58,8 @@ function track:init()
   end
   self.PtnStart = nil --index of which pattern slot we started playing 
   self.CurrentPtn = nil--index of the current pattern playing
-  self.cfgPtn = nil
-  self.PlayIndex = 0
+  self.cfgPtn = nil -- current pattern to be played
+  self.PlayIndex = 0 --keeps track of how much is done of the pattern.
   self.last_note=0
   self.lfos={}
   self.lfo_shape_options={"sine","saw","square","random"}
@@ -1143,8 +1143,18 @@ function track:emit(beat)
     
     --TODO Figure out this loop so that it syncs perfectly
     self.PlayIndex = self.PlayIndex +1
-    if(self.PlayIndex == ptn.tli.pulses+1) then
+    if(self.PlayIndex > ptn.tli.pulses) then
       self.PlayIndex = 0
+      if(self.cfgPtns[self.CurrentPtn+1] ~= 0) then --check that the island hasn't finished
+        print("play next pattern in island")
+          self.CurrentPtn = self.CurrentPtn + 1
+          self.cfgPtn = self.cfgPtns[self.CurrentPtn]
+        else
+          print("reset to first pattern")
+          self.cfgPtn = self.cfgPtns[self.PtnStart] --start with the first pattern we played and reset CurrentPtn.
+          self.CurrentPtn = self.PtnStart
+          print("currentpattern: " .. self.CurrentPtn)
+      end
     end
     
     local current_percent = self.PlayIndex/ptn.tli.pulses--need to figure out better way for percentage
@@ -1195,19 +1205,6 @@ function track:emit(beat)
       
       
     end
-      
-      if(current_percent == 1) then --if pattern has finished
-        if(self.cfgPtns[self.CurrentPtn+1] ~= 0) then --check that the island hasn't finished
-        print("play next pattern in island")
-          self.CurrentPtn = self.CurrentPtn + 1
-          self.cfgPtn = self.cfgPtns[self.CurrentPtn]
-        else
-          print("reset to first pattern")
-          self.cfgPtn = self.cfgPtns[self.PtnStart] --start with the first pattern we played and reset CurrentPtn.
-          self.CurrentPtn = self.PtnStart
-          print("currentpattern: " .. self.CurrentPtn)
-        end
-      end
   end
 end
 
@@ -1286,6 +1283,7 @@ function track:addPtn(no,i) --this appends a pattern to the pattern queue if it 
 end
 
 function track:playPtn(i)
+  self.PlayIndex = 0 --reset playindex to 0
   self.PtnStart = i
   self.CurrentPtn = i
   self.cfgPtn = self.cfgPtns[self.PtnStart]

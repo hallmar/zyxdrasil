@@ -486,6 +486,7 @@ end
 
 function keyboard.code(k,v) --here lots of stuff happens, for example switching screens!!
   -- print(codes_keyboard[k])
+  --print(alt_on)
   if string.find(k,"CTRL") then
     ctrl_on=v>0
     -- if norns_keyboard>0 then
@@ -510,15 +511,15 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   end
   if meta_on and tonumber(k)~=nil and tonumber(k)>=0 and tonumber(k)<=9 then
     norns_keyboard=tonumber(k)-1
-    if norns_keyboard==0 then
-      show_message("keyboard->local",3)
-    else
-      if norns_keyboard>#other_norns then
-        norns_keyboard=0
-      else
-        show_message("keyboard->"..other_norns[norns_keyboard],3)
-      end
-    end
+    -- if norns_keyboard==0 then
+    --   show_message("keyboard->local",3)
+    -- else
+    --   if norns_keyboard>#other_norns then
+    --     norns_keyboard=0
+    --   else
+    --     show_message("keyboard->"..other_norns[norns_keyboard],3)
+    --   end
+    -- end
     do return end
   end
   if norns_keyboard>0 then
@@ -528,6 +529,9 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   if alt_on and tonumber(k)~=nil and tonumber(k)>=0 and tonumber(k)<=9 then
     if v==1 then
       -- mute group
+      -- TODO: why is this running when I press alt+left???
+      print(k)
+      print("mathtoint: "..math.tointeger(k))
       local mute_group=tonumber(k)
       if mute_group==0 then
         mute_group=10
@@ -561,7 +565,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       if screen_ind==3 then
         screen_ind=2
       end
-      print(screen_ind)
+      
     end
     do return end
   elseif k=="ALT+RIGHT" then 
@@ -569,7 +573,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       if screen_ind==2 and screens[2].track_patterns[TP_x][TP_y] ~= 0 then
         screen_ind=3
       end
-      print(screen_ind)
+      
      -- print("Current pattern: "..screens[2].track_patterns[TP_x][TP_y])
     end
     do return end
