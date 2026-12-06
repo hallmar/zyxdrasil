@@ -175,9 +175,9 @@ function init2()
   end
   pattern_count = 256 -- init patterns before tracks since tracks requires the patterns global var 
   patterns={} --initiate patterns table. 
-  for i=1,pattern_count do
-    table.insert(patterns,pattern_:new{id=i})
-  end
+  -- the patterns table is a dynamically updating table with patterns. Each time the user presses ctrl+right then
+  -- I check if the pattern no. in the track_patterns array exists in this table, if it does then do nothing. If it
+  -- doesn't then create a new pattern object in the patterns array. (see addPtn in track.lua)
   TP_x = 1 --indicator positions for 2D array for knowing which pattern and track is selected.
   TP_y = 1 --indicator positions for 2D array for knowing which pattern and track is selected.
   tracks={} -- new track definition, reduce to 8. Immutable number!!!
@@ -570,11 +570,11 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     do return end
   elseif k=="ALT+RIGHT" then 
     if v==1 then
-      if screen_ind==2 and screens[2].track_patterns[TP_x][TP_y] ~= 0 then
+      if screen_ind==2 and track_patterns[TP_x][TP_y] ~= 0 then
         screen_ind=3
       end
       
-     -- print("Current pattern: "..screens[2].track_patterns[TP_x][TP_y])
+     -- print("Current pattern: "..track_patterns[TP_x][TP_y])
     end
     do return end
   end
@@ -601,28 +601,33 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       pitch_poll_on=not pitch_poll_on
     end
     do return end
-  elseif k=="CTRL+P" then
+  elseif k=="CTRL+P" then --this has changed to only queueing a pattern, a-la Ableton. Ctrl+space starts
     if v==1 then
-      params:set(tracks[TP_x].id.."play",1-params:get(tracks[TP_x].id.."play"))
       tracks[TP_x]:playPtn(TP_y) --start/stop pattern
-      show_message((params:get(tracks[TP_x].id.."play")==0 and "stopped" or "playing").." track "..tracks[TP_x].id .. " ptn " .. tracks[TP_x].cfgPtn.id)
+      --print("pattern being queued: " .. track_patterns[TP_x][tracks[TP_x].CurrentPtn])
+      if(patterns[track_patterns[TP_x][tracks[TP_x].CurrentPtn]] ~= nil) then --check if pattern you're playing isn't a null!
+        show_message(" track "..tracks[TP_x].id .. " ptn " .. track_patterns[TP_x][TP_y] .. " queued")
+      else
+        show_message(" dequeue ".. tracks[TP_x].id)
+      end
+    end
+    do return end
+    elseif k=="CTRL+SHIFT+P" then --Queue whole row 
+    if v==1 then
+      for i=1,8 do
+        tracks[i]:playPtn(TP_y) --start/stop pattern
+        show_message("Queueing whole row")
+      end
     end
     do return end
 elseif k=="CTRL+SPACE" then
     if v==1 then
       -- pause/play all
-      print("pause/play all")
       local any_playing=false
-      for i=1,8 do
-        if params:get(i.."play")>0 then
-          any_playing=true
-          break
-        end
-      end
-      if any_playing then
-        stop_all()
+      if params:get("play") == 1 then
+        stop()
       else
-        play_all()
+        play()
       end
     end
     do return end
@@ -661,15 +666,14 @@ function show_message(message,seconds)
   show_message_text=message
 end
 
-function play_all(sync_receive)
+function play(sync_receive)
   local dev_list_temp = {} --temp array
   local dev_temp = {}
   local nb_check
   local midi_device_name
+  params:set("play",1)
   for i=1,8 do
-    if tracks[i].tli~=nil and tracks[i].tli.pulses>0 then
-      params:set(i.."play",1)
-    end
+    --tracks[i]:playPtn(TP_y) --start all patterns in row
     if(params:string(i.."track_type") == "midi") and sync_receive ~= 1 then
       dev_temp = params:get(i.."midi_dev")
       midi_device_name = midi_device[dev_temp].name
@@ -681,17 +685,17 @@ function play_all(sync_receive)
     end
   end
   dev_list_temp = {} --temp array
-  show_message("playing all")
+  show_message("start")
 end
 
-function stop_all(sync_receive)
+function stop(sync_receive)
   local dev_list_temp = {} --temp array
   local dev_temp = {}
   local nb_check
   local midi_device_name
-  show_message("stopping all")
+  show_message("stop")
+  params:set("play",0)
   for i=1,8 do
-    params:set(i.."play",0)
     if(params:string(i.."track_type") == "midi") and sync_receive ~= 1 then
       dev_temp = params:get(i.."midi_dev") 
       midi_device_name = midi_device[dev_temp].name
@@ -969,7 +973,7 @@ end
 function check_reverb()
   local reverb_should_be_on=false
   for i=1,8 do
-    if params:get(i.."play")==1 and params:get(i.."send_reverb")>0 then
+    if params:get("play")==1 and params:get(i.."send_reverb")>0 then
       reverb_should_be_on=true
       break
     end
@@ -1119,14 +1123,14 @@ function add_midi_devs()
             end
             if msg.type=='start' or msg.type=='continue' then
               if(midi_device[params:get("midi_dev_sync")].dev_name == name) then
-                play_all(1)
+                play(1)
               end
               -- OP-1 fix for transport
               --why reset()? produces error
               --reset() 
             elseif msg.type=="stop" then
               if(midi_device[params:get("midi_dev_sync")].dev_name == name) then
-                stop_all(1)
+                stop(1)
               end
             elseif msg.type=="note_on" then
               if(midi_device[params:get("midi_dev_note")].dev_name == name) then

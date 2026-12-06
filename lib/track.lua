@@ -52,13 +52,10 @@ function track:init()
 -- zyxdrasil specific stuff!
 
   self.cfgClade= clades[1] --assign clade 1 by default
-  self.cfgPtns = {}--create an array of patterns that contains all patterns in the island.
-  for i=1,pattern_count do
-    table.insert(self.cfgPtns,i,0) --initialize the table. Everything contains a 0
-  end
   self.PtnStart = nil --index of which pattern slot we started playing 
   self.CurrentPtn = nil--index of the current pattern playing
   self.cfgPtn = nil -- current pattern to be played
+  self.queuedPtn = nil
   self.PlayIndex = 0 --keeps track of how much is done of the pattern.
   self.last_note=0
   self.lfos={}
@@ -357,22 +354,7 @@ function track:init()
     min=0,max=127,default=0,formatter=function(param) return musicutil.note_num_to_name(param:get(),false) end,
   action=function() self:scale_build() end}
 
-  params:add{type="binary",name="play",id=self.id.."play",behavior="toggle",action=function(v)
-    -- reset the clocks if this is the first thing to play
-    if v==1 then
-      local play_count=0
-      for i,_ in ipairs(tracks) do
-        play_count=play_count+params:get(i.."play")
-      end
-      if play_count==1 then
-        reset_clocks()
-      end
-      self:loop_toggle(true)
-    else
-      self:loop_toggle(false)
-    end
-    check_reverb()
-  end}
+  
   params:add{type="binary",name="mute",id=self.id.."mute",behavior="toggle",action=function(v)
   end}
   params:add_number(self.id.."mute_group","mute group",1,10,self.id)
@@ -382,7 +364,7 @@ function track:init()
   params:add_number(self.id.."retrig_add","activated retrig",0,32,0)
   params:add{type="binary",name="activate db/retrig",id=self.id.."activate_dnr",behavior="momentary"}
 
-  self.params={shared={"track_type","Clade_settings","General_settings","play","db","probability","lfo_shape","pitch","mute","mute_group","transpose","scale_mode","root_note"}}
+  self.params={shared={"track_type","Clade_settings","General_settings","db","probability","lfo_shape","pitch","mute","mute_group","transpose","scale_mode","root_note"}}
   self.params["drum"]={"reload_sample","sample_file","retrig_add","db_add","activate_dnr","note_add","stretch","rate","slices","bpm","compression","play_through","gate","filter","decimate","drive","pan","compressing","compressible","attack","release","send_reverb","send_delay"}
   self.params["melodic"]={"sample_file","drive","monophonic_release","attack","release","filter","pan","source_note","compressing","gate_note","compressible","send_reverb","send_delay"}
   self.params["infinite pad"]={"attack","swell","filter","pan","release","compressing","compressible","gate_note","send_reverb","send_delay"}
@@ -518,15 +500,15 @@ self.play_fn[TYPE_DRUM]={
     end
     local id=self.id.."_"..d.note_to_emit
     --self.cfgPtn.states
-    self.cfgPtns[TP_y].states[STATE_SAMPLE]:play{
+    patterns[track_patterns[self.id][self.CurrentPtn]].states[STATE_SAMPLE]:play{
       on=true,
       id=id,
-      ci=(d.note_to_emit-1)%self.cfgPtns[TP_y].states[STATE_SAMPLE].slice_num+1,
+      ci=(d.note_to_emit-1)%patterns[track_patterns[self.id][self.CurrentPtn]].states[STATE_SAMPLE].slice_num+1,
       db=(mods.v or 0)+params:get(self.id.."db_add")*params:get(self.id.."activate_dnr"),
       pan=params:get(self.id.."pan"),
       duration=d.duration_scaled,
       rate=clock.get_tempo()/params:get(self.id.."bpm")*params:get(self.id.."rate"),
-      watch=(params:get("track")==self.id and self.cfgPtns[TP_y].state==STATE_SAMPLE) and 1 or 0,
+      watch=(params:get("track")==self.id and patterns[track_patterns[self.id][self.CurrentPtn]].state==STATE_SAMPLE) and 1 or 0,
       retrig=(util.clamp((mods.x or 1)-1,0,30) or 0)+params:get(self.id.."retrig_add")*params:get(self.id.."activate_dnr"),
       pitch=params:get(self.id.."pitch")+params:get(self.id.."note_add")*params:get(self.id.."activate_dnr"),
       gate=params:get(self.id.."gate")/100,
@@ -543,14 +525,14 @@ self.play_fn[TYPE_MELODIC]={
     local id=self.id.."_"..d.note_to_emit
     local duration=params:get(self.id.."gate_note")/24*clock.get_beat_sec()
     duration=duration>0 and duration or d.duration_scaled
-    self.cfgPtns[TP_y].states[STATE_SAMPLE]:play{
+    patterns[track_patterns[self.id][self.CurrentPtn]].states[STATE_SAMPLE]:play{
       on=true,
       id=id,
       db=mods.v or 0,
       pitch=d.note_to_emit-params:get(self.id.."source_note")+params:get(self.id.."pitch"),
       duration=duration,
       retrig=util.clamp((mods.x or 1)-1,0,30) or 0,
-      watch=(params:get("track")==self.id and self.cfgPtns[TP_y].state==STATE_SAMPLE) and 1 or 0,
+      watch=(params:get("track")==self.id and patterns[track_patterns[self.id][self.CurrentPtn]].state==STATE_SAMPLE) and 1 or 0,
       gate=params:get(self.id.."gate")/100,
       send_tape=self.loop.send_tape,
     }
@@ -1041,7 +1023,7 @@ function track:oilcan_load_kit(path)
         params:set(self.id..pram.id..'_'..i, r[i][k])
       end
     end
-    print('loaded kit from '..f)
+    --print('loaded kit from '..f)
   else
     print('kit file '..f..' does not exist yet')
   end 
@@ -1050,12 +1032,12 @@ end
 
 function track:dumps()
   local data={states={}}
-  for i,v in ipairs(self.cfgPtns[TP_y].states) do
+  for i,v in ipairs(patterns[track_patterns[self.id][self.CurrentPtn]].states) do
     if i==STATE_SAMPLE or i==STATE_VTERM then
       data.states[i]=v:dumps()
     end
   end
-  data.state=self.cfgPtns[TP_y].state
+  data.state=patterns[track_patterns[self.id][self.CurrentPtn]].state
   data.lseq=self.lseq.d
   engine.loop_save(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
   return json.encode(data)
@@ -1071,12 +1053,12 @@ function track:loads(s)
     if i==STATE_SAMPLE or i==STATE_VTERM then
       if v~="{}" then
         -- print("track: loads",i,v)
-        self.cfgPtns[TP_y].states[i]:loads(v)
+        patterns[track_patterns[self.id][self.CurrentPtn]].states[i]:loads(v)
       end
     end
   end
   engine.loop_load(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
-  self.cfgPtns[TP_y].state=data.state
+  patterns[track_patterns[self.id][self.CurrentPtn]].state=data.state
   if data.lseq~=nil then
     self.lseq.d=data.lseq
   end
@@ -1086,7 +1068,7 @@ end
 
 function track:got_onsets(data)
   if params:get(self.id.."track_type")==TYPE_DRUM then
-    self.cfgPtns[TP_y].states[STATE_SAMPLE]:got_onsets(data)
+    patterns[track_patterns[self.id][self.CurrentPtn]].states[STATE_SAMPLE]:got_onsets(data)
   end
 end
 
@@ -1112,11 +1094,12 @@ function track:emit(beat)
       self.midi_notes[note]=nil
     end
   end
-  if params:get(self.id.."play")==0 then
+  if params:get("play")==0 or patterns[track_patterns[self.id][self.CurrentPtn]] == nil then --if we're playing but no pattern is queued. Or if we're not playing.
     self.playIndex = 0
     do return end
   end
-  local ptn = self.cfgPtns[self.CurrentPtn]
+  
+  local ptn = patterns[track_patterns[self.id][self.CurrentPtn]]
   if ptn.tli~=nil and ptn.track~=nil and ptn.tli.pulses>0 then
     local i=(beat-1)%ptn.tli.pulses+1
     if i==1 then
@@ -1142,24 +1125,29 @@ function track:emit(beat)
     --print("T: " .. json.encode(t))
     
     --TODO Figure out this loop so that it syncs perfectly
+
     self.PlayIndex = self.PlayIndex +1
-    if(self.PlayIndex > ptn.tli.pulses) then
+    if(self.PlayIndex == ptn.tli.pulses) then
       self.PlayIndex = 0
-      if(self.cfgPtns[self.CurrentPtn+1] ~= 0) then --check that the island hasn't finished
+      if(patterns[track_patterns[self.id][self.CurrentPtn+1]] ~= nil and self.queuedPtn == nil) then --check that the island hasn't finished
         print("play next pattern in island")
           self.CurrentPtn = self.CurrentPtn + 1
-          self.cfgPtn = self.cfgPtns[self.CurrentPtn]
+          --self.cfgPtn = self.cfgPtns[self.CurrentPtn]
         else
           print("reset to first pattern")
-          self.cfgPtn = self.cfgPtns[self.PtnStart] --start with the first pattern we played and reset CurrentPtn.
+          --self.cfgPtn = self.cfgPtns[self.PtnStart] --start with the first pattern we played and reset CurrentPtn.
           self.CurrentPtn = self.PtnStart
+          self.queuedPtn = nil
           print("currentpattern: " .. self.CurrentPtn)
       end
     end
-    
+    if(self.PlayIndex > ptn.tli.pulses) then
+        self.PlayIndex = 0
+        print("something went terribly wrong with playback, playindex higher than pulses!")
+    end
     local current_percent = self.PlayIndex/ptn.tli.pulses--need to figure out better way for percentage
-    print("Play index: " .. self.PlayIndex .. " Total pulses: " .. json.encode(ptn.tli.pulses) .. " Current percent: "..current_percent)
-    self.cfgPtns[self.CurrentPtn].play_percent = current_percent
+      --print("Play index: " .. self.PlayIndex .. " Total pulses: " .. json.encode(ptn.tli.pulses) .. " Current percent: "..current_percent)
+      patterns[track_patterns[self.id][self.CurrentPtn]].play_percent = current_percent
     if t==nil then
       do return end
     end
@@ -1263,32 +1251,51 @@ function track:scroll_add(m)
 end
 
 function track:set_position(pos)
-  self.cfgPtns[TP_y].states[STATE_SAMPLE]:set_position(pos)
+  patterns[track_patterns[self.id][TP_y]].states[STATE_SAMPLE]:set_position(pos)
 end
 
 function track:load_sample(path)
   print(string.format("track %d: load sample %s",self.id,path))
   if params:get(self.id.."track_type")==TYPE_MELODIC then
-    self.cfgPtns[TP_y].states[STATE_SAMPLE]:load_sample(path,params:get(self.id.."track_type")==TYPE_MELODIC,params:get(self.id.."slices"))
+    patterns[track_patterns[self.id][TP_y]].states[STATE_SAMPLE]:load_sample(path,params:get(self.id.."track_type")==TYPE_MELODIC,params:get(self.id.."slices"))
   end
 end
 
-function track:addPtn(no,i) --this appends a pattern to the pattern queue if it exists for that track. If 0 then no pattern. 
- if(no ~= 0) then
-  self.cfgPtns[i] = patterns[no]
-  print("cfg pattern is: " .. self.cfgPtns[i].id)
- elseif (no == 0) then
-  self.cfgPtns[i] = 0--insert empty value, this serves as a "break" between pattern islands in the tracker.
+function track:addPtn(ptnNo) --this creates a new pattern in the patterns array. 
+ if(patterns[ptnNo] == nil) then --if that pattern doesn't exist then we create it.
+  table.insert(patterns,ptnNo,pattern_:new{id=ptnNo}) --dynamically add a pattern to the patterns array.
+  print("Pattern created: " .. patterns[ptnNo].id)
  end
+
+ -- backlog TODO: add a destructor for those patterns as well.
 end
 
-function track:playPtn(i)
-  self.PlayIndex = 0 --reset playindex to 0
-  self.PtnStart = i
-  self.CurrentPtn = i
-  self.cfgPtn = self.cfgPtns[self.PtnStart]
-  --print("playptn! " .. self.cfgPtn.id)
+function track:playPtn(y) --this queues a pattern. --TODO fix this, gotten too conveluded. Need to think of the UX here.
+  --self.PlayIndex = 0 --reset playindex to 0
+  -- This needs to start with a pattern assigned to track_patterns[self.id][i], then this function needs to check if
+  -- the next indexes are empty or not!
+  if(y~=0) then
+    if (patterns[track_patterns[self.id][self.CurrentPtn]] == nil) then --if no pattern is currently playing!
+      self.PlayIndex = 0 --reset playindex to 0
+      self.PtnStart = y
+      self.CurrentPtn = y
+    elseif(patterns[track_patterns[self.id][y]] == nil) then --if we're stopping the pattern.
+      self.PtnStart = nil --index of which pattern slot we started playing 
+      self.CurrentPtn = nil--index of the current pattern playing
+      self.cfgPtn = nil -- current pattern to be played
+      self.queuedPtn = nil
+    else --we're queue-ing a new pattern while another is playing.
+      self.PtnStart = y
+      self.queuedPtn = patterns[track_patterns[self.id][y]] --queue next pattern
+    end
+  end
+  -- if(self.cfgPtns[self.PtnStart] ~= 0) then
+  --   print("playptn! " .. self.cfgPtns[self.PtnStart].id .. " track: " .. self.id)
+  -- else
+  --   print("play ptn: " .. 0 .. " track: " .. self.id)
+  -- end
 end
+
 function track:clone_pattern(from,to)
   print("pattern cloned!")
   --TODO: figure out a way to find a pattern no. that doesn't exist and clone this one to that one. By value that is.
@@ -1326,10 +1333,10 @@ end
 function track:keyboard(k,v)
   if k=="TAB" then
     if v==1 and (params:get(self.id.."track_type")==TYPE_DRUM or params:get(self.id.."track_type")==TYPE_MELODIC) then
-      if self.cfgPtns[TP_y].state==STATE_VTERM then
-        self.cfgPtns[TP_y].state=STATE_SAMPLE
+      if patterns[track_patterns[self.id][TP_y]].state==STATE_VTERM then
+        patterns[track_patterns[self.id][TP_y]].state=STATE_SAMPLE
       else
-        self.cfgPtns[TP_y].state=STATE_VTERM
+        patterns[track_patterns[self.id][TP_y]].state=STATE_VTERM
       end
     end
     do return end
@@ -1341,27 +1348,26 @@ function track:keyboard(k,v)
     do return end
   elseif k=="CTRL+O" and (params:get(self.id.."track_type")==TYPE_DRUM or params:get(self.id.."track_type")==TYPE_MELODIC) then
     if v==1 then
-      if self.cfgPtns[TP_y].state==STATE_LOADSCREEN then
-        self.cfgPtns[TP_y].state=STATE_SAMPLE
+      if patterns[track_patterns[self.id][TP_y]].state==STATE_LOADSCREEN then
+        patterns[track_patterns[self.id][TP_y]].state=STATE_SAMPLE
       else
-        self.cfgPtns[TP_y].state=STATE_LOADSCREEN
+        patterns[track_patterns[self.id][TP_y]].state=STATE_LOADSCREEN
       end
     end
     do return end
   end
-  self.cfgPtns[TP_y].states[self.cfgPtns[TP_y].state]:keyboard(k,v)
+  patterns[track_patterns[self.id][TP_y]].states[patterns[track_patterns[self.id][TP_y]].state]:keyboard(k,v)
 end
 
 function track:enc(k,d)
-  self.cfgPtns[TP_y].states[self.cfgPtns[TP_y].state]:enc(k,d)
+  patterns[track_patterns[self.id][TP_y]].states[patterns[track_patterns[self.id][TP_y]].state]:enc(k,d)
 end
 
 function track:key(k,z)
-  self.cfgPtns[TP_y].states[self.cfgPtns[TP_y].state]:key(k,z)
+  patterns[track_patterns[self.id][TP_y]].states[patterns[track_patterns[self.id][TP_y]].state]:key(k,z)
 end
 
 function track:redraw()
-  self.cfgPtns[TP_y].states[self.cfgPtns[TP_y].state]:redraw()
+  patterns[track_patterns[self.id][TP_y]].states[patterns[track_patterns[self.id][TP_y]].state]:redraw()
 end
-
 return track

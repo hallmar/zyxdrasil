@@ -6,6 +6,8 @@ local TP_y_rect = 1
 local project_view_shift = 0
 local last_pattern_no = 1
 
+track_patterns = {}          -- create the matrix that maps patterns to tracks. Just a 2D array with ID numbers. 
+
 -- Magic numbers list:
 -- 6 : this is the number of rows shown for the tracker in the display
 -- 8 : this is the number of tracks
@@ -27,14 +29,31 @@ function Project:init()
   self.alt_on=false
   self.meta_on=false
   self.norns_keyboard=0
+
+  params:add{type="binary",name="play",id="play",behavior="toggle",action=function(v) -- TODO: make this just one global param
+    -- reset the clocks if this is the first thing to play
+    if v==1 then
+      reset_clocks()
+    end
+    for i=1,8 do 
+      if v==1 then
+        tracks[i]:loop_toggle(true)
+      else
+        tracks[i]:loop_toggle(false)
+      end
+    end
+    check_reverb()
+  end}
+
+
   local x_resolution = 13
   local y_resolution = 9
-  self.track_patterns = {}          -- create the matrix that maps patterns to tracks. Just a 2D array with ID numbers. 
+
   -- TODO: somehow store this track_patterns in the PSET for the script
   for i=1,8 do
-    self.track_patterns[i] = {}     -- create a new row
+    track_patterns[i] = {}     -- create a new row
     for j=1,256 do
-      self.track_patterns[i][j] = 0
+      track_patterns[i][j] = 0
     end
   end
 
@@ -83,30 +102,29 @@ function Project:keyboard(k,v)
     do return end
   elseif k=="CTRL+LEFT" then
     if v==1 then
-      if self.track_patterns[TP_x][TP_y] > 1 then 
-            self.track_patterns[TP_x][TP_y] = self.track_patterns[TP_x][TP_y]-1
-            tracks[TP_x]:addPtn(self.track_patterns[TP_x][TP_y],TP_y) --actually assign the pattern
+      if track_patterns[TP_x][TP_y] > 1 then 
+            track_patterns[TP_x][TP_y] = track_patterns[TP_x][TP_y]-1
+            tracks[TP_x]:addPtn(track_patterns[TP_x][TP_y]) --actually assign the pattern
       end
     end
-    last_pattern_no = self.track_patterns[TP_x][TP_y]
+    last_pattern_no = track_patterns[TP_x][TP_y]
     do return end
   elseif k=="CTRL+RIGHT" then
     if v==1 then
-      if(self.track_patterns[TP_x][TP_y] ~= 0) then
-            self.track_patterns[TP_x][TP_y] = self.track_patterns[TP_x][TP_y]+1
-            tracks[TP_x]:addPtn(self.track_patterns[TP_x][TP_y],TP_y) --actually assign the pattern
+      if(track_patterns[TP_x][TP_y] ~= 0) then
+            track_patterns[TP_x][TP_y] = track_patterns[TP_x][TP_y]+1
+            tracks[TP_x]:addPtn(track_patterns[TP_x][TP_y]) --actually assign the pattern
         else
-            self.track_patterns[TP_x][TP_y] = last_pattern_no
-            tracks[TP_x]:addPtn(last_pattern_no,TP_y) --assign whatever the last one was
+            track_patterns[TP_x][TP_y] = last_pattern_no
+            tracks[TP_x]:addPtn(last_pattern_no) --assign whatever the last one was
         end
-        last_pattern_no = self.track_patterns[TP_x][TP_y]
-        print("Pattern in proj: "..self.track_patterns[TP_x][TP_y])
+        last_pattern_no = track_patterns[TP_x][TP_y]
+        print("Pattern in proj: "..track_patterns[TP_x][TP_y])
     end
     do return end
   elseif k=="BACKSPACE" then
     if v==1 then
-      self.track_patterns[TP_x][TP_y] = 0
-      tracks[TP_x]:addPtn(0,TP_y)
+      track_patterns[TP_x][TP_y] = 0
     end
     do return end
   elseif k=="DOWN" then
@@ -160,8 +178,8 @@ function Project:keyboard(k,v)
   elseif k=="CTRL+SHIFT+C" then
     if v==1 then
     -- Clone pattern
-       tracks[TP_x]:clone_pattern(self.track_patterns[TP_x][TP_y],2) --test
-       self.track_patterns[TP_x][TP_y] = 2
+       tracks[TP_x]:clone_pattern(track_patterns[TP_x][TP_y],2) --test
+       track_patterns[TP_x][TP_y] = 2
     end
     do return end
   elseif k=="SHIFT+ENTER" then
@@ -205,8 +223,8 @@ function Project:redraw() --TODO: make a sick UI
       screen.move(0,gridmatrix_y[j]+6) -- draw row numbers
       screen.text(string.format("%02X", j+project_view_shift))
       screen.move(gridmatrix_x[i]+5,gridmatrix_y[j]+6) --adding 5 and 6 to center with rect
-      if self.track_patterns[i][j+project_view_shift] ~= 0 then -- if current pattern slot isn't a 0 (no pattern assigned)
-        screen.text_center(string.format("%02X", self.track_patterns[i][j+project_view_shift])) --convert id to hex
+      if track_patterns[i][j+project_view_shift] ~= 0 then -- if current pattern slot isn't a 0 (no pattern assigned)
+        screen.text_center(string.format("%02X", track_patterns[i][j+project_view_shift])) --convert id to hex
       else
         screen.text_center("--")
       end
@@ -222,8 +240,8 @@ function Project:redraw() --TODO: make a sick UI
   for i=1,track_count do --draw progress bar for pattern playing
     for j=1,6 do
       screen.level(15)
-      if self.track_patterns[i][j+project_view_shift] ~= 0 and tracks[i].CurrentPtn ~= nil and tracks[i].cfgPtns[tracks[i].CurrentPtn] ~= 0 then -- if current pattern slot isn't a 0 (no pattern assigned)
-        screen.rect(gridmatrix_x[i],gridmatrix_y[tracks[i].CurrentPtn],11*tracks[i].cfgPtns[tracks[i].CurrentPtn].play_percent,7)
+      if track_patterns[i][j+project_view_shift] ~= 0 and tracks[i].CurrentPtn ~= nil and patterns[track_patterns[i][tracks[i].CurrentPtn]] ~= 0 then -- if current pattern slot isn't a 0 (no pattern assigned)
+        screen.rect(gridmatrix_x[i],gridmatrix_y[tracks[i].CurrentPtn],11*patterns[track_patterns[i][tracks[i].CurrentPtn]].play_percent,7)
       end
     end
   end
@@ -231,6 +249,9 @@ function Project:redraw() --TODO: make a sick UI
   screen.move(115,10)
   local beatpermin = tostring(clock.get_tempo())
   screen.text(beatpermin:sub(1,3))
+  screen.move(115,20)
+  screen.text(params:get("play")==1 and ">" or "[]" ) -- TODO: update with glyphs
+  screen.stroke()
   TP_y_old = TP_y
 end
 

@@ -138,19 +138,19 @@ function VTerm:save()
 
   -- save all
   debounce_fn["save_all"]={3,function() 
-    local f=io.open(_path.data.."zxcvbn/pages/"..self.id,"w")
-    io.output(f)
-    io.write(self.text)
-    io.close(f)
-    
-    local s=(tracks[1].cfgPtns[tracks[1].currentPtn].states[1].text or "")
+    -- local f=io.open(_path.data.."zxcvbn/pages/"..self.id,"w")
+    -- io.output(f)
+    -- io.write(self.text)
+    -- io.close(f)
+    -- local current_pat_no = track_patterns[1][TP_y]
+    -- local s=(patterns[current_pat_no].states[1].text or "")
     -- for i=2,8 do -- TODO re-enable this whenever I get the chance to take a proper look at it.
-    --   s=string.format("%s\n\n###\n\n%s",s,(tracks[i].cfgPtn.states[1].text or ""))
+    --   s=string.format("%s\n\n###\n\n%s",s,(patterns[current_pat_no].states[1].text or ""))
     -- end
-    local f=io.open(_path.data.."zxcvbn/pages/all","w")
-    io.output(f)
-    io.write(s)
-    io.close(f)      
+    -- local f=io.open(_path.data.."zxcvbn/pages/all","w")
+    -- io.output(f)
+    -- io.write(s)
+    -- io.close(f)      
   end}
 
 end
@@ -578,7 +578,7 @@ function VTerm:key(k,z)
     end
   elseif k==3 and z==1 then
     if self.k1 then
-      params:set(self.id.."play",1-params:get(self.id.."play"))
+      params:set("play",1-params:get("play"))
     else
       params:delta("track",1)
     end
