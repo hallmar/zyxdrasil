@@ -47,6 +47,7 @@ musicutil=require("musicutil")
 lfos_=require("lfo")
 UI=require("ui")
 
+test = 1 --test flag
 -- globals
 engine.name="zyxdrasil" or nil
 
@@ -185,7 +186,20 @@ function init2()
   for i=1,track_count do
     table.insert(tracks,track_:new{id=i})
   end
-
+if (test == 1) then
+    track_patterns[1][1] = 1
+    track_patterns[1][2] = 2
+    track_patterns[1][4] = 3
+    tracks[1]:addPtn(1) --add test patterns
+    tracks[1]:addPtn(2) --add test patterns
+    tracks[1]:addPtn(3)
+    patterns[track_patterns[1][1]]:load_text([[c d e f
+    ]])
+    patterns[track_patterns[1][2]]:load_text([[g g f e
+    ]])
+    patterns[track_patterns[1][4]]:load_text([[Cmaj7;3
+    ]])
+  end
   -- define param actions
   params_action()
 
@@ -218,157 +232,18 @@ function init2()
     end
   end
 
-  -- setup osc
-  -- other_norns={}
+  -- setup clock
    clock_pulse=0
    new_clock_pulse=-1
-  -- osc_fun={
-  --   keyboard=function(args)
-  --     keyboard.code(args[1],tonumber(args[2]))
-  --   end,
-  --   recordingProgress=function(args)
-  --     local id=math.floor(tonumber(args[1]))
-  --     local progress=tonumber(args[2])
-  --     print("recordingProgress",id,progress)
-  --     tracks[id].loop.pos_rec=progress
-  --   end,
-  --   osccpu=function(args)
-  --     cpu_usage[args[1]]=tonumber(args[2])
-  --   end,
-  --   amplitude=function(args)
-  --     screens[3]:set_levels(args)
-  --   end,
-  --   loopPosition=function(args)
-  --     local id=math.floor(tonumber(args[1]))
-  --     local position=tonumber(args[2])
-  --     tracks[id].loop.pos_play=position
-  --     debounce_fn[id.."looping"]={7,function()
-  --       print("looping done")
-  --       tracks[id].loop.pos_play=-1
-  --     end}
-  --   end,
-  --   recordingDone=function(args)
-  --     local id=math.floor(tonumber(args[1]))
-  --     print("recordingDone",id)
-  --     tracks[id].loop.pos_rec=100
-  --     tracks[id].loop.send_tape=0
-  --     params:set(id.."mute",1)
-  --   end,
-  --   progress=function(args)
-  --     tracks[params:get("track")]:set_position(tonumber(args[1]))
-  --   end,
-  --   progressbar=function(args)
-  --     show_message(args[1])
-  --     show_progress(tonumber(args[2]))
-  --   end,
-  --   oscload=function(args)
-  --     print("args[1]",args[1])
-  --     print("args[2]",args[2])
-  --     local track=tonumber(args[1])
-  --     if track>=1 and track<=8 then
-  --       tracks[track]:load_text(args[2])
-  --     end
-  --   end,
-  --   oscnotify=function(args)
-  --     print("file edited ok!")
-  --     rerun()
-  --   end,
-  --   oscdiscover=function(args)
-  --     print("discovered other norns; "..args[1])
-  --     table.insert(other_norns,args[1])
-  --     for _,addr in ipairs(other_norns) do
-  --       osc.send({addr,10111},"/requestsync",{clock_pulse})
-  --     end
-  --   end,
-  --   requestsync=function(args)
-  --     -- as leader, send back the current pulse and tempo, along with
-  --     -- original pulse to offset with christian's algorithm
-  --     if params:get("norns_sync")>1 then
-  --       for _,addr in ipairs(other_norns) do
-  --         osc.send({addr,10111},"/pulsesync",{args[1],clock_pulse,clock.get_tempo()})
-  --       end
-  --     end
-  --   end,
-  --   dopulsesync=function(args)
-  --     -- as follower, received request from leader to sync up
-  --     -- send out the current pulse to use with christian's algorithm
-  --     if params:get("norns_sync")<3 then
-  --       for _,addr in ipairs(other_norns) do
-  --         osc.send({addr,10111},"/requestsync",{clock_pulse})
-  --       end
-  --     end
-  --   end,
-  --   pulsesync=function(args)
-  --     -- as follower, received final out-and-back to sync up
-  --     if params:get("norns_sync")<3 then
-  --       local original_clock_pulse=tonumber(args[1])
-  --       local other_clock_pulse=tonumber(args[2])
-  --       local tempo=tonumber(args[3])
-  --       if tempo~=clock.get_tempo() then
-  --         params:set("clock_tempo",tempo)
-  --       end
-  --       local new_clock_pulse1=util.round(other_clock_pulse+(clock_pulse-original_clock_pulse)/2)
-  --       if math.abs(new_clock_pulse1-clock_pulse)>1 then
-  --         print(string.format("other norns clock: %d @ %d bpm, rtt: %d pulses,setting current pulse%d->%d",other_clock_pulse,tempo,clock_pulse-original_clock_pulse,clock_pulse,new_clock_pulse1))
-  --         new_clock_pulse=new_clock_pulse1
-  --       end
-  --       debounce_fn["dopulsesync"]={15,function()end}
-  --     end
-  --   end,
-  --   oscpage=function(args)
-  --     local path=args[1]
-  --     if debounce_fn["ignore_page"]==nil and path~=nil then
-  --       print("oscpage")
-  --       tab.print(args)
-  --       local name=string.sub(path,#path)
-  --       local id=tonumber(name)
-  --       if id~=nil then
-  --         local f=io.open(path,"rb") -- r read mode and b binary mode
-  --         if not f then return nil end
-  --         local content=f:read("*a") -- *a or *all reads the whole file
-  --         f:close()
-  --         tracks[id]:load_text(content)
-  --       elseif path==_path.data.."zyxdrasil/pages/all" then
-  --         local f=io.open(path,"rb") -- r read mode and b binary mode
-  --         if not f then return nil end
-  --         local content=f:read("*a") -- *a or *all reads the whole file
-  --         f:close()
-  --         for i,text in ipairs(tli.string_split(content,"###")) do
-  --           tracks[i]:load_text(tli.trim(text))
-  --         end
-  --       end
-  --     end
-  --   end,
-  --   audition=function(args)
-  --     tracks[params:get("track")].states[3]:set_pos(tonumber(args[1]))
-  --   end,
-  --   aubiodone=function(args)
-  --     local id=tonumber(args[1])
-  --     local data_s=args[2]
-  --     tracks[id]:got_onsets(data_s)
-  --   end,
-  -- }
-  -- osc.event=function(path,args,from)
-  --   if string.sub(path,1,1)=="/" then
-  --     path=string.sub(path,2)
-  --   end
-  --   if osc_fun[path]~=nil then osc_fun[path](args) else
-  --     -- print("osc.event: '"..path.."' ?")
-  --   end
-  -- end
-
   -- start lattice
   current_tempo=clock.get_tempo()
   clock_pulse_sync=math.random(24*12,24*48)
   clock.run(function()
     while true do
-      clock_pulse=clock_pulse+1
-      if new_clock_pulse>0 then
-        clock_pulse=new_clock_pulse
-        new_clock_pulse=-1
-      end
+      --TODO: does it make a lick of sense to just increment clock_pulse until the end of time? 
+      -- seems like an out of bounds variable is immenent.
       for _,track in ipairs(tracks) do
-        track:emit(clock_pulse)
+        track:emit()
       end
       -- norns syncing
       --if next(other_norns)~=nil then
@@ -480,7 +355,7 @@ function cleanup()
 end
 
 function reset_clocks()
-  clock_pulse=0
+  --clock_pulse=0
   tli:reset()
 end
 

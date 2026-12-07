@@ -1074,9 +1074,8 @@ end
 
 --parse tli was here
 
-function track:emit(beat)
-  -- activate any lseq notes
-  self.lseq:emit(beat)
+function track:emit()
+  --TODO Figure out this loop so that it syncs perfectly. STILL A TODO; THIS IS ALL FUCKED UP NOW
 
   --print("ptn playing: " .. self.cfgPtns[self.CurrentPtn].id)
   -- turn off any midi notes
@@ -1096,12 +1095,16 @@ function track:emit(beat)
   end
   if params:get("play")==0 or patterns[track_patterns[self.id][self.CurrentPtn]] == nil then --if we're playing but no pattern is queued. Or if we're not playing.
     self.playIndex = 0
+    --print("empty pattern")
     do return end
   end
-  
+  --self.i = self.i+1 --increment our clock
+  self.PlayIndex = self.PlayIndex +1
   local ptn = patterns[track_patterns[self.id][self.CurrentPtn]]
   if ptn.tli~=nil and ptn.track~=nil and ptn.tli.pulses>0 then
-    local i=(beat-1)%ptn.tli.pulses+1
+    --print("i= " .. self.i)
+    -- TThis might be a bit cursed, idunno. It works and doesn't have a ballooning variable like it was with clock.
+    local i=(self.PlayIndex-1)%ptn.tli.pulses+1 
     if i==1 then
       if self.loop.arm_play then
         print("track: disarming play")
@@ -1123,10 +1126,11 @@ function track:emit(beat)
     end
     local t=ptn.track[i]
     --print("T: " .. json.encode(t))
-    
-    --TODO Figure out this loop so that it syncs perfectly
 
-    self.PlayIndex = self.PlayIndex +1
+    
+
+
+    
     if(self.PlayIndex == ptn.tli.pulses) then
       self.PlayIndex = 0
       if(patterns[track_patterns[self.id][self.CurrentPtn+1]] ~= nil and self.queuedPtn == nil) then --check that the island hasn't finished
@@ -1270,30 +1274,26 @@ function track:addPtn(ptnNo) --this creates a new pattern in the patterns array.
  -- backlog TODO: add a destructor for those patterns as well.
 end
 
-function track:playPtn(y) --this queues a pattern. --TODO fix this, gotten too conveluded. Need to think of the UX here.
-  --self.PlayIndex = 0 --reset playindex to 0
-  -- This needs to start with a pattern assigned to track_patterns[self.id][i], then this function needs to check if
-  -- the next indexes are empty or not!
-  if(y~=0) then
-    if (patterns[track_patterns[self.id][self.CurrentPtn]] == nil) then --if no pattern is currently playing!
-      self.PlayIndex = 0 --reset playindex to 0
-      self.PtnStart = y
-      self.CurrentPtn = y
-    elseif(patterns[track_patterns[self.id][y]] == nil) then --if we're stopping the pattern.
-      self.PtnStart = nil --index of which pattern slot we started playing 
-      self.CurrentPtn = nil--index of the current pattern playing
-      self.cfgPtn = nil -- current pattern to be played
-      self.queuedPtn = nil
-    else --we're queue-ing a new pattern while another is playing.
-      self.PtnStart = y
-      self.queuedPtn = patterns[track_patterns[self.id][y]] --queue next pattern
-    end
+function track:playPtn(y) --this queues a pattern. If Y is 0 then I'm stopping the track.
+  if(patterns[track_patterns[self.id][y]] == nil) then --if we're stopping the pattern. Or just trying to queue an empty slot.
+    --patterns[track_patterns[self.id][self.CurrentPtn]].play_percent = 0
+    self.PtnStart = nil --index of which pattern slot we started playing 
+    self.CurrentPtn = nil--index of the current pattern playing
+    self.cfgPtn = nil -- current pattern to be played
+    self.queuedPtn = nil
+    print("dequeued")
+    do return end
+  elseif (patterns[track_patterns[self.id][self.CurrentPtn]] == nil) then --if no pattern is currently playing!
+    self.PlayIndex = 0 --reset playindex to 0
+    self.PtnStart = y
+    self.CurrentPtn = y
+    patterns[track_patterns[self.id][self.CurrentPtn]].play_percent = 0
+    do return end
+  else --we're queue-ing a new pattern while another is playing.
+    self.PtnStart = y
+    self.queuedPtn = patterns[track_patterns[self.id][y]] --queue next pattern
+    do return end
   end
-  -- if(self.cfgPtns[self.PtnStart] ~= 0) then
-  --   print("playptn! " .. self.cfgPtns[self.PtnStart].id .. " track: " .. self.id)
-  -- else
-  --   print("play ptn: " .. 0 .. " track: " .. self.id)
-  -- end
 end
 
 function track:clone_pattern(from,to)

@@ -36,6 +36,9 @@ function Project:init()
       reset_clocks()
     end
     for i=1,8 do 
+      -- reset tracks playing.
+      tracks[i].PlayIndex = 0 --start at the beginning of pattern!
+      tracks[i].CurrentPtn = tracks[i].PtnStart -- reset to start of island
       if v==1 then
         tracks[i]:loop_toggle(true)
       else
@@ -78,6 +81,7 @@ function Project:init()
   for i,v in pairs(keyboard.codes) do
     self.codes_keyboard[v]=tonumber(i)
   end
+
 end
 
 function Project:keyboard(k,v)
@@ -197,7 +201,7 @@ function Project:keyboard(k,v)
 end
 
 function Project:enc(k,d)
-  self:enc(k,d)
+  tracks[TP_x]:enc(k,d)
 end
 
 function Project:key(k,z)
@@ -205,7 +209,6 @@ function Project:key(k,z)
 end
 
 function Project:redraw() --TODO: make a sick UI
--- TODO - Make square for pattern show length of pattern and what current play status is
   screen.level(12)
  
  -- draw tracker columns
