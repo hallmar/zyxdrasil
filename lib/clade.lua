@@ -45,14 +45,11 @@ function clade:init()
   self.top=1 -- first visible row
   self.timbre=1 -- oilcan timbre shown
   self.mode="fields" -- "fields", "sample" or "files"
-  self.came_from=2
   self.target=nil -- the pattern ENTER assigns to
 end
 
--- open from the Project or Pattern screen: show the highlighted slot's pattern instrument,
--- or the last viewed one when that pattern has none
-function clade:open(from_screen)
-  self.came_from=from_screen
+-- show the highlighted slot's pattern instrument, or the last viewed one when that pattern has none
+function clade:open()
   self.target=patterns[track_patterns[TP_x][TP_y]]
   if self.target~=nil and (self.target.instrument or 0)>0 then
     self.inst_n=self.target.instrument
@@ -282,7 +279,7 @@ function clade:open_loader()
   end
   local picker=get_file_picker()
   picker.on_load=function(path)
-    instrument_.load_sample(inst,path)
+    instrument_.load_sample(inst,path,nil,true)
     self.mode="sample"
   end
   self.mode="files"
@@ -359,10 +356,10 @@ function clade:keyboard(k,v)
     self:change(r,-1,true)
   elseif k=="SHIFT+RIGHT" then
     self:change(r,1,true)
-  elseif r.kind~="name" and (k=="EQUAL" or k=="SHIFT+EQUAL" or k=="KPPLUS") then
-    self:change(r,1,false) -- + adds one step
-  elseif r.kind~="name" and (k=="MINUS" or k=="KPMINUS") then
-    self:change(r,-1,false) -- - takes one step off (on the name row it types "-")
+  elseif r.kind~="name" and (k=="SHIFT+EQUAL" or k=="KPPLUS") then
+    self:change(r,1,false) -- "+" adds one step
+  elseif r.kind~="name" and (k=="SHIFT+MINUS" or k=="KPMINUS") then
+    self:change(r,-1,false) -- "_" takes one step off (on the name row it types "_")
   elseif r.kind=="name" then
     if k=="BACKSPACE" then
       inst.name=inst.name:sub(1,-2)

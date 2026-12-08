@@ -54,8 +54,6 @@ function track:init()
   self.lfo_shape_options={"sine","saw","square","random"}
   self.lfo_shape_chosen="sine"
 
-  self.loop={pos_play=-1,pos_rec=-1,arm_play=false,arm_rec=false,send_tape=0}
-
   self.lseq=lseq_:new{id=self.id}
 
   -- the live sound: a copy of the loaded instrument's values (track.v), rebuilt at every pattern start.
@@ -190,7 +188,7 @@ function track:init()
         id=id,
         v=self.v,
         main_db=self:db(),
-        ci=(d.note_to_emit-1)%smp.slice_num+1,
+        ci=(d.note_to_emit-1)%math.max(#smp.cursors,1)+1,
         db=(mods.v or 0)+params:get(self.id.."db_add")*params:get(self.id.."activate_dnr"),
         pan=V("pan"),
         duration=d.duration_scaled,
@@ -199,7 +197,6 @@ function track:init()
         retrig=(util.clamp((mods.x or 1)-1,0,30) or 0)+params:get(self.id.."retrig_add")*params:get(self.id.."activate_dnr"),
         pitch=params:get(self.id.."pitch")+params:get(self.id.."note_add")*params:get(self.id.."activate_dnr"),
         gate=V("gate")/100,
-        send_tape=self.loop.send_tape,
       }
     end,
   }
@@ -228,7 +225,6 @@ function track:init()
         retrig=util.clamp((mods.x or 1)-1,0,30) or 0,
         watch=(shown_sample==smp) and 1 or 0,
         gate=V("gate")/100,
-        send_tape=self.loop.send_tape,
       }
     end,
   }
@@ -245,7 +241,7 @@ function track:init()
       local duration=V("gate_note")/24*clock.get_beat_sec()
       duration=duration>0 and duration or d.duration_scaled
       engine.mx(folder,note,velocity,amp,V("pan"),V("attack")/1000,V("release")/1000,duration,
-        V("compressible"),V("compressing"),V("send_reverb"),self.loop.send_tape,V("send_delay"))
+        V("compressible"),V("compressing"),V("send_reverb"),0,V("send_delay"))
     end,
   }
   -- mx.synths
@@ -266,7 +262,7 @@ function track:init()
       self.held_notes[math.floor(note)]=true
       engine.mx_synths(synth,note,self:db(),V("db_sub"),V("pan"),V("attack")/1000,V("release")/1000,
         V("mod1"),V("mod2"),V("mod3"),V("mod4"),
-        duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,self.loop.send_tape,retrig,(mods.v or 0),V("send_delay"),self.last_note,V("glide")/1000)
+        duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,(mods.v or 0),V("send_delay"),self.last_note,V("glide")/1000)
       self.last_note=note
     end,
   }
@@ -293,7 +289,7 @@ function track:init()
       self.held_notes[math.floor(note)]=true
       engine.passersby_note_on(V("envelope_type"),note,self:db()+(mods.v or 0),V("peak"),V("pan"),V("pb_attack")/1000,V("release")/1000,0,
         V("wavefold"),V("fm_low_ratio"),V("fm_high_ratio"),V("fm_low"),V("fm_high"),V("glide")/1000,
-        duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,self.loop.send_tape,retrig,V("send_delay"),
+        duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,V("send_delay"),
         V("aux_env"),V("aux_release")/1000,fold_dest,fm1_dest,fm2_dest,hz_dest,self.last_note)
       self.last_note=note
     end,
@@ -306,7 +302,7 @@ function track:init()
     local car_rel=T("car_rel")*V("oil_release")
     local amp=T("gain")*util.dbamp(amp_db)
     engine.oilcan_note_on(freq,T("atk"),T("fb"),T("sweep_time"),T("sweep_ix"),T("mod_ratio"),T("mod_rel"),T("mod_ix"),car_rel,T("fold"),amp,T("routing"),V("pan"),T("headroom"),level,
-      duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,self.loop.send_tape,retrig,V("send_delay"),p,V("decimate"))
+      duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,V("send_delay"),p,V("decimate"))
   end
   self.play_fn[TYPE_OILCAN]={
     note_off=function(d)
@@ -354,7 +350,7 @@ function track:init()
         V("release")/1000,
         duration,
         V("swell"),V("send_reverb"),
-      V("pan"),V("filter"),self.loop.send_tape,self.id,V("send_delay"))
+      V("pan"),V("filter"),0,self.id,V("send_delay"))
     end,
   }
   -- crow
@@ -807,7 +803,6 @@ end
 function track:dumps()
   local data={}
   data.lseq=self.lseq.d
-  engine.loop_save(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
   return json.encode(data)
 end
 
@@ -816,16 +811,8 @@ function track:loads(s)
   if data==nil then
     do return end
   end
-  engine.loop_load(self.id,_path.data.."zxcvbn/tapes/"..params:get("random_string").."_")
   if data.lseq~=nil then
     self.lseq.d=data.lseq
-  end
-end
-
-function track:got_onsets(data)
-  local smp=self:sample()
-  if smp~=nil and self.v_type==TYPE_DRUM then
-    smp:got_onsets(data)
   end
 end
 
@@ -926,22 +913,6 @@ function track:emit()
     if i==1 then
       -- pattern start: apply its instrument before its first notes
       self:pattern_start(ptn)
-      if self.loop.arm_play then
-        print("track: disarming play")
-        self.loop.arm_play=false
-        engine.loop_start(self.id,params:get("ambisonics")-1)
-      elseif self.loop.arm_rec then
-        print("track: disarming rec")
-        self.loop.arm_rec=false
-        if ptn.tli~=nil and ptn.tli.pulses~=nil then
-          local duration=ptn.tli.pulses/24.0*clock.get_beat_sec()
-          local crossfade=duration>0.1 and 0.1 or duration/2
-          print("recording "..ptn.tli.pulses.." pulses ".." for "..duration.." seconds")
-          engine.loop_record(self.id,duration,crossfade,self.v_type<TYPE_CROW and 3 or 2)
-          self.loop.arm_play=true
-          self.loop.send_tape=1
-        end
-      end
     end
     local t=ptn.track[i]
 
@@ -1056,28 +1027,6 @@ end
 
 function track:clone_pattern(from,to)
   print("pattern cloning is not implemented")
-end
-
-function track:loop_record()
-  print(string.format("track %d: recording armed",self.id))
-  self.loop.pos_rec=-1
-  self.loop.pos_play=-1
-  self.loop.arm_rec=true
-end
-
-function track:loop_toggle(on)
-  if self.loop.pos_rec<0 then
-    do return end
-  end
-  on=on or self.loop.pos_play<0
-  print(string.format("track %d: loop toggle %s",self.id,on and "on" or "off"))
-  if on then
-    if self.loop.pos_rec>-1 then
-      self.loop.arm_play=true
-    end
-  else
-    engine.loop_stop(self.id)
-  end
 end
 
 -- base functions: the pattern screen shows the pattern in the selected slot

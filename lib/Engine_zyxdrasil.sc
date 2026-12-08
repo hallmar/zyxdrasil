@@ -14,7 +14,6 @@ Engine_zyxdrasil : CroneEngine {
     var bufs;
     var oscs;
     var mx;
-    var ouroboro;
     var dx7syn;
     var bufsDelay;
     // zyxdrasil ^
@@ -84,7 +83,6 @@ Engine_zyxdrasil : CroneEngine {
         bufs.put("tape",Buffer.alloc(context.server, context.server.sampleRate * 18.0, 2));
         oscs.put("position",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("progress",msg[3],msg[3]); }, '/position'));
         oscs.put("audition",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("audition",msg[3],msg[3]); }, '/audition'));
-        oscs.put("loopPosition",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("loopPosition",msg[3],msg[4]); }, '/loopPosition'));
         oscs.put("amplitude",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("amplitude",
                 msg[3],msg[4],
                 msg[5],msg[6],
@@ -131,68 +129,6 @@ Engine_zyxdrasil : CroneEngine {
                 amp10[0],amp10[1],
             ]);
         }).add;
-
-        // looper
-        2.do({
-            arg n;
-            var ch=n+1;
-            SynthDef("defLoop0"++ch,{
-                arg id,bufnum,t_trig,frames;
-                var pos=Phasor.ar(end:frames);
-                var snd=BufRd.ar(ch,bufnum,pos,1);
-                // var pan=SinOsc.kr(1/Rand(5,40),Rand(0,6))/1.5;
-                // var pan2=SinOsc.kr(1/Rand(5,40),Rand(0,6))/1.5;
-                // var pan3=SinOsc.kr(1/Rand(5,40),Rand(0,6))/1.5;
-                // var amp=SinOsc.kr(1/Rand(5,40),Rand(0,6)).range(0.25,0.75);
-                snd=snd*EnvGen.ar(Env.new([1,0],[1]),t_trig,doneAction:2);
-                snd=Pan2.ar(snd,0);
-                snd=snd*EnvGen.ar(Env.new([0,1],[1]),1);
-
-                // snd=[snd[0],snd[1]];
-                // snd=[
-                //     LPF.ar(snd[0],LinExp.kr((pan2<0)*pan2.abs,0,1,6000,18000)),
-                //     LPF.ar(snd[1],LinExp.kr((pan2>0)*pan2.abs,0,1,6000,18000))
-                // ];
-                // snd[0]=SelectX.ar(((pan>0)*pan.abs),[snd[0],DelayN.ar(snd[0],0.04,0.04)]);
-                // snd[1]=SelectX.ar(((pan<0)*pan.abs),[snd[1],DelayN.ar(snd[1],0.04,0.04)]);
-                // snd=Balance2.ar(snd[0],snd[1],pan3,amp);
-
-                SendReply.kr(Impulse.kr(10),"/loopPosition",[id,pos/frames]);
-                Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-                Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-                Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-                Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
-            }).add;
-        });
-        // "ambisonic" version
-        2.do({
-            arg n;
-            var ch=n+1;
-            SynthDef("defLoop1"++ch,{
-                arg id,bufnum,t_trig,frames;
-                var pos=Phasor.ar(end:frames);
-                var snd=BufRd.ar(ch,bufnum,pos,1);
-                var pan=SinOsc.kr(1/Rand(5,40),Rand(0,6))*0.8;
-                var pan2=SinOsc.kr(1/Rand(5,40),Rand(0,6))*0.8;
-                var pan3=SinOsc.kr(1/Rand(5,40),Rand(0,6))*0.8;
-                var amp=SinOsc.kr(1/Rand(5,40),Rand(0,6)).range(0.6,1.2);
-                snd=snd*EnvGen.ar(Env.new([1,0],[1]),t_trig,doneAction:2);
-                snd=Pan2.ar(snd,0);
-                snd=snd*EnvGen.ar(Env.new([0,1],[1]),1);
-
-                snd=[snd[0],snd[1]];
-                snd=[
-                    LPF.ar(snd[0],LinExp.kr((pan2<0)*pan2.abs,0,1,6000,18000)),
-                    LPF.ar(snd[1],LinExp.kr((pan2>0)*pan2.abs,0,1,6000,18000))
-                ];
-                snd[0]=SelectX.ar(((pan>0)*pan.abs),[snd[0],DelayN.ar(snd[0],0.03,0.03)]);
-                snd[1]=SelectX.ar(((pan<0)*pan.abs),[snd[1],DelayN.ar(snd[1],0.03,0.03)]);
-                snd=Balance2.ar(snd[0],snd[1],pan3,amp);
-
-                SendReply.kr(Impulse.kr(5),"/loopPosition",[id,pos/frames]);
-                Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            }).add;
-        });
 
         // <mx.synths>
         SynthDef("synthy",{
@@ -1460,8 +1396,6 @@ Engine_zyxdrasil : CroneEngine {
             buses.put("bus"++i,Bus.audio(s,2));
         });
         context.server.sync;
-        ouroboro=OuroboroZyx.new(context.server,buses.at("busTape"));
-        context.server.sync;
 
         mx = MxSamplesZyx(Server.default,100,buses.at("busCompressible").index,buses.at("busNotCompressible").index,buses.at("busCompressing"),buses.at("busReverb"),buses.at("busTape"),buses.at("busDelay"));
         context.server.sync;
@@ -1469,8 +1403,6 @@ Engine_zyxdrasil : CroneEngine {
         NodeWatcher.register(syns.at("main"));
         context.server.sync;
         this.reverbOn(0);
-        context.server.sync;
-        ouroboro=OuroboroZyx.new(context.server,buses.at("busTape"),syns.at("main"));
         context.server.sync;
 
         syns.put("audioInL",Synth.new("defAudioIn",[ch:0,
@@ -2331,104 +2263,6 @@ Engine_zyxdrasil : CroneEngine {
         // ^ zyxdrasil specific
 
 
-        // <ouroboro>
-        this.addCommand("loop_record","iffi", { arg msg;
-            var id=msg[1];
-            var duration=msg[2];
-            var crossfade=msg[3];
-            var channel=msg[4];
-            var key="ouroboro"++id.asInteger.asString;
-            ouroboro.stop(id);
-            ouroboro.record(id,duration,crossfade,channel,{
-                arg buf;
-                ["engine: ouroboro init buffer"+buf].postln;
-                if (syns.at(key).notNil,{
-                    if (syns.at(key).isRunning,{
-                        syns.at(key).set(\t_trig,1);// free current
-                    });
-                });
-                if (bufs.at(key).notNil,{
-                    bufs.at(key).free;
-                });
-                bufs.put(key,buf);
-            },{
-                arg buf;
-                // hotswap with the right version
-                bufs.put(key,buf);
-                if (syns.at(key).notNil,{
-                    if (syns.at(key).isRunning,{
-                        ["engine: hot swapping",id].postln;
-                        syns.at(key).set(\bufnum,buf,\frames,buf.numFrames);
-                    },{
-                        ["engine: no running loop to hotswap",key].postln;
-                    });
-                },{
-                    ["engine: no loop to hotswap",key].postln;
-                });
-         });
-        });
-
-
-        this.addCommand("loop_start","if", { arg msg;
-            var id=msg[1];
-            var ambisonics=(msg[2]>0).asInteger;
-            var key="ouroboro"++id.asString;
-            if (syns.at(key).notNil,{
-                if (syns.at(key).isRunning,{
-                    syns.at(key).set(\t_trig,1);// free current
-                });
-            });
-            if (bufs.at(key).notNil,{
-                ["engine: loop starting",key].postln;
-                syns.put(key,Synth.new("defLoop"++ambisonics++bufs.at(key).numChannels,[
-                    id:id,
-                    frames: bufs.at(key).numFrames,
-                    bufnum: bufs.at(key),
-                    outnsc: buses.at("busNotCompressible"),
-                ],syns.at("reverb"),\addBefore).onFree({"freed"+key}));
-                NodeWatcher.register(syns.at(key));
-            },{
-                ["engine: loop not started, no buf",key].postln;
-            });
-        });
-
-        this.addCommand("loop_stop","i", { arg msg;
-            var id=msg[1];
-            var key="ouroboro"++id.asString;
-            if (syns.at(key).notNil,{
-                if (syns.at(key).isRunning,{
-                    syns.at(key).set(\t_trig,1);// free current
-                });
-            });
-        });
-
-
-        this.addCommand("loop_save","is", { arg msg;
-            var id=msg[1];
-            var path=msg[2];
-            var key="ouroboro"++id.asString;
-            var filename=path++id.asString++".wav";
-            if (bufs.at(key).notNil,{
-                bufs.at(key).write(filename,"wav");
-            });
-        });
-
-        this.addCommand("loop_load","is", { arg msg;
-            var id=msg[1];
-            var path=msg[2];
-            var key="ouroboro"++id.asString;
-            var filename=path++id.asString++".wav";
-            if (File.exists(filename),{
-                Buffer.read(context.server,filename,action:{
-                    arg buf;
-                    bufs.put(key,buf);
-                    ["loaded tape:",filename].postln;
-                    NetAddr("127.0.0.1", 10111).sendMsg("recordingDone",id,id);
-                });
-            });
-        });
-
-
         this.addCommand("dx7","sffffffffffffff", { arg msg;
             var id=msg[1].asString;
             var preset=msg[2];
@@ -2465,9 +2299,6 @@ Engine_zyxdrasil : CroneEngine {
         this.addCommand("reverb","f", { arg msg;
             this.reverbOn(msg[1]);
         });
-
-
-        // </ouroboro>
     }
 
     free {
@@ -2487,7 +2318,6 @@ Engine_zyxdrasil : CroneEngine {
             val.free;
         });
         dx7syn.free;
-        ouroboro.free;
         bufsDelay.do(_.free);
         // ^ zyxdrasil specific
     }

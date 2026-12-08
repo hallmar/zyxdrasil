@@ -107,10 +107,10 @@ function init2()
 
   screen_ind=2
   show_message("zyxdrasil ready.",2)
+  osc.event=osc_received
   -- make the default pages
   os.execute("mkdir -p ".._path.data.."zyxdrasil/meta")
   os.execute("mkdir -p ".._path.data.."zyxdrasil/pages")
-  os.execute("mkdir -p ".._path.data.."zyxdrasil/tapes")
   os.execute(_path.code.."zyxdrasil/lib/oscnotify/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/oscconnect/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/osccpu/run.sh &")
@@ -380,7 +380,6 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   if alt_on and tonumber(k)~=nil and tonumber(k)>=0 and tonumber(k)<=9 then
     if v==1 then
       -- mute group
-      -- TODO: why is this running when I press alt+left???
       print(k)
       print("mathtoint: "..math.tointeger(k))
       local mute_group=tonumber(k)
@@ -411,24 +410,6 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   k=shift_on and "SHIFT+"..k or k
   k=ctrl_on and "CTRL+"..k or k
   k=alt_on and "ALT+"..k or k
-  if k=="ALT+LEFT" then
-    if v==1 then
-      if screen_ind==3 then
-        screen_ind=2
-      end
-      
-    end
-    do return end
-  elseif k=="ALT+RIGHT" then 
-    if v==1 then
-      if screen_ind==2 and track_patterns[TP_x][TP_y] ~= 0 then
-        screen_ind=3
-      end
-      
-     -- print("Current pattern: "..track_patterns[TP_x][TP_y])
-    end
-    do return end
-  end
   if k:sub(1,5)=="CTRL+" and tonumber(k:sub(6))~=nil then
     if v==1 then
       local track=tonumber(k:sub(6))
@@ -453,36 +434,21 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   --     pitch_poll_on=not pitch_poll_on
   --   end
   --   do return end
-  elseif k=="CTRL+I" then -- Instrument screen; CTRL+I again returns
-    if v==1 then
-      if screen_ind==5 then
-        screen_ind=screens[5].came_from or 2
-        if screen_ind==4 then
-          engine.mixer(1)
-        end
-      elseif screen_ind>=2 and screen_ind<=4 then
-        if screen_ind==4 then
-          engine.mixer(0)
-        end
-        screens[5]:open(screen_ind)
-        screen_ind=5
-      end
+  elseif k=="CTRL+K" then -- Project screen
+    if v==1 and screen_ind>=2 then
+      goto_screen(2)
     end
     do return end
-  elseif k=="CTRL+P" then -- open the highlighted pattern; in a pattern, go back to where you came from
-    if v==1 and screen_ind==3 then
-      screen_ind=pattern_came_from or 2
-      pattern_came_from=nil
-      if screen_ind==4 then
-        engine.mixer(1)
-      end
-    elseif v==1 and screen_ind>=2 then
+  elseif k=="CTRL+I" then -- Instrument screen, showing the highlighted pattern's instrument
+    if v==1 and screen_ind>=2 and screen_ind~=5 then
+      screens[5]:open()
+      goto_screen(5)
+    end
+    do return end
+  elseif k=="CTRL+P" then -- Pattern screen, showing the highlighted pattern
+    if v==1 and screen_ind>=2 and screen_ind~=3 then
       if track_patterns[TP_x][TP_y]~=0 then
-        if screen_ind==4 then
-          engine.mixer(0)
-        end
-        pattern_came_from=screen_ind
-        screen_ind=3
+        goto_screen(3)
         sync_follow_params()
       else
         show_message("no pattern here")
@@ -519,17 +485,29 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   elseif k=="CTRL+L" then -- mixer; CTRL+L again returns
     if v==1 then
       if screen_ind==4 then
-        screen_ind=mixer_came_from or 3
-        engine.mixer(0)
+        goto_screen(mixer_came_from or 2)
       elseif screen_ind>=2 then
         mixer_came_from=screen_ind
-        screen_ind=4
-        engine.mixer(1)
+        goto_screen(4)
       end
     end
     do return end
   end
   screens[screen_ind]:keyboard(k,v)
+end
+
+-- switch screens. The engine's mixer metering runs only while the Mixer screen is shown.
+function goto_screen(n)
+  if n==screen_ind then
+    return
+  end
+  if screen_ind==4 then
+    engine.mixer(0)
+  end
+  if n==4 then
+    engine.mixer(1)
+  end
+  screen_ind=n
 end
 
 function has_value (tab, val)
@@ -539,6 +517,25 @@ function has_value (tab, val)
       end
   end
   return false
+end
+
+-- OSC messages from the helper programs. aubiogo (onset detection for drum samples) sends
+-- /progressbar while it works and /aubiodone with the result.
+function osc_received(path,args,from)
+  if path=="/aubiodone" then
+    -- args: the request id (instrument number + 1000 * request number), the result as json
+    local id=math.floor(tonumber(args[1]) or 0)
+    local inst=instruments[id%1000]
+    local smp=inst~=nil and inst.sample_obj or nil
+    if smp~=nil then
+      smp:got_onsets(args[2],id//1000)
+    else
+      print("onsets for instrument "..(id%1000)..", which has no sample")
+    end
+  elseif path=="/progressbar" then
+    show_message("determining onsets",2)
+    show_progress(tonumber(args[2]) or 0)
+  end
 end
 
 function show_progress(val)
@@ -950,7 +947,6 @@ function params_meta()
 
   params:add_group("META",5)
   --params:add_option("norns_sync","norns sync",{"follower","follower+leader","leader"},2)
-  --params:add_option("ambisonics","loop ambisonics",{"no","yes"},1)
   params:add_option("load_default","load default on startup",{"n/a","no","yes"},1)
   params:set_action("load_default",function(x)
     if x==2 then
