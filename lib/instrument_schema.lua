@@ -1,0 +1,316 @@
+-- instrument field schema: types, fields, defaults, shortcode maps and default knobs.
+-- read by the Instrument screen (clade.lua), the sound code (track.lua) and saving.
+-- ranges and defaults are copied from the old per-track params, so sounds stay the same.
+
+local Schema={}
+
+TYPE_MXSYNTHS=1
+TYPE_DX7=2
+TYPE_INFINITEPAD=3
+TYPE_ZASSERSBY=4
+TYPE_OILCAN=5
+TYPE_MELODIC=6
+TYPE_MXSAMPLES=7
+TYPE_TONIC=8 -- dropped, number kept so the others don't move
+TYPE_DRUM=9
+TYPE_CROW=10
+TYPE_MIDI=11
+TYPE_JF=12
+TYPE_WSYN=13
+
+OILCAN_NUM_TIMBERS=7
+
+local function pct(v) return string.format("%d%%",util.round(100*v)) end
+local function note_name(v) return musicutil.note_num_to_name(math.floor(v),true) end
+local function ms(v) return string.format("%d ms",math.floor(v)) end
+local function num2(v) return string.format("%.2f",v) end
+
+Schema.mx_synths={"polyperc","synthy","casio","icarus","epiano","toshiya","malone","kalimba","mdapiano","dreadpiano","aaaaaa","triangles","bigbass","supersaw"}
+
+-- kind: "num" (default), "option" (stored as index, options is a list or a function returning one),
+-- "toggle" (stored as 0/1)
+Schema.fields={
+  volume={label="volume",min=-48,max=12,step=0.1,default=0,fmt=function(v) return string.format("%.1f dB",v) end},
+  filter={label="filter",min=24,max=135,step=0.5,default=135,fmt=note_name},
+  pan={label="pan",min=-1,max=1,step=0.01,default=0,fmt=num2},
+  attack={label="attack",min=5,max=2000,step=5,default=5,exp=true,fmt=ms},
+  release={label="release",min=5,max=2000,step=5,default=200,exp=true,fmt=ms},
+  monophonic_release={label="mono release",min=0,max=2000,step=10,default=0,fmt=ms},
+  gate_note={label="hold",min=0,max=384,step=1,default=0,fmt=function(v) return v==0 and "full" or string.format("%d pulses",math.floor(v)) end},
+  gate={label="gate",min=0,max=100,step=1,default=100,fmt=function(v) return string.format("%d%%",v) end},
+  drive={label="drive",min=0,max=1,step=0.01,default=0,fmt=pct},
+  compression={label="compression",min=0,max=1,step=0.01,default=0,fmt=pct},
+  compressing={label="compressing",kind="toggle",default=0},
+  compressible={label="compressible",kind="toggle",default=0},
+  send_reverb={label="reverb send",min=0,max=1,step=0.01,default=0,fmt=pct},
+  send_delay={label="delay send",min=0,max=1,step=0.01,default=0,fmt=pct},
+  decimate={label="decimate",min=0,max=1,step=0.01,default=0,fmt=pct},
+  rate={label="rate",min=-2,max=2,step=0.01,default=1,fmt=function(v) return string.format("%s%2.0f%%",v>-0.001 and "+" or "",v*100) end},
+  stretch={label="stretch",min=0,max=5,step=0.01,default=0,fmt=pct},
+  slices={label="slices",min=2,max=16,step=1,default=16}, -- drum: how many cursors auto finds, and CTRL+G's grid
+  bpm={label="bpm",min=10,max=600,step=1,default=function() return math.floor(clock.get_tempo()) end},
+  play_through={label="play through",kind="option",options={"until stop","until next slice"},default=2},
+  source_note={label="source note",min=1,max=127,step=1,default=60,fmt=note_name},
+  swell={label="swell",min=0.1,max=2,step=0.01,default=1,fmt=pct},
+  mx_sample={label="sample set",kind="option",options=function() return mx_sample_options or {"none"} end,default=1},
+  mx_synths={label="synth",kind="option",options=Schema.mx_synths,default=1},
+  mod1={label="mod 1",min=-1,max=1,step=0.01,default=0,fmt=num2},
+  mod2={label="mod 2",min=-1,max=1,step=0.01,default=0,fmt=num2},
+  mod3={label="mod 3",min=-1,max=1,step=0.01,default=0,fmt=num2},
+  mod4={label="mod 4",min=-1,max=1,step=0.01,default=0,fmt=num2},
+  db_sub={label="sub volume",min=-48,max=12,step=0.1,default=-6,fmt=function(v) return string.format("%.1f dB",v) end},
+  glide={label="glide",min=0,max=1000,step=1,default=0,fmt=ms},
+  dx7_preset={label="dx7 preset",min=1,max=12000,step=1,default=1108,fmt=function(v)
+    local name=dx7_names and dx7_names[math.floor(v)+1]
+    return name~=nil and string.format("%d %s",v,name) or tostring(math.floor(v))
+  end},
+  envelope_type={label="envelope type",kind="option",options={"lpg","sustain"},default=1},
+  wavefold={label="wavefold",min=0,max=3,step=0.01,default=0,fmt=num2},
+  fm_low_ratio={label="fm low ratio",min=0.1,max=1,step=0.01,default=0.5,fmt=num2},
+  fm_high_ratio={label="fm high ratio",min=1,max=10,step=0.01,default=3,fmt=num2},
+  fm_low={label="fm low",min=0,max=1,step=0.01,default=0,fmt=num2},
+  fm_high={label="fm high",min=0,max=1,step=0.01,default=0,fmt=num2},
+  pb_attack={label="pb attack",min=3,max=8000,step=10,default=40,exp=true,fmt=ms},
+  peak={label="peak",min=100,max=10000,step=10,default=10000,exp=true,fmt=function(v) return string.format("%d Hz",math.floor(v)) end},
+  aux_dest={label="aux destination",kind="option",options={"wavefold","fm low","fm high","pitch"},default=1},
+  aux_env={label="aux envelope",min=0,max=1,step=0.01,default=0,fmt=num2},
+  aux_release={label="aux decay",min=5,max=2000,step=5,default=200,exp=true,fmt=ms},
+  oil_release={label="release macro",min=0,max=5,step=0.01,default=1,fmt=function(v) return string.format("%.2fx",v) end},
+  crow_type={label="outputs",kind="option",options={"1+2","3+4"},default=1},
+  crow_gate={label="2nd output",kind="option",options={"envelope","gate"},default=2},
+  crow_sustain={label="sustain",min=0,max=10,step=0.1,default=10,fmt=function(v) return string.format("%.1f V",v) end},
+  midi_dev={label="device",kind="option",options=function() return midi_device_list or {"none"} end,default=1},
+  midi_ch={label="channel",min=1,max=16,step=1,default=1},
+  midi_cc_enable={label="cc enable",kind="toggle",default=0},
+  midi_cc_number={label="cc number",min=0,max=127,step=1,default=0},
+  midi_cc={label="cc value",min=0,max=127,step=1,default=0},
+}
+
+-- oilcan timbre fields, stored in an instrument as "<field>_<timbre>" (e.g. freq_3)
+Schema.oilcan_fields={
+  {id="freq",label="freq",min=5,max=10000,step=1,default=115,exp=true,fmt=function(v) return string.format("%d Hz",math.floor(v)) end},
+  {id="sweep_time",label="sweep time",min=0.001,max=100,step=0.1,default=0.10,fmt=function(v) return string.format("%.2f%%",v) end},
+  {id="sweep_ix",label="sweep index",min=-1,max=1,step=0.01,default=0.04,fmt=num2},
+  {id="atk",label="attack",min=0,max=1,step=0.01,default=0,fmt=function(v) return string.format("%.2f s",v) end},
+  {id="car_rel",label="release",min=0.01,max=3,step=0.01,default=0.5,fmt=function(v) return string.format("%.2f s",v) end},
+  {id="mod_rel",label="mod release",min=0.1,max=200,step=1,default=100,fmt=function(v) return string.format("%d%%",math.floor(v)) end},
+  {id="mod_ix",label="mod level",min=0,max=1,step=0.01,default=0,fmt=num2},
+  {id="mod_ratio",label="mod ratio",min=0.001,max=32,step=0.01,default=1,fmt=num2},
+  {id="fb",label="feedback",min=0,max=10,step=0.05,default=0,fmt=num2},
+  {id="fold",label="fold",min=0,max=100,step=0.5,default=0,fmt=function(v) return string.format("%.1fx",v) end},
+  {id="headroom",label="headroom",min=0.001,max=1,step=0.01,default=1,fmt=num2},
+  {id="gain",label="gain",min=0,max=10,step=0.05,default=1,fmt=function(v) return string.format("%.2fx",v) end},
+  {id="routing",label="routing",min=0,max=1,step=0.01,default=0.1,fmt=num2},
+}
+Schema.oilcan_by_id={}
+for _,f in ipairs(Schema.oilcan_fields) do
+  Schema.oilcan_by_id[f.id]=f
+end
+
+-- types, in screen order. Every type starts with volume. knobs are the default knob fields 1-4.
+Schema.types={
+  [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","mod1","mod2","release"}},
+  [TYPE_DX7]={name="dx7",fields={"volume","dx7_preset","filter","attack","release","monophonic_release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","attack","release","pan"}},
+  [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"swell","filter","attack","release"}},
+  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","gate_note","monophonic_release","pan","send_reverb","send_delay"},knobs={"wavefold","fm_low","fm_high","peak"}},
+  [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay"},knobs={"oil_release","decimate","filter","pan"}},
+  [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","filter","drive","attack","release","monophonic_release","gate_note","gate","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","drive","attack","release"}},
+  [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"attack","release","pan","send_reverb"}},
+  [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","filter","decimate","drive","compression","attack","release","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","decimate","drive","rate"}},
+  [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
+  [TYPE_MIDI]={name="midi",fields={"volume","midi_dev","midi_ch","gate_note","midi_cc_enable","midi_cc_number","midi_cc"},knobs={"midi_cc"}},
+  [TYPE_JF]={name="jf",fields={"volume"},knobs={}},
+  [TYPE_WSYN]={name="wsyn",fields={"volume"},knobs={}},
+}
+Schema.type_order={TYPE_MXSYNTHS,TYPE_DX7,TYPE_INFINITEPAD,TYPE_ZASSERSBY,TYPE_OILCAN,TYPE_MELODIC,TYPE_MXSAMPLES,TYPE_DRUM,TYPE_CROW,TYPE_MIDI,TYPE_JF,TYPE_WSYN}
+
+function Schema.type_name(t)
+  return Schema.types[t]~=nil and Schema.types[t].name or "?"
+end
+
+-- the field definition for a name, including oilcan timbre fields like "freq_3"
+function Schema.field(name)
+  if name==nil then
+    return nil
+  end
+  if Schema.fields[name]~=nil then
+    return Schema.fields[name]
+  end
+  local base=name:match("^(.-)_%d+$")
+  if base~=nil then
+    return Schema.oilcan_by_id[base]
+  end
+end
+
+function Schema.options(f)
+  if type(f.options)=="function" then
+    return f.options()
+  end
+  return f.options or {}
+end
+
+function Schema.default(f)
+  if type(f.default)=="function" then
+    return f.default()
+  end
+  return f.default
+end
+
+function Schema.range(f)
+  if f.kind=="toggle" then
+    return 0,1
+  elseif f.kind=="option" then
+    return 1,math.max(1,#Schema.options(f))
+  end
+  return f.min,f.max
+end
+
+function Schema.clamp(f,v)
+  if f==nil or type(v)~="number" then
+    return v
+  end
+  local lo,hi=Schema.range(f)
+  v=util.clamp(v,lo,hi)
+  if f.kind=="option" or f.kind=="toggle" then
+    v=math.floor(v+0.5)
+  end
+  return v
+end
+
+-- one or more steps; coarse is 10 steps (or one option)
+function Schema.delta(f,v,d,coarse)
+  if f.kind=="option" or f.kind=="toggle" then
+    return Schema.clamp(f,v+d)
+  end
+  local step=f.step or 1
+  if f.exp then
+    step=math.max(step,math.abs(v)*0.03)
+  end
+  if coarse then
+    step=step*10
+  end
+  local nv=v+d*step
+  if f.step~=nil then
+    nv=util.round(nv,f.step)
+  end
+  return Schema.clamp(f,nv)
+end
+
+function Schema.format(f,v)
+  if f==nil then
+    return tostring(v)
+  end
+  if v==nil then
+    return "-"
+  end
+  if f.kind=="toggle" then
+    return v==1 and "yes" or "no"
+  elseif f.kind=="option" then
+    return tostring(Schema.options(f)[v] or v)
+  elseif f.fmt~=nil then
+    return f.fmt(v)
+  end
+  if math.floor(v)==v then
+    return tostring(math.floor(v))
+  end
+  return string.format("%.2f",v)
+end
+
+-- every field name an instrument of this type stores, in screen order
+function Schema.field_names(t)
+  local names={}
+  local ty=Schema.types[t]
+  if ty==nil then
+    return names
+  end
+  for _,name in ipairs(ty.fields) do
+    table.insert(names,name)
+  end
+  if ty.timbres then
+    for j=1,OILCAN_NUM_TIMBERS do
+      for _,f in ipairs(Schema.oilcan_fields) do
+        table.insert(names,f.id.."_"..j)
+      end
+    end
+  end
+  return names
+end
+
+function Schema.defaults(t)
+  local v={}
+  for _,name in ipairs(Schema.field_names(t)) do
+    v[name]=Schema.default(Schema.field(name))
+  end
+  return v
+end
+
+function Schema.knob(field)
+  local f=Schema.field(field)
+  if f==nil then
+    return {}
+  end
+  local lo,hi=Schema.range(f)
+  return {field=field,min=lo,max=hi}
+end
+
+function Schema.default_knobs(t)
+  local knobs={}
+  local ty=Schema.types[t]
+  for k=1,4 do
+    if ty~=nil and ty.knobs[k]~=nil then
+      knobs[k]=Schema.knob(ty.knobs[k])
+    else
+      knobs[k]={}
+    end
+  end
+  return knobs
+end
+
+-- shortcode -> list of {field,value} for a type. "default" applies to types without their own entry.
+local function decimate(x) return {{"decimate",util.clamp(x,0,100)/100}} end
+Schema.shortcodes={
+  j={
+    [TYPE_DRUM]=decimate,
+    [TYPE_OILCAN]=decimate,
+    [TYPE_DX7]=function(x) return {{"dx7_preset",x}} end,
+    [TYPE_INFINITEPAD]=function(x) return {{"swell",util.clamp(x,0,200)/100}} end,
+    [TYPE_MXSYNTHS]=function(x)
+      x=util.clamp(x,0,400)
+      local i=math.floor((x-1)/100)+1
+      i=i<1 and 1 or i
+      x=x-(i-1)*100
+      return {{"mod"..i,(x-50)/50}}
+    end,
+    [TYPE_MIDI]=function(x) return {{"midi_cc",util.clamp(x,0,127)}} end,
+    [TYPE_ZASSERSBY]=function(x) return {{"wavefold",util.clamp(x,0,300)/100}} end,
+  },
+  i={
+    default=function(x) return {{"filter",x+30}} end,
+    [TYPE_ZASSERSBY]=function(x) return {{"fm_low",util.clamp(x,0,100)/100}} end,
+  },
+  h={default=function(x) return {{"gate",x},{"gate_note",x}} end},
+  k={
+    default=function(x) return {{"attack",x}} end,
+    [TYPE_ZASSERSBY]=function(x) return {{"fm_high",util.clamp(x,0,100)/100}} end,
+  },
+  l={default=function(x) return {{"release",x},{"oil_release",util.clamp(x,0,500)/100}} end},
+  w={default=function(x) return {{"pan",x/100}} end},
+  u={default=function(x) return {{"rate",x/100}} end},
+  z={default=function(x) return {{"send_reverb",x/100}} end},
+  Z={default=function(x) return {{"send_delay",x/100}} end},
+  N={default=function(x) return {{"glide",util.clamp(x,0,1000)}} end},
+}
+
+function Schema.shortcode(t,letter,x)
+  local sc=Schema.shortcodes[letter]
+  if sc==nil or type(x)~="number" then
+    return nil
+  end
+  local fn=sc[t] or sc.default
+  if fn==nil then
+    return nil
+  end
+  return fn(x)
+end
+
+return Schema

@@ -914,13 +914,13 @@ function TLI:parse_pattern(text,use_hex,default_pulses)
       for i=p.start,p.stop-1,skip do
         j=j+1
         if j<=#arp_notes then
-          table.insert(track,{start=i,m=arp_notes[j],mods=p.mods,duration=skip})
+          table.insert(track,{start=i,m=arp_notes[j],mods=p.mods,duration=skip,line=p.line,idx=p.idx})
         end
       end
     else
       -- introduce normally
       for i,note in ipairs(p.parsed) do
-        table.insert(track,{start=p.start,m=note.m,mods=p.mods,duration=p.stop-p.start})
+        table.insert(track,{start=p.start,m=note.m,mods=p.mods,duration=p.stop-p.start,line=p.line,idx=p.idx})
       end
     end
   end
@@ -938,7 +938,7 @@ function TLI:parse_positions(lines,default_pulses)
   local entities={}
   local pulse_index=0
   local pulses=default_pulses or 24*4
-  for _,line in ipairs(lines) do
+  for li,line in ipairs(lines) do
     -- <line>
     -- determine if there is a nuew number of pulses
     for w in line:gmatch("%S+") do
@@ -968,12 +968,14 @@ function TLI:parse_positions(lines,default_pulses)
             start=elast.start,
             stop=pulse_index,
             mods=elast.mods,
-          line=elast.line})
+            line=elast.line,
+          idx=elast.idx})
           mods=nil
           elast=nil
         end
         if ele[ei+1].e~="-" then
-          elast={el=ele[ei+1].e,start=pulse_index,mods=ele[ei+1].mods,line=i}
+          -- line: which of the given lines; idx: which element on that line (for the play cursor)
+          elast={el=ele[ei+1].e,start=pulse_index,mods=ele[ei+1].mods,line=li,idx=ei+1}
         end
         ei=ei+1
       end
@@ -985,7 +987,8 @@ function TLI:parse_positions(lines,default_pulses)
       start=elast.start,
       stop=pulse_index+1,
       mods=elast.mods,
-    line=elast.line})
+      line=elast.line,
+    idx=elast.idx})
     elast=nil
   end
 
@@ -1206,11 +1209,16 @@ end
 
 function TLI:parse_tli_(text,use_hex)
 
+  -- the non-empty lines, and for each the number of the text line it came from
   local lines={}
-  for line in text:gmatch("[^\r\n]+") do
+  local line_src={}
+  local src_n=0
+  for line in (text.."\n"):gmatch("([^\n]*)\n") do
+    src_n=src_n+1
     line=self.trim(line)
     if #line>0 then
       table.insert(lines,line)
+      line_src[#lines]=src_n
     end
   end
   local data={chain={},phrases={},meta={}}
@@ -1219,11 +1227,11 @@ function TLI:parse_tli_(text,use_hex)
   local default_pulses=24*4
   if (not string.find(text,"phrase")) and (not string.find(text,"chain")) then
     -- whole thing is a phrase
-    current_pattern={text=""}
+    current_pattern={text="",src={}}
     current_pattern.phrase="a"
     table.insert(pattern_chain,"a")
   end
-  for _,line in ipairs(lines) do
+  for li,line in ipairs(lines) do
     -- remove comments at end
     if not string.sub(line,1,1)=="#" then
       local parts=self.string_split(line," #")
@@ -1240,7 +1248,7 @@ function TLI:parse_tli_(text,use_hex)
       if next(current_pattern)~=nil then
         data.phrases[current_pattern.phrase]=current_pattern
       end
-      current_pattern={text=""}
+      current_pattern={text="",src={}}
       current_pattern.phrase=fi[2]
       table.insert(pattern_chain,fi[2])
     elseif fi[1]=="chain" then
@@ -1255,6 +1263,7 @@ function TLI:parse_tli_(text,use_hex)
       end
     elseif next(current_pattern)~=nil then
       current_pattern.text=current_pattern.text..line.."\n"
+      table.insert(current_pattern.src,line_src[li])
     elseif #fi==2 then
       data.meta[fi[1]]=tonumber(fi[2])
       data.meta[fi[1]]=data.meta[fi[1]] or fi[2]
@@ -1288,7 +1297,10 @@ function TLI:parse_tli_(text,use_hex)
       error("phrase "..p.." not found")
     end
     for j,v in ipairs(data.phrases[p].parsed.track) do
-      table.insert(data.track,{start=pos+v.start,duration=v.duration,mods=v.mods,m=v.m})
+      -- line: the text line the note is written on; idx: which element on that line
+      local src=data.phrases[p].src
+      table.insert(data.track,{start=pos+v.start,duration=v.duration,mods=v.mods,m=v.m,
+      line=(src~=nil and v.line~=nil) and src[v.line] or nil,idx=v.idx})
     end
     pos=pos+data.phrases[p].parsed.pulses
   end

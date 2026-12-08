@@ -1,5 +1,9 @@
 local Sample={}
 
+-- drum samples: cursors are slice starts, kept in time order, 1 to CURSOR_MAX of them.
+-- Note 01 plays the first slice from the left. Melodic samples have 4 fixed points instead.
+local CURSOR_MAX=16
+
 function Sample:new(o)
   o=o or {}
   setmetatable(o,self)
@@ -9,7 +13,6 @@ function Sample:new(o)
 end
 
 function Sample:init()
-  self.dec_to_hex={"0","1","2","3","4","5","6","7","8","9","A","B","C","D","E","F"}
   if not util.file_exists(_path.data.."zyxdrasil/dats/") then
     os.execute("mkdir -p ".._path.data.."zyxdrasil/dats/")
     os.execute("mkdir -p ".._path.data.."zyxdrasil/cursors/")
@@ -21,10 +24,12 @@ function Sample:init()
   self.debounce_fn={}
   self.blink=0
 
-  self.tosave={"ci","cursors","cursor_durations","cursor_deleted","view","kick"}
+  self.tosave={"ci","cursors","view","kick"}
 end
 
-function Sample:load_sample(path,is_melodic,slices)
+-- ask: a sample loaded from the file picker. A drum sample then asks whether to find the
+-- cursors automatically or to place them by hand (see Sample:choose).
+function Sample:load_sample(path,is_melodic,slices,ask)
   print("sample: load_sample "..path,slices)
   self.path=path
   -- load sample
@@ -42,19 +47,20 @@ function Sample:load_sample(path,is_melodic,slices)
   self.width=120
   self.debounce_zoom=0
 
-  
-  self.slice_num=self.is_melodic and 4 or slices
-  self.cursors={}
-  self.cursor_durations={}
-  self.cursor_deleted={}
-  self.kick={}
+  self.is_melodic=is_melodic
+  -- drum: how many slices onset detection looks for (the instrument's "slices")
+  self.slice_num=self.is_melodic and 4 or (slices or CURSOR_MAX)
   self.kick_change=0
-  for i=1,self.slice_num do
-    table.insert(self.cursors,0)
-    table.insert(self.kick,-48)
-    table.insert(self.cursor_durations,0)
-    table.insert(self.cursor_deleted,false)
+  self.choosing=nil
+  if self.is_melodic then
+    self.cursors={0,0,0,0}
+    self.kick={-48,-48,-48,-48}
+  else
+    -- one cursor at the start until cursors are found or placed
+    self.cursors={0}
+    self.kick={-48}
   end
+  self.cursor_durations={}
 
   -- create dat file
   self.path_to_dat=_path.data.."zyxdrasil/dats/"..self.filename..".dat"
@@ -75,13 +81,17 @@ function Sample:load_sample(path,is_melodic,slices)
   end
 
   self.is_melodic=is_melodic
-  if not is_melodic then
-    self:get_onsets()
-  else
+  if is_melodic then
     self.cursors[2]=self.duration*0.6
     self.cursors[3]=self.duration*0.8
     self.cursors[4]=self.duration-0.1
+  elseif ask then
+    -- ask: automatic (onset detection) or manual
+    self.choosing="auto"
+  else
+    self:get_onsets()
   end
+  self:update_durations()
   engine.load_buffer(self.path)
 
   if not self.is_melodic then
@@ -97,7 +107,10 @@ function Sample:load_sample(path,is_melodic,slices)
     if bpm==nil then
       bpm=clock.get_tempo()
     end
-    params:set(self.id.."bpm",bpm)
+    -- the sample belongs to an instrument: its bpm is an instrument field
+    if self.inst~=nil then
+      instrument_.set_value(self.inst,"bpm",bpm)
+    end
   end
   self.loaded=true
 end
@@ -140,16 +153,48 @@ function Sample:loads(s)
     do return end
   end
   for k,v in pairs(data) do
-    self[k]=v
+    if k~="cursor_deleted" and k~="cursor_durations" then
+      self[k]=v
+    end
   end
-  self:do_move(0)
+  if data.cursors~=nil then
+    -- saved cursors win over an onset result still on its way
+    self.onset_request=(self.onset_request or 0)+1
+    if not self.is_melodic then
+      -- older saves: drop disabled cursors, then put them in time order
+      local keep={}
+      for i,c in ipairs(data.cursors) do
+        if not (type(data.cursor_deleted)=="table" and data.cursor_deleted[i]) then
+          table.insert(keep,{c=c,kick=(data.kick or {})[i]})
+        end
+      end
+      self:set_cursors(keep)
+    end
+  end
+  self.choosing=nil
+  self:update_durations()
 end
 
+-- the onset cache file for this sample and slice count
+function Sample:cursor_cache_path()
+  if not self.is_melodic and self.inst~=nil then
+    self.slice_num=util.clamp(math.floor(instrument_.value(self.inst,"slices") or CURSOR_MAX),2,CURSOR_MAX)
+  end
+  return _path.data.."zyxdrasil/cursors/"..self.filename.."_"..self.slice_num..".cursors"
+end
+
+-- find the cursors: from the cache file if this sample was analysed before, else with aubiogo
 function Sample:get_onsets()
-  show_message("determing onsets",4)
-  print(self.slice_num)
+  if self.is_melodic then
+    return
+  end
+  show_message("determining onsets",4)
   show_progress(0)
-  self.path_to_cursors=_path.data.."/zyxdrasil/cursors/"..self.filename.."_"..self.slice_num..".cursors"
+  self.path_to_cursors=self:cursor_cache_path()
+  -- a new request: a result still on its way from an earlier one won't move the cursors
+  self.onset_request=(self.onset_request or 0)+1
+  self.onset_cache_paths=self.onset_cache_paths or {}
+  self.onset_cache_paths[self.onset_request]=self.path_to_cursors
   -- try to load the cached cursors
   if util.file_exists(self.path_to_cursors) then
     print("sample: loading existing cursors")
@@ -158,9 +203,8 @@ function Sample:get_onsets()
     f:close()
     if content~=nil then
       local data=json.decode(content)
-      if data~=nil then
-        self.cursors=data.cursors
-        self:do_move(0)
+      if data~=nil and type(data.cursors)=="table" and #data.cursors>0 then
+        self:set_cursors(data.cursors)
         show_message(string.format("[%d] loaded",self.id),2)
         do return end
       end
@@ -170,11 +214,17 @@ function Sample:get_onsets()
   -- gather the onsets
   print("executing")
   
-  os.execute(_path.code.."zyxdrasil/lib/aubiogo/aubiogo --id "..self.id.." --filename '"..self.path.."' --num "..self.slice_num.." &")
+  -- the id comes back with the result: the instrument number, plus 1000 times the request number
+  local request_id=self.id+1000*self.onset_request
+  os.execute(_path.code.."zyxdrasil/lib/aubiogo/aubiogo --id "..request_id.." --filename '"..self.path.."' --num "..self.slice_num.." &")
   print("executed")
 end
 
-function Sample:got_onsets(data_s)
+-- the onset result from aubiogo (see osc_received in zyxdrasil.lua). It is always written to
+-- the cursor cache of the file it was asked for, so the next load of that file uses it. It
+-- moves the cursors only when it answers the latest request and no saved cursors were
+-- restored since.
+function Sample:got_onsets(data_s,request)
   local data=json.decode(data_s)
   if data==nil then
     print("error getting onset data!")
@@ -188,43 +238,70 @@ function Sample:got_onsets(data_s)
     print("no onset results")
     do return end
   end
-  self.cursors=data.result
-  self:do_move(0)
-  show_message(string.format("[%d] loaded",self.id),2)
+  local cache_path=(self.onset_cache_paths or {})[request] or (request==nil and self.path_to_cursors) or nil
+  if cache_path~=nil then
+    print("writing cursor file",cache_path)
+    local file=io.open(cache_path,"w+")
+    if file~=nil then
+      file:write(json.encode({cursors=data.result}))
+      file:close()
+    end
+  end
+  if request~=nil and request~=self.onset_request then
+    print("sample: onsets of an older request, cursors kept")
+    return
+  end
+  if #data.result==0 then
+    print("no onsets found")
+    return
+  end
+  self:set_cursors(data.result)
+  show_message(string.format("[%d] %d cursors",self.id,#self.cursors),2)
+end
 
-  -- save the top_slices
-  print("writing cursor file",self.path_to_cursors)
-  local file=io.open(self.path_to_cursors,"w+")
-  io.output(file)
-  io.write(json.encode({cursors=self.cursors}))
-  io.close(file)
+-- the values to play with: the track's live values (d.v) when a track plays it, otherwise the
+-- instrument's own values (audition on the sample screen)
+function Sample:values()
+  if self.inst~=nil then
+    return instrument_.full_values(self.inst)
+  end
+  return {}
 end
 
 function Sample:play(d)
   local filename=self.path
+  local v=d.v or self:values()
+  local V=function(field)
+    if v[field]~=nil then
+      return v[field]
+    end
+    local f=schema.field(field)
+    return f~=nil and schema.default(f) or 0
+  end
   d.on=d.on or false
   d.id=d.id or "audition"
   d.db=d.db or 0
-  d.pan=d.pan or params:get(self.id.."pan")
+  d.main_db=d.main_db or V("volume")
+  d.pan=d.pan or V("pan")
   d.pitch=d.pitch or 0
   d.watch=d.watch or 0
-  d.rate=d.rate or params:get(self.id.."rate")
+  d.rate=d.rate or V("rate")
   d.ci=d.ci or self.ci
   d.retrig=d.retrig or 0
   d.gate=d.gate or 1.0
-  d.compressing=d.compressing or params:get(self.id.."compressing")
-  d.compressible=d.compressible or params:get(self.id.."compressible")
-  d.filter=musicutil.note_num_to_freq(params:get(self.id.."filter"))
-  d.decimate=d.decimate or params:get(self.id.."decimate")
-  d.attack=d.attack or params:get(self.id.."attack")/1000
-  d.release=d.release or params:get(self.id.."release")/1000
-  d.reverb=d.reverb or params:get(self.id.."send_reverb")
-  d.delay=d.delay or params:get(self.id.."send_delay")
-  d.drive=d.drive or params:get(self.id.."drive")
-  d.compression=d.compression or params:get(self.id.."compression")
-  d.stretch=d.stretch or params:get(self.id.."stretch")
-  d.monophonic_release=d.monophonic_release or params:get(self.id.."monophonic_release")/1000
-  d.send_tape=d.send_tape or 0
+  d.compressing=d.compressing or V("compressing")
+  d.compressible=d.compressible or V("compressible")
+  d.filter=musicutil.note_num_to_freq(V("filter"))
+  d.decimate=d.decimate or V("decimate")
+  d.attack=d.attack or V("attack")/1000
+  d.release=d.release or V("release")/1000
+  d.reverb=d.reverb or V("send_reverb")
+  d.delay=d.delay or V("send_delay")
+  d.drive=d.drive or V("drive")
+  d.compression=d.compression or V("compression")
+  d.stretch=d.stretch or V("stretch")
+  d.monophonic_release=d.monophonic_release or V("monophonic_release")/1000
+  local play_through=V("play_through")
   if self.is_melodic then
     if d.on then
       local sampleStart=self.cursors[1]
@@ -234,7 +311,7 @@ function Sample:play(d)
       engine.melodic_on(
         d.id,
         filename,
-        params:get(self.id.."db"),
+        d.main_db,
         d.db,
         d.pan,
         d.pitch,
@@ -249,10 +326,11 @@ function Sample:play(d)
         d.compressible,
         d.compressing,
         d.reverb,
-      d.watch,d.attack,d.release,d.monophonic_release,d.drive,d.send_tape,d.delay)
+      d.watch,d.attack,d.release,d.monophonic_release,d.drive,0,d.delay)
     end
   else
-    if d.on and self.cursors~=nil then
+    if d.on and self.cursors~=nil and #self.cursors>0 then
+      d.ci=(d.ci-1)%#self.cursors+1
       if d.rate<0 then
         d.ci=d.ci+1
         if d.ci>#self.cursors then
@@ -262,7 +340,7 @@ function Sample:play(d)
       local pos=self.cursors[d.ci]
       d.duration_slice=d.duration or self.cursor_durations[d.ci]
       d.duration_total=d.duration_slice
-      if params:get(self.id.."play_through")==2 and d.duration_slice>self.cursor_durations[d.ci] then
+      if play_through==2 and d.duration_slice>self.cursor_durations[d.ci] then
         d.duration_slice=self.cursor_durations[d.ci]
       end
       if d.duration_total/d.retrig<d.duration_slice then
@@ -276,7 +354,7 @@ function Sample:play(d)
       engine.slice_on(
         d.id,
         filename,
-        params:get(self.id.."db"),
+        d.main_db,
         d.db,
         d.pan,
         d.rate,
@@ -291,8 +369,8 @@ function Sample:play(d)
         d.compressible,
         d.compressing,
         d.reverb,d.drive,d.compression,
-      d.watch,d.attack,d.release,d.stretch,d.send_tape,d.delay)
-      if self.kick[d.ci]>-48 then
+      d.watch,d.attack,d.release,d.stretch,0,d.delay)
+      if (self.kick[d.ci] or -48)>-48 then
         engine.kick(
           musicutil.note_num_to_freq(params:get("kick_basenote")),
           params:get("kick_ratio"),
@@ -305,7 +383,7 @@ function Sample:play(d)
           params:get("kick_clicky")/1000,
           params:get("kick_compressing"),
           params:get("kick_compressible"),
-          d.reverb,d.send_tape,d.send_delay
+          d.reverb,0,d.send_delay
         )
       end
     elseif not d.on then
@@ -365,37 +443,149 @@ function Sample:do_zoom(d)
   end
 end
 
+-- move the selected cursor. Drum cursors stay in time order, so moving one past its
+-- neighbour renumbers them; the selection (and its kick level) moves with it.
 function Sample:do_move(d)
-  if self.duration==nil then
+  if self.duration==nil or self.cursors[self.ci]==nil then
     do return end
   end
-  if d>0 then
-    self.cursor_deleted[self.ci]=false
-  end
-  if self.cursors[self.ci]==nil then 
-    do return end 
+  if d~=0 then
+    self:edited()
   end
   self.cursors[self.ci]=util.clamp(self.cursors[self.ci]+d*((self.view[2]-self.view[1])/128),0,self.duration)
-
-  -- update cursor durations
-  local cursors={}
-  for i,c in ipairs(self.cursors) do
-    if not self.cursor_deleted[i] then
-      table.insert(cursors,{i=i,c=c})
+  if not self.is_melodic then
+    local moved=self.cursors[self.ci]
+    local pairs_={}
+    for i,c in ipairs(self.cursors) do
+      table.insert(pairs_,{c=c,kick=self.kick[i],sel=(i==self.ci)})
+    end
+    table.sort(pairs_,function(a,b) return a.c<b.c end)
+    for i,p in ipairs(pairs_) do
+      self.cursors[i]=p.c
+      self.kick[i]=p.kick or -48
+      if p.sel then
+        self.ci=i
+      end
     end
   end
-  table.sort(cursors,function(a,b) return a.c<b.c end)
-  for i,v in ipairs(cursors) do
-    local next=cursors[i+1] or {c=self.duration}
-    self.cursor_durations[v.i]=next.c-v.c
-  end
-  cursors={}
-  for i,c in ipairs(self.cursors) do
-    table.insert(cursors,{i=i,c=c})
-  end
-  self.cursor_sorted=cursors
-  if d>0 then
+  self:update_durations()
+  if d~=0 then
     self:sel_cursor(self.ci)
+  end
+end
+
+-- each cursor's slice length: up to the next cursor, or the end of the sample
+function Sample:update_durations()
+  self.cursor_durations={}
+  if self.duration==nil then
+    return
+  end
+  for i,c in ipairs(self.cursors) do
+    local nxt=self.cursors[i+1]
+    if self.is_melodic or nxt==nil then
+      nxt=self.duration
+    end
+    self.cursor_durations[i]=math.max(nxt-c,0)
+  end
+end
+
+-- replace the drum cursors: a list of times, or of {c=time,kick=dB}. Sorted, duplicates
+-- dropped, at most CURSOR_MAX, at least one.
+function Sample:set_cursors(list)
+  local items={}
+  for _,x in ipairs(list) do
+    local c=type(x)=="table" and x.c or x
+    if type(c)=="number" then
+      table.insert(items,{c=util.clamp(c,0,self.duration or c),kick=type(x)=="table" and x.kick or -48})
+    end
+  end
+  table.sort(items,function(a,b) return a.c<b.c end)
+  self.cursors={}
+  self.kick={}
+  for _,it in ipairs(items) do
+    if #self.cursors<CURSOR_MAX and (#self.cursors==0 or it.c-self.cursors[#self.cursors]>0.001) then
+      table.insert(self.cursors,it.c)
+      table.insert(self.kick,it.kick or -48)
+    end
+  end
+  if #self.cursors==0 then
+    self.cursors={0}
+    self.kick={-48}
+  end
+  self.ci=util.clamp(self.ci or 1,1,#self.cursors)
+  self:update_durations()
+end
+
+-- a cursor was placed by hand: an onset result still on its way must not replace it
+function Sample:edited()
+  self.onset_request=(self.onset_request or 0)+1
+end
+
+-- ENTER: split the selected slice in two. The new cursor is selected, ready to move.
+function Sample:add_cursor()
+  if self.is_melodic or self.duration==nil then
+    return
+  end
+  if #self.cursors>=CURSOR_MAX then
+    show_message(CURSOR_MAX.." cursors is the most")
+    return
+  end
+  local a=self.cursors[self.ci]
+  local b=self.cursors[self.ci+1] or self.duration
+  if b-a<0.02 then
+    show_message("slice too short to split")
+    return
+  end
+  self:edited()
+  table.insert(self.cursors,self.ci+1,(a+b)/2)
+  table.insert(self.kick,self.ci+1,-48)
+  self.ci=self.ci+1
+  self:update_durations()
+  self:sel_cursor(self.ci)
+end
+
+-- BACKSPACE: delete the selected cursor (one always stays)
+function Sample:delete_cursor()
+  if self.is_melodic then
+    return
+  end
+  if #self.cursors<=1 then
+    show_message("the last cursor stays")
+    return
+  end
+  self:edited()
+  table.remove(self.cursors,self.ci)
+  table.remove(self.kick,self.ci)
+  self.ci=util.clamp(self.ci,1,#self.cursors)
+  self:update_durations()
+  self:sel_cursor(self.ci)
+end
+
+-- CTRL+G: replace the cursors with n equal slices (the instrument's "slices", 2-16)
+function Sample:grid()
+  if self.is_melodic or self.duration==nil then
+    return
+  end
+  local n=util.clamp(math.floor(self.inst~=nil and instrument_.value(self.inst,"slices") or self.slice_num or CURSOR_MAX),2,CURSOR_MAX)
+  self:edited()
+  local list={}
+  for i=1,n do
+    list[i]=(i-1)*self.duration/n
+  end
+  self.ci=1
+  self:set_cursors(list)
+  self:sel_cursor(1)
+  show_message(string.format("grid: %d slices",n))
+end
+
+-- the question after loading a drum sample: "auto" finds the cursors, "manual" keeps the one
+-- at the start for you to add to
+function Sample:choose(answer)
+  self.choosing=nil
+  if answer=="auto" then
+    self:get_onsets()
+  else
+    show_message("manual: ENTER adds a cursor")
   end
 end
 
@@ -413,7 +603,21 @@ function Sample:adjust_kick(i,d)
 end
 
 function Sample:keyboard(k,v)
-  print(k,v)
+  if self.choosing~=nil then
+    -- the auto / manual question after loading
+    if v==1 then
+      if k=="LEFT" or k=="RIGHT" or k=="UP" or k=="DOWN" or k=="SPACE" then
+        self.choosing=self.choosing=="auto" and "manual" or "auto"
+      elseif k=="ENTER" then
+        self:choose(self.choosing)
+      elseif k=="A" then
+        self:choose("auto")
+      elseif k=="M" then
+        self:choose("manual")
+      end
+    end
+    return
+  end
   if k=="EQUAL" and v==1 then
     self:do_zoom(1)
   elseif k=="MINUS" and v==1 then
@@ -428,23 +632,34 @@ function Sample:keyboard(k,v)
     self:delta_cursor(1)
   elseif k=="CTRL+D" and v==1 then
     self:get_onsets()
+  elseif k=="CTRL+G" and v==1 then
+    self:grid()
   elseif k=="CTRL+S" and v==1 then
     self:save_cursors()
   elseif k=="LEFT" and v>0 then
     self:do_move(-1)
   elseif k=="RIGHT" and v>0 then
     self:do_move(1)
-  elseif k=="DELETE" and v==1 then
-    self.cursor_deleted[self.ci]=not self.cursor_deleted[self.ci]
-    self:do_move(0)
-  elseif k=="SPACE" or k=="ENTER" then
-    if v==1 then
-      self:audition(v>0)
+  elseif k=="ENTER" and v==1 then
+    if self.is_melodic then
+      self:audition(true)
+    else
+      self:add_cursor()
     end
+  elseif k=="BACKSPACE" and v==1 then
+    self:delete_cursor()
+  elseif k=="SPACE" and v==1 then
+    self:audition(true)
   end
 end
 
 function Sample:enc(k,d)
+  if self.choosing~=nil then
+    if (k==2 or k==3) and d~=0 then
+      self.choosing=self.choosing=="auto" and "manual" or "auto"
+    end
+    return
+  end
   if k==1 then
     self:adjust_kick(self.ci,d)
   elseif k==2 then
@@ -455,6 +670,12 @@ function Sample:enc(k,d)
 end
 
 function Sample:key(k,z)
+  if self.choosing~=nil then
+    if k==3 and z==1 then
+      self:choose(self.choosing)
+    end
+    return
+  end
   if k==1 then
     self.k1=z==1
   elseif k==2 and z==1 then
@@ -477,27 +698,18 @@ function Sample:set_position(pos)
 end
 
 function Sample:delta_cursor(d)
-  if self.cursor_sorted==nil then
-    do return end
-  end
-  for i,v in ipairs(self.cursor_sorted) do
-    if v.i==self.ci then
-      self:sel_cursor(self.cursor_sorted[(i+d-1)%#self.cursor_sorted+1].i)
-      do return end
-    end
-  end
+  self:sel_cursor(self.ci+d)
 end
 
 function Sample:sel_cursor(ci)
   if self.duration==nil then
     do return end
   end
-  if ci<1 then
-    ci=ci+self.slice_num
-  elseif ci>self.slice_num then
-    ci=ci-self.slice_num
+  local n=#self.cursors
+  if n==0 then
+    return
   end
-  self.ci=ci
+  self.ci=(ci-1)%n+1
   local view_duration=(self.view[2]-self.view[1])
   local cursor=self.cursors[self.ci]
   if view_duration~=self.duration and (cursor<self.view[1] or cursor>self.view[2]) then
@@ -539,18 +751,19 @@ function Sample:get_render()
   return rendered
 end
 
+-- CTRL+S: keep these cursors as the ones "auto" finds for this file from now on
 function Sample:save_cursors()
+  if self.is_melodic then
+    return
+  end
+  self.path_to_cursors=self:cursor_cache_path()
   print("writing cursor file",self.path_to_cursors)
   local file=io.open(self.path_to_cursors,"w+")
-  io.output(file)
-  io.write(json.encode({cursors=self.cursors}))
-  io.close(file)
-  show_message("cursors saved!")
-end
-
-function Sample:add_cursor()
-  print("adding a cursor!")
-  show_message("Added cursor!")
+  if file~=nil then
+    file:write(json.encode({cursors=self.cursors}))
+    file:close()
+    show_message("cursors saved!")
+  end
 end
 
 function Sample:redraw()
@@ -561,7 +774,7 @@ function Sample:redraw()
   if self.blink<0 then
     self.blink=8
   end
-  local sel_level=self.blink>4 and (self.cursor_deleted[self.ci] and 3 or 15) or 1
+  local sel_level=self.blink>4 and 15 or 1
   local x=7
   local y=8
   if show_cursor==nil then
@@ -578,7 +791,7 @@ function Sample:redraw()
   for i,cursor in ipairs(self.cursors) do
     if cursor>=self.view[1] and cursor<=self.view[2] then
       local pos=util.linlin(self.view[1],self.view[2],1,self.width,cursor)
-      local level=i==self.ci and sel_level or (self.cursor_deleted[i] and 1 or 5)
+      local level=i==self.ci and sel_level or 5
       screen.level(level)
       screen.move(pos+x,64-self.height)
       screen.line(pos+x,64)
@@ -604,22 +817,55 @@ function Sample:redraw()
     self.is_playing=false
   end
 
+  -- header: the digit that plays the selected slice in a pattern (0 = first, F = 16th),
+  -- the file name, and (drum) how many cursors there are
   local title="/"..self.filename
+  if #title>18 then
+    title=title:sub(1,17).."~"
+  end
   screen.level(5)
   screen.rect(7,0,128,7)
   screen.fill()
-  screen.level(params:get(params:get("clade").."mute")==1 and 3 or 0)
-  screen.move(8,6)
+  screen.level(params:get(TP_x.."mute")==1 and 3 or 0)
   screen.move(8+x,6)
   screen.text(title)
   screen.move(6+x,6)
-  screen.text_right(self.dec_to_hex[self.ci])
+  screen.text_right(string.format("%X",self.ci-1))
+  if not self.is_melodic then
+    screen.move(127,6)
+    screen.text_right(#self.cursors.." cursors")
+  end
 
   if self.kick_change>0 then
     self.kick_change=self.kick_change-1
     screen.move(128,15)
     screen.level(self.kick_change)
-    screen.text_right(self.kick[self.ci].." dB")
+    screen.text_right((self.kick[self.ci] or -48).." dB")
+  end
+
+  if self.choosing~=nil then
+    -- the auto / manual question
+    screen.level(0)
+    screen.rect(24,20,90,30)
+    screen.fill()
+    screen.level(15)
+    screen.rect(24.5,20.5,89,29)
+    screen.stroke()
+    screen.move(69,30)
+    screen.text_center("find cursors?")
+    for i,a in ipairs({"auto","manual"}) do
+      local cx=i==1 and 50 or 88
+      if self.choosing==a then
+        screen.level(15)
+        screen.rect(cx-17,36,34,9)
+        screen.fill()
+        screen.level(0)
+      else
+        screen.level(5)
+      end
+      screen.move(cx,43)
+      screen.text_center(a)
+    end
   end
 end
 

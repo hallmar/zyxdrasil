@@ -28,7 +28,8 @@ function Mixer:set_levels(levels)
 end
 
 function Mixer:keyboard(k,v)
-  for i=1,10 do
+  -- 8 tracks: keys 1-8 raise, Q-I lower (9/0/O/P had no track params behind them)
+  for i=1,8 do
     if tonumber(k)==i then
       params:delta(i..params:string("mixer_param"),v*params:get("mixer_factor"))
       self.edited[i]=15
@@ -71,7 +72,7 @@ function Mixer:redraw()
   local spacing=12
   local x_offset=9
   local show_val=false
-  for i=1,10 do
+  for i=1,8 do
     screen.move(x_offset+2+(i-1)*spacing,64)
     if self.edited[i]>0 then
       self.edited[i]=self.edited[i]-1
@@ -80,7 +81,7 @@ function Mixer:redraw()
       show_val=true
     end
   end
-  for i=1,10 do
+  for i=1,8 do
     screen.level(9)
     local y=(1-params:get_raw(i..params:string("mixer_param")))*48+9
     screen.rect(x_offset+(i-1)*spacing,y,2,64-y-7)
@@ -97,7 +98,7 @@ function Mixer:redraw()
       screen.fill()
     end
     if not show_val then
-      screen.level(params:get("clade")==i and 9 or 3)
+      screen.level(params:get("track")==i and 9 or 3)
       screen.move(x_offset+1+(i-1)*spacing,64)
       screen.text_center(i)
     end

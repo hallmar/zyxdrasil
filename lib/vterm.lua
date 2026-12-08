@@ -374,20 +374,6 @@ function VTerm:keyboard(k,v)
         os.execute(_path.code.."zxcvbn/lib/acrostic/acrostic --in ".._path.data.."zxcvbn/tli.json --out ".._path.data.."zxcvbn/pages/")
       end
     end
-  elseif k=="CTRL+T" or k=="CTRL+L" then
-    if v==1 then
-      if tracks[TP_x].loop.pos_rec<0 then
-        tracks[TP_x]:loop_record()
-      else
-        tracks[TP_x]:loop_toggle()
-      end
-    end
-    do return end
-  elseif k=="CTRL+R" then
-    if v==1 then
-      tracks[TP_x]:loop_record()
-    end
-    do return end
   elseif k=="CTRL+Q" then
     if v==1 then
       self:blank()
@@ -673,32 +659,6 @@ function VTerm:redraw()
       screen.move(128,15+(i-1)*8)
       screen.text_right(debounce_fn[k][2]())
     end
-  end
-
-  if tracks[TP_x].loop.pos_rec>0 then
-    local pos=tracks[TP_x].loop.pos_play
-    screen.level(3)
-    screen.move(7,64)
-    screen.line(util.linlin(0,1,7,128,tracks[TP_x].loop.pos_rec),64)
-    screen.stroke()
-    screen.level(0)
-    if pos>-1 then
-      screen.level(debounce_fn[TP_x.."looping"][1]+1)
-      pos=util.linlin(0,1,7,128,pos)
-      screen.move(7,64)
-      screen.line(pos,64)
-      screen.stroke()
-    end
-  elseif tracks[TP_x].loop.arm_rec then
-    screen.level(self.cursor.blink%2==1 and 3 or 0)
-    screen.move(7,64)
-    screen.line(128,64)
-    screen.stroke()
-  elseif tracks[TP_x].loop.arm_play then
-    screen.level(self.cursor.blink%2==1 and 15 or 3)
-    screen.move(7,64)
-    screen.line(128,64)
-    screen.stroke()
   end
 
 end

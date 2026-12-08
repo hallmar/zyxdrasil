@@ -47,8 +47,8 @@ function Lseq:update()
         for j,rowcol in ipairs(step.places) do
           local row=rowcol[1]
           local col=rowcol[2]
-          local note_ind=((9-row)+(4*(col-1))-1)%#clades[self.id].scale_notes+1
-          local note=clades[self.id].scale_notes[note_ind]
+          local note_ind=((9-row)+(4*(col-1))-1)%#tracks[self.id].scale_notes+1
+          local note=tracks[self.id].scale_notes[note_ind]
           if step.arp then
             table.insert(seqs,{duration=math.floor(pulses/#step.places),pulses=1+total_pulses+(j-1)*math.floor(pulses/#step.places),notes={note},step=i,places={rowcol}})
           else
@@ -206,14 +206,14 @@ function Lseq:emit(beat)
     local note_to_emit=note
     if note_to_emit~=nil then
       -- add transposition to note before getting scale
-      note_to_emit=clades[self.id]:note_in_scale(note_to_emit+params:get(self.id.."transpose"))
+      note_to_emit=tracks[self.id]:note_in_scale(note_to_emit+params:get(self.id.."transpose"))
     end
     if note_to_emit==nil then
       do return end
     end
     if math.random(0,100)<=params:get(self.id.."probability") then
       d.note_to_emit=note_to_emit
-      clades[self.id].play_fn[params:get(self.id.."track_type")].note_on(d,{})
+      local fn=tracks[self.id].play_fn[tracks[self.id]:type()]; if fn~=nil then fn.note_on(d,{}) end
     end
   end
 end

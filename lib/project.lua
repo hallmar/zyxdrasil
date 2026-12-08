@@ -46,11 +46,6 @@ function Project:init()
         tracks[i].queuedPtn=nil
         tracks[i].play_count=0
       end
-      if v==1 then
-        tracks[i]:loop_toggle(true)
-      else
-        tracks[i]:loop_toggle(false)
-      end
     end
     check_reverb()
   end}

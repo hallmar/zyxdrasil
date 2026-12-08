@@ -118,8 +118,6 @@ function Archive:dump(fname,pset)
     end
   end
 
-  self:package_tapes(fname)
-
   os.execute("mv "..path.." ".._path.data.."zyxdrasil/archives")
 end
 
@@ -147,16 +145,6 @@ function Archive:package_psets(fname,pset)
     os.execute(string.format("cd %s && zip %s -u %s",_path.data.."zyxdrasil",fname,v))
   end
   return pset_lines
-end
-
-function Archive:package_tapes(fname)
-  local cmd=string.format("cd %s && find * -name '%s*' -type f",_path.data.."zyxdrasil/tapes",params:get("random_string"))
-  print(cmd)
-  local s=util.os_capture(cmd)
-  local files=self.fields(s)
-  for _,v in ipairs(files) do
-    os.execute(string.format("cd %s && zip %s -u tapes/%s",_path.data.."zyxdrasil",fname,v))
-  end
 end
 
 function Archive:get_lines(fname)
