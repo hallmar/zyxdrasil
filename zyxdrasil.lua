@@ -543,6 +543,8 @@ function osc_received(path,args,from)
     else
       print("onsets for instrument "..(id%1000)..", which has no sample")
     end
+  elseif path=="/osccpu" then
+    cpu_usage[args[1]]=tonumber(args[2]) -- from lib/osccpu: process name, CPU %
   elseif path=="amplitude" then
     screens[4]:set_levels(args) -- mixer meters, sent while the Mixer screen is shown
   elseif path=="/progressbar" then
@@ -726,11 +728,13 @@ function redraw()
   -- screen.move(127-text_width-2,62)
   -- screen.text_right("+10")
 
-  -- show cpu usage
-  if cpu_usage["scsynth"]~=nil and cpu_usage["scsynth"]>0 then
-    screen.move(126,6)
-    screen.level(math.floor(util.linlin(0,50,7,0,cpu_usage["scsynth"])))
-    screen.text_right(string.format("%d%%",cpu_usage["scsynth"]))
+  -- SuperCollider's CPU use, top-right of the Project screen (the other screens have a header bar there).
+  -- Dim while it's low, brightening from 50% to full at 90%.
+  local cpu=cpu_usage["scsynth"]
+  if screen_ind==2 and cpu~=nil and cpu>0 then
+    screen.move(127,6)
+    screen.level(math.floor(util.linlin(50,90,4,15,cpu)))
+    screen.text_right(string.format("%d%%",cpu))
   end
   screen.update()
 end

@@ -298,6 +298,7 @@ function Project:redraw() --TODO: make a sick UI
   end
 
   -- right edge: the last note played on each track, fading out. Muted tracks show nothing.
+  -- Starts below the CPU readout in the top-right corner, 7px per track (y=14..63).
   local now=util.time()
   for i=1,track_count do
     local t=tracks[i]
@@ -305,7 +306,7 @@ function Project:redraw() --TODO: make a sick UI
       local level=math.floor(15*(1-(now-t.note_shown_time)/NOTE_FADE_TIME))
       if level>0 then
         screen.level(level)
-        screen.move(127,7+(i-1)*8)
+        screen.move(127,14+(i-1)*7)
         screen.text_right(t.note_shown)
       end
     end
