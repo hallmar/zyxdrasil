@@ -8,6 +8,44 @@ local last_pattern_no = 1
 NOTE_FADE_TIME=0.5 -- seconds a played note takes to fade out of the note column
 
 track_patterns = {}          -- create the matrix that maps patterns to tracks. Just a 2D array with ID numbers. 
+queue_marks = {}             -- SPACE on the Project screen: track -> marked row. CTRL+SPACE queues them all.
+
+-- launch quantize, in pulses: when a queued pattern (or queued stop) takes over, like Ableton's global quantization.
+-- Boundaries count from when play was pressed. 24 pulses = 1 beat, 96 = 1 bar of 4/4.
+-- "pattern end": a playing track switches when its pattern ends; an idle track starts on the next 96.
+LAUNCH_QUANT_OPTIONS={"pattern end","none","6","12","24","48","96","192","384","768"}
+LAUNCH_QUANT_PULSES={96,1,6,12,24,48,96,192,384,768}
+LAUNCH_QUANT_DEFAULT=7 -- 96
+transport_pulse=0 -- pulses since play was pressed
+
+-- mark the slot for its track (one per track), or unmark it if it's already marked.
+-- An empty slot marks a stop for that track.
+function toggle_queue_mark(t,row)
+  if queue_marks[t]==row then
+    queue_marks[t]=nil
+    show_message("unmarked track "..t)
+    return
+  end
+  queue_marks[t]=row
+  local n=0
+  for _ in pairs(queue_marks) do n=n+1 end
+  if track_patterns[t][row]==0 then
+    show_message(string.format("T%d stop marked (%d)",t,n))
+  else
+    show_message(string.format("T%d P%02X marked (%d)",t,track_patterns[t][row],n))
+  end
+end
+
+-- queue every marked slot together, then clear the marks. Returns how many were queued.
+function queue_marked()
+  local n=0
+  for t,row in pairs(queue_marks) do
+    tracks[t]:playPtn(row) -- an empty slot queues a stop
+    n=n+1
+  end
+  queue_marks={}
+  return n
+end
 
 -- Magic numbers list:
 -- 6 : this is the number of rows shown for the tracker in the display
@@ -35,6 +73,7 @@ function Project:init()
     -- reset the clocks if this is the first thing to play
     if v==1 then
       reset_clocks()
+      transport_pulse=0
     end
     for i=1,8 do 
       -- reset tracks playing.
@@ -49,6 +88,7 @@ function Project:init()
     end
     check_reverb()
   end}
+  params:add_option("launch_quant","launch quantize",LAUNCH_QUANT_OPTIONS,LAUNCH_QUANT_DEFAULT)
 
 
   local x_resolution = 13
@@ -147,6 +187,11 @@ function Project:keyboard_inner(k,v)
       track_patterns[TP_x][TP_y] = 0
     end
     do return end
+  elseif k=="SPACE" then
+    if v==1 then
+      toggle_queue_mark(TP_x,TP_y)
+    end
+    do return end
   elseif k=="DOWN" then
     if v==1 then
       if(TP_y < 255) then -- rows run 01-FF (1-255)
@@ -233,6 +278,16 @@ function Project:redraw() --TODO: make a sick UI
   end
   -- to get the current status of how far the pattern has played I need to call
   -- tracks[TP_x].cfgPtn.track[i] where i is the note number. Figure out what how many indices are in the table.
+  -- marked slots (SPACE) get a dim background, drawn under the text
+  for t,row in pairs(queue_marks) do
+    local visible_row=row-project_view_shift
+    if visible_row>=1 and visible_row<=6 then
+      screen.level(4)
+      screen.rect(gridmatrix_x[t],gridmatrix_y[visible_row],11,7)
+      screen.fill()
+    end
+  end
+  screen.level(12)
   for i=1,track_count do
     screen.move(gridmatrix_x[i]+5,7)
     screen.text_center(i)
@@ -270,12 +325,12 @@ function Project:redraw() --TODO: make a sick UI
   if clock.get_beats()%1<0.5 then
     for i=1,track_count do
       local t=tracks[i]
-      local row=t.queuedRow
-      if row==nil and params:get("play")==0 then
+      local row=t.queuedRow -- a queued empty slot (a queued stop) blinks too
+      if row==nil and params:get("play")==0 and t.CurrentPtn~=nil and track_patterns[i][t.CurrentPtn]~=0 then
         row=t.CurrentPtn
       end
       local visible_row=row~=nil and row-project_view_shift or 0
-      if row~=nil and track_patterns[i][row]~=0 and visible_row>=1 and visible_row<=6 then
+      if row~=nil and visible_row>=1 and visible_row<=6 then
         screen.level(15)
         screen.rect(gridmatrix_x[i],gridmatrix_y[visible_row],11,7)
       end
