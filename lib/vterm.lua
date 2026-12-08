@@ -333,18 +333,6 @@ function VTerm:keyboard(k,v)
     if v>0 then
       self:move_cursor(0,-1)
     end
-  elseif k=="SHIFT+RIGHT" then
-    if v>0 then
-      params:delta(self.id.."track_type",1)
-    end
-  elseif k=="SHIFT+LEFT" then
-    if v>0 then
-      params:delta(self.id.."track_type",-1)
-    end
-  elseif k=="SHIFT+UP" then
-    self:shift_updown(v)
-  elseif k=="SHIFT+DOWN" then
-    self:shift_updown(v*-1)
   elseif k=="CTRL+LEFT" then
     if v==1 then
       -- disable this for now.
@@ -377,35 +365,29 @@ function VTerm:keyboard(k,v)
   elseif k=="CTRL+E" then
     if v==1 then
       -- do explode
-      if tracks[self.id].tli~=nil then
+      local ptn=patterns[self.id]
+      if ptn~=nil and ptn.tli~=nil then
         local f=io.open(_path.data.."zxcvbn/tli.json","w")
         io.output(f)
-        io.write(json.encode(tracks[self.id].tli))
+        io.write(json.encode(ptn.tli))
         io.close(f)
         os.execute(_path.code.."zxcvbn/lib/acrostic/acrostic --in ".._path.data.."zxcvbn/tli.json --out ".._path.data.."zxcvbn/pages/")
       end
     end
   elseif k=="CTRL+T" or k=="CTRL+L" then
     if v==1 then
-      if tracks[self.id].loop.pos_rec<0 then
-        tracks[self.id]:loop_record()
+      if tracks[TP_x].loop.pos_rec<0 then
+        tracks[TP_x]:loop_record()
       else
-        tracks[self.id]:loop_toggle()
+        tracks[TP_x]:loop_toggle()
       end
     end
     do return end
   elseif k=="CTRL+R" then
     if v==1 then
-      tracks[self.id]:loop_record()
+      tracks[TP_x]:loop_record()
     end
     do return end
-  elseif k=="CTRL+P" then
-    if v==1 then
-      --why is this even here if xysdrasil.lua has it as well??
-      --params:set(self.id.."play",1-params:get(self.id.."play"))
-      --tracks[TP_x]:playPtn(TP_y) --start/stop pattern
-      print("play from Vterm")
-    end
   elseif k=="CTRL+Q" then
     if v==1 then
       self:blank()
@@ -527,43 +509,14 @@ function VTerm:keyboard(k,v)
 end
 
 function VTerm:enc(k,d)
+  local t=TP_x
   if k==1 then
-    params:delta(self.id.."db",d)
-    debounce_fn["1"]={15,function() return "vol: "..params:string(self.id.."db") end}
-  elseif k==2 then
-    params:delta(self.id.."filter",d)
-    debounce_fn["2"]={15,function() return "lpf: "..math.floor(musicutil.note_num_to_freq(params:get(self.id.."filter"))) end}
-  elseif k==3 then
-    params:delta(self.id..self.enc3(),d)
-    if params.id_to_name[self.id..self.enc3()]~=nil then 
-      debounce_fn["3"]={15,function() return params.id_to_name[self.id..self.enc3()]..": "..params:string(self.id..self.enc3()) end}
-    end
-  end
-end
-
-function VTerm:enc3()
-  return tracks[TP_x].enc3[params:get(tracks[TP_x].id.."track_type")]
-end
-
-function VTerm:shift_updown(d) --this is a function used for shift+up and down.
-  if params:get(tracks[TP_x].id.."track_type")==TYPE_MXSAMPLES then
-    params:delta(tracks[TP_x].id.."mx_sample",d)
-  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_MXSYNTHS then
-    params:delta(tracks[TP_x].id.."mx_synths",d)
-  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_DX7 then
-    params:delta(tracks[TP_x].id.."dx7_preset",d)
-  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_MIDI then
-    params:delta(tracks[TP_x].id.."midi_dev",d)
-  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_CROW then
-    params:delta(tracks[TP_x].id.."crow_type",d)
-  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_JF then
-    params:delta(tracks[TP_x].id.."jf_type",d)
-  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_WSYN then
-    params:delta(tracks[TP_x].id.."wsyn_type",d)
-  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_ZASSERSBY then
-    params:delta(tracks[TP_x].id.."envelope_type",d)
-  elseif params:get(tracks[TP_x].id.."track_type")==TYPE_OILCAN then
-    params:delta(tracks[TP_x].id.."target_file",d)
+    params:delta(t.."db",d)
+    debounce_fn["1"]={15,function() return "vol: "..params:string(t.."db") end}
+  elseif k==2 or k==3 then
+    local knob=k-1
+    params:delta(t.."knob"..knob,d)
+    debounce_fn[""..k]={15,function() return params:string(t.."knob"..knob) end}
   end
 end
 
@@ -572,7 +525,7 @@ function VTerm:key(k,z)
     self.k1=z==1
   elseif k==2 and z==1 then
     if self.k1 then
-      params:set(self.id.."mute",1-params:get(self.id.."mute"))
+      params:set(TP_x.."mute",1-params:get(TP_x.."mute"))
     else
       params:delta("track",-1)
     end
@@ -585,18 +538,106 @@ function VTerm:key(k,z)
   end
 end
 
+-- the follow summary line, when shown, takes the bottom text row
+function VTerm:summary_shown()
+  return params:get("show_follow_summary")==2 and patterns[self.id]~=nil
+end
+
+-- where the idx-th note element of a text line is, as TLI reads it: an element starts at the
+-- start of the line or after a bracket, or after a space when it begins with a-g, 0-9, "." or "-".
+-- Other words after a space are modifiers of the element before them. Returns first,last char.
+function VTerm:element_span(line,idx)
+  local n=0
+  local boundary=true
+  local after_space=false
+  local i=1
+  while i<=#line do
+    local c=line:sub(i,i)
+    if c=="(" or c==")" then
+      boundary=true
+      after_space=false
+      i=i+1
+    elseif c:match("%s") then
+      after_space=true
+      i=i+1
+    else
+      local j=i
+      while j<#line and not line:sub(j+1,j+1):match("[%s%(%)]") do
+        j=j+1
+      end
+      if boundary or (after_space and c:match("[a-gA-G0-9%.%-]")) then
+        n=n+1
+        if n==idx then
+          return i,j
+        end
+      end
+      boundary=false
+      after_space=false
+      i=j+1
+    end
+  end
+end
+
+-- the notes sounding now, when this pattern is the one playing on the shown track.
+-- Returns a table: text line number -> list of element indexes.
+function VTerm:playing_elements()
+  local t=tracks[TP_x]
+  local ptn=patterns[self.id]
+  if ptn==nil or ptn.tli==nil or ptn.tli.track==nil or params:get("play")==0 or t.CurrentPtn==nil
+    or track_patterns[TP_x][t.CurrentPtn]~=self.id or t.PlayIndex<1 or (ptn.tli.pulses or 0)<1 then
+    return nil
+  end
+  local pos=(t.PlayIndex-1)%ptn.tli.pulses+1
+  local found=nil
+  for _,d in ipairs(ptn.tli.track) do
+    if d.line~=nil and d.idx~=nil and d.start<=pos and pos<d.start+math.max(d.duration or 1,1) then
+      found=found or {}
+      found[d.line]=found[d.line] or {}
+      found[d.line][d.idx]=true
+    end
+  end
+  return found
+end
+
+-- the header: the pattern's instrument number and name only, "I--" if it has none
+function VTerm:header()
+  local ptn=patterns[self.id]
+  local n=ptn~=nil and ptn.instrument or 0
+  if n==nil or n<=0 then
+    return "I--"
+  end
+  local inst=instruments[n]
+  local name=inst~=nil and inst.name or ""
+  return string.format("I%02X",n)..(name~="" and " "..name or "")
+end
+
 function VTerm:redraw()
   screen.level(15)
   local x_offset=7
   local y_offset=6
+  local last_row=self:summary_shown() and self.view.row+5 or math.huge
+  local playing=self:playing_elements()
   for i,line in ipairs(self.lines) do
-    if i>=self.view.row then
+    if i>=self.view.row and i<=last_row then
       screen.level(15)
       screen.move(1+x_offset,8*(i-self.view.row+1)+y_offset)
       -- if i==4 then
       --   print(i,self.view.col,line:sub(self.view.col))
       -- end
       screen.text(line:sub(self.view.col))
+      -- "_" under the note that is playing
+      if playing~=nil and playing[i]~=nil then
+        for idx,_ in pairs(playing[i]) do
+          local a,b=self:element_span(line,idx)
+          if a~=nil and a>=self.view.col then
+            local x1=screen.text_extents(line:sub(self.view.col,b))
+            local x0=x1-screen.text_extents(line:sub(a,b))
+            screen.level(15)
+            screen.rect(1+x_offset+x0,8*(i-self.view.row+1)+y_offset+1,math.max(x1-x0,2),1)
+            screen.fill()
+          end
+        end
+      end
     end
     if self.cursor.row==i then
       self.cursor.blink=self.cursor.blink+1
@@ -615,9 +656,15 @@ function VTerm:redraw()
   screen.level(7)
   screen.rect(7,0,128,7)
   screen.fill()
-  screen.level(params:get(params:get("track").."mute")==1 and 3 or 0)
+  screen.level(params:get(TP_x.."mute")==1 and 3 or 0)
   screen.move(8,6)
-  screen.text(tracks[params:get("track")]:description())
+  screen.text(self:header())
+
+  if self:summary_shown() then
+    screen.level(4)
+    screen.move(1+x_offset,62)
+    screen.text(patterns[self.id]:follow_summary())
+  end
 
   for i=1,3 do
     local k=""..i
@@ -628,26 +675,26 @@ function VTerm:redraw()
     end
   end
 
-  if tracks[params:get("track")].loop.pos_rec>0 then
-    local pos=tracks[params:get("track")].loop.pos_play
+  if tracks[TP_x].loop.pos_rec>0 then
+    local pos=tracks[TP_x].loop.pos_play
     screen.level(3)
     screen.move(7,64)
-    screen.line(util.linlin(0,1,7,128,tracks[params:get("track")].loop.pos_rec),64)
+    screen.line(util.linlin(0,1,7,128,tracks[TP_x].loop.pos_rec),64)
     screen.stroke()
     screen.level(0)
     if pos>-1 then
-      screen.level(debounce_fn[params:get("track").."looping"][1]+1)
+      screen.level(debounce_fn[TP_x.."looping"][1]+1)
       pos=util.linlin(0,1,7,128,pos)
       screen.move(7,64)
       screen.line(pos,64)
       screen.stroke()
     end
-  elseif tracks[params:get("track")].loop.arm_rec then
+  elseif tracks[TP_x].loop.arm_rec then
     screen.level(self.cursor.blink%2==1 and 3 or 0)
     screen.move(7,64)
     screen.line(128,64)
     screen.stroke()
-  elseif tracks[params:get("track")].loop.arm_play then
+  elseif tracks[TP_x].loop.arm_play then
     screen.level(self.cursor.blink%2==1 and 15 or 3)
     screen.move(7,64)
     screen.line(128,64)

@@ -27,8 +27,11 @@ if not string.find(package.cpath,"/home/we/dust/code/zyxdrasil/lib/") then
   package.cpath=package.cpath..";/home/we/dust/code/zyxdrasil/lib/?.so"
 end
 json=require("cjson")
+fileselect=require("fileselect")
 parse_chain=include("lib/parse_chain")
-clade_= include("lib/clade") --this is the old Track format minus the TLI
+schema=include("lib/instrument_schema") -- instrument types, fields, defaults, shortcodes, default knobs
+instrument_=include("lib/instrument") -- instruments table, get_instrument(n), load/save of one instrument
+clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
 track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
 pattern_= include("lib/pattern") -- this is the new pattern file, this contains a link to what vterm is used and what clade is used. They can be changed individually per pattern.
 vterm_=include("lib/vterm")
@@ -48,6 +51,9 @@ lfos_=require("lfo")
 UI=require("ui")
 
 test = 1 --test flag
+FOLLOW_AFTER_MAX=64 -- most plays before a follow action (follow_after)
+zyx_ready=false -- set once params are banged, so knob params don't count as "moved" at startup
+shown_sample=nil -- the sample object on screen right now (the engine watches its playhead)
 -- globals
 engine.name="zyxdrasil" or nil
 
@@ -73,6 +79,7 @@ function init()
   table.insert(screens,project_:new())
   table.insert(screens,tracker_:new())
   table.insert(screens,mixer_:new())
+  table.insert(screens,clade_:new()) -- 5: Instrument screen
 
   -- startupclock
   clock.run(function()
@@ -135,6 +142,7 @@ function init2()
   params_reverb()
   params_kick()
   params_mixer()
+  params_follow()
 
   local charset={} do -- [0-9a-zA-Z]
     for c=48,57 do table.insert(charset,string.char(c)) end
@@ -151,29 +159,12 @@ function init2()
   params:hide("random_string")
   print("RANDOM STRING",params:string("random_string"))
 
-  -- setup clades and tracks
-  -- TODO: set this to 256?? too much?? Dirtywave M8 can do it, why not
-  clade_count = 256 -- make clade count dynamic so that I can test out various counts
-  params:add_number("clade","clade",1,clade_count,1)
-  -- params:set_action("clade",function(x)
-  --   for i,clade in ipairs(clades) do
-  --     --clade:select(i==x)
-  --   end
-  -- end)
-  track_count = 8 --TODO Do i even need this? 
+  -- tracks. Instruments are created on demand (get_instrument), never up front.
+  track_count = 8
   params:add_number("track","track",1,track_count,1)
   params:set_action("track",function(x)
-    for i,track in ipairs(tracks) do
-      track:select(i==x)
-    end
+    TP_x=x -- CTRL+1..8 and the Project screen select the same track
   end)
--- this part is dumb as shit, shouldn't initialize 256 clades and patterns.
--- need a set of functions that both create and destroy a clade and pattern.
-  clades={} -- initiate clades table.
-  --table.insert(clades,clade_:new{id=1})
-  for i=1,clade_count do
-    table.insert(clades,clade_:new{id=i})
-  end
   pattern_count = 256 -- init patterns before tracks since tracks requires the patterns global var 
   patterns={} --initiate patterns table. 
   -- the patterns table is a dynamically updating table with patterns. Each time the user presses ctrl+right then
@@ -216,6 +207,7 @@ if (test == 1) then
 
   -- bang params
   params:bang()
+  zyx_ready=true
 
   if util.file_exists(_path.data.."zyxdrasil/meta/load_default") then
     print(_path.data.."zyxdrasil/pset-last.txt")
@@ -240,26 +232,10 @@ if (test == 1) then
   clock_pulse_sync=math.random(24*12,24*48)
   clock.run(function()
     while true do
-      --TODO: does it make a lick of sense to just increment clock_pulse until the end of time? 
-      -- seems like an out of bounds variable is immenent.
       for _,track in ipairs(tracks) do
-        track:emit()
+        track:emit() --call the emit function that outputs notes for the tracks pattern that is playing.
       end
-      -- norns syncing
-      --if next(other_norns)~=nil then
-        -- if (clock_pulse-1)%24==0 then
-        --   print("beat",(clock_pulse-1)/24)
-        -- end
-        -- if debounce_fn["dopulsesync"]==nil and (clock_pulse%clock_pulse_sync==0 or current_tempo~=clock.get_tempo() or clock_pulse==1) and
-          -- params:get("norns_sync")>1 then
-          -- current_tempo=clock.get_tempo()
-          -- --leader tells other norns to sync up
-          -- for _,addr in ipairs(other_norns) do
-          --   osc.send({addr,10111},"/dopulsesync",{})
-          -- end
           clock_pulse_sync=math.random(24*12,24*48)
-        -- end
-      --end
       clock.sync(1/24)
     end
   end)
@@ -462,60 +438,94 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       params:set("track",track)
       do return end
     end
-  elseif k=="CTRL+I" then
+    -- I want this to switch from pattern view to Clade view
+  -- elseif k=="CTRL+I" then
+  --   if v==1 then
+  --     for i,k in ipairs({"pitch_in_l","pitch_in_l"}) do
+  --       if pitch_poll_on then
+  --         print("stopping poll")
+  --         pitch_polls[i]:stop()
+  --       else
+  --         print("starting poll")
+  --         pitch_polls[i]:start()
+  --       end
+  --     end
+  --     pitch_poll_on=not pitch_poll_on
+  --   end
+  --   do return end
+  elseif k=="CTRL+I" then -- Instrument screen; CTRL+I again returns
     if v==1 then
-      for i,k in ipairs({"pitch_in_l","pitch_in_l"}) do
-        if pitch_poll_on then
-          print("stopping poll")
-          pitch_polls[i]:stop()
-        else
-          print("starting poll")
-          pitch_polls[i]:start()
+      if screen_ind==5 then
+        screen_ind=screens[5].came_from or 2
+        if screen_ind==4 then
+          engine.mixer(1)
         end
+      elseif screen_ind>=2 and screen_ind<=4 then
+        if screen_ind==4 then
+          engine.mixer(0)
+        end
+        screens[5]:open(screen_ind)
+        screen_ind=5
       end
-      pitch_poll_on=not pitch_poll_on
     end
     do return end
-  elseif k=="CTRL+P" then --this has changed to only queueing a pattern, a-la Ableton. Ctrl+space starts
-    if v==1 then
-      tracks[TP_x]:playPtn(TP_y) --start/stop pattern
-      --print("pattern being queued: " .. track_patterns[TP_x][tracks[TP_x].CurrentPtn])
-      if(patterns[track_patterns[TP_x][tracks[TP_x].CurrentPtn]] ~= nil) then --check if pattern you're playing isn't a null!
-        show_message(" track "..tracks[TP_x].id .. " ptn " .. track_patterns[TP_x][TP_y] .. " queued")
+  elseif k=="CTRL+P" then -- open the highlighted pattern; in a pattern, go back to where you came from
+    if v==1 and screen_ind==3 then
+      screen_ind=pattern_came_from or 2
+      pattern_came_from=nil
+      if screen_ind==4 then
+        engine.mixer(1)
+      end
+    elseif v==1 and screen_ind>=2 then
+      if track_patterns[TP_x][TP_y]~=0 then
+        if screen_ind==4 then
+          engine.mixer(0)
+        end
+        pattern_came_from=screen_ind
+        screen_ind=3
+        sync_follow_params()
       else
-        show_message(" dequeue ".. tracks[TP_x].id)
+        show_message("no pattern here")
       end
     end
     do return end
-    elseif k=="CTRL+SHIFT+P" then --Queue whole row 
+  elseif k=="CTRL+SPACE" then -- queue or unqueue the highlighted pattern
+    if v==1 then
+      tracks[TP_x]:playPtn(TP_y)
+      if tracks[TP_x].CurrentPtn~=nil then
+        show_message(" track "..TP_x.." ptn "..string.format("%02X",track_patterns[TP_x][TP_y]).." queued")
+      else
+        show_message(" dequeue "..TP_x)
+      end
+    end
+    do return end
+  elseif k=="CTRL+SHIFT+SPACE" then -- queue the whole row
     if v==1 then
       for i=1,8 do
-        tracks[i]:playPtn(TP_y) --start/stop pattern
-        show_message("Queueing whole row")
+        tracks[i]:playPtn(TP_y)
       end
+      show_message("queueing whole row")
     end
     do return end
-elseif k=="CTRL+SPACE" then
+  elseif k=="CTRL+ENTER" then -- play or stop everything
     if v==1 then
-      -- pause/play all
-      local any_playing=false
-      if params:get("play") == 1 then
+      if params:get("play")==1 then
         stop()
       else
         play()
       end
     end
     do return end
-  elseif k=="CTRL+L" then
+  elseif k=="CTRL+L" then -- mixer; CTRL+L again returns
     if v==1 then
-      if screen_ind==3 then
+      if screen_ind==4 then
+        screen_ind=mixer_came_from or 3
+        engine.mixer(0)
+      elseif screen_ind>=2 then
+        mixer_came_from=screen_ind
         screen_ind=4
         engine.mixer(1)
-      elseif screen_ind==4 then
-        screen_ind=3
-        engine.mixer(0)
       end
-      print(screen_ind)
     end
     do return end
   end
@@ -549,13 +559,13 @@ function play(sync_receive)
   params:set("play",1)
   for i=1,8 do
     --tracks[i]:playPtn(TP_y) --start all patterns in row
-    if(params:string(i.."track_type") == "midi") and sync_receive ~= 1 then
-      dev_temp = params:get(i.."midi_dev")
-      midi_device_name = midi_device[dev_temp].name
+    if tracks[i]:type()==TYPE_MIDI and sync_receive ~= 1 then
+      dev_temp = tracks[i]:val("midi_dev")
+      midi_device_name = midi_device[dev_temp] and midi_device[dev_temp].name or "none"
       nb_check = string.find(midi_device_name,"nb")
       if(has_value(dev_list_temp,dev_temp) == false and nb_check == nil and dev_temp ~= params:get("midi_dev_sync") ) then
         dev_list_temp[i] = dev_temp
-        midi_device[params:get(i.."midi_dev")].start()
+        midi_device[dev_temp].start()
       end
     end
   end
@@ -571,13 +581,13 @@ function stop(sync_receive)
   show_message("stop")
   params:set("play",0)
   for i=1,8 do
-    if(params:string(i.."track_type") == "midi") and sync_receive ~= 1 then
-      dev_temp = params:get(i.."midi_dev") 
-      midi_device_name = midi_device[dev_temp].name
+    if tracks[i]:type()==TYPE_MIDI and sync_receive ~= 1 then
+      dev_temp = tracks[i]:val("midi_dev")
+      midi_device_name = midi_device[dev_temp] and midi_device[dev_temp].name or "none"
       nb_check = string.find(midi_device_name,"nb")
       if(has_value(dev_list_temp,dev_temp) == false and nb_check == nil and dev_temp ~= params:get("midi_dev_sync") ) then 
         dev_list_temp[i] = dev_temp
-        midi_device[params:get(i.."midi_dev")].stop()
+        midi_device[dev_temp].stop()
       end
     end
   end
@@ -661,6 +671,7 @@ function redraw()
     return
   end
   screen.clear()
+  shown_sample=nil
   screens[screen_ind]:redraw()
   draw_message()
 
@@ -714,12 +725,29 @@ function redraw()
   screen.update()
 end
 
+-- PSET save/load. Until project folders exist (step 8), patterns, track_patterns and instruments
+-- ride along in the PSET's .json file.
 function params_action()
   params.action_write=function(filename,name)
     print("write",filename,name)
-    local data={tracks={}}
+    local data={tracks={},track_patterns=track_patterns,patterns={},instruments={}}
     for i,track in ipairs(tracks) do
       data.tracks[i]=track:dumps()
+    end
+    -- patterns and instruments are sparse (keyed by number), so save them as lists
+    for n,ptn in pairs(patterns) do
+      table.insert(data.patterns,{
+        id=n,
+        vterm=ptn.states[STATE_VTERM]:dumps(),
+        instrument=ptn.instrument or 0,
+        follow=ptn.follow,
+      })
+    end
+    -- only instruments that were edited, named or assigned
+    for _,inst in pairs(instruments) do
+      if instrument_.should_save(inst) then
+        table.insert(data.instruments,instrument_.dumps(inst))
+      end
     end
 
     filename=filename..".json"
@@ -746,17 +774,145 @@ function params_action()
     if data==nil then
       do return end
     end
+    -- instruments first: patterns need their types to parse (drum and oilcan read hex)
+    instruments={}
+    for _,d in ipairs(data.instruments or {}) do
+      instrument_.loads(d)
+    end
+    if data.track_patterns~=nil then
+      for i=1,track_count do
+        for j=1,256 do
+          track_patterns[i][j]=(data.track_patterns[i] and data.track_patterns[i][j]) or 0
+        end
+      end
+    end
+    if data.patterns~=nil then
+      patterns={}
+      for _,p in ipairs(data.patterns) do
+        local follow=pattern_.default_follow()
+        for k,v in pairs(p.follow or {}) do
+          follow[k]=v
+        end
+        local ptn=pattern_:new{id=p.id,instrument=p.instrument or 0,follow=follow}
+        patterns[p.id]=ptn
+        ptn.states[STATE_VTERM]:loads(p.vterm)
+      end
+    end
     for i,s in ipairs(data.tracks) do
-      --print("loads",i,s)
-      --print("resetting LFO's")
       tracks[i]:loads(s)
       tracks[i]:resetlfos()
+    end
+    -- load the instruments' samples now, not at their first note
+    for _,inst in pairs(instruments) do
+      instrument_.sample(inst)
+    end
+    sync_follow_params()
+  end
+end
+
+-- the one file picker, used by the Instrument screen's CTRL+O
+function get_file_picker()
+  if file_picker==nil then
+    file_picker=viewselect_:new{id=0}
+  end
+  return file_picker
+end
+
+-- follow actions: 6 global params that always show the settings of the pattern in the highlighted slot
+local follow_syncing=false
+local follow_rows_shown={}
+
+local function index_of(list,value)
+  for i,v in ipairs(list) do
+    if v==value then
+      return i
     end
   end
 end
 
+local function highlighted_pattern()
+  if track_patterns==nil or TP_x==nil or TP_y==nil or track_patterns[TP_x]==nil then
+    return nil
+  end
+  return patterns[track_patterns[TP_x][TP_y]]
+end
+
+-- jump rows only show when their action is jump
+function update_follow_visibility()
+  local shown={a=params:string("follow_a")=="jump",b=params:string("follow_b")=="jump"}
+  if shown.a==follow_rows_shown.a and shown.b==follow_rows_shown.b then
+    return
+  end
+  follow_rows_shown=shown
+  for _,ab in ipairs({"a","b"}) do
+    if shown[ab] then
+      params:show("follow_"..ab.."_row")
+    else
+      params:hide("follow_"..ab.."_row")
+    end
+  end
+  debounce_fn["menu"]={1,function() _menu.rebuild_params() end}
+end
+
+-- fill the follow params from the highlighted pattern without triggering their actions
+function sync_follow_params()
+  if params.lookup["follow_a"]==nil then
+    return
+  end
+  local ptn=highlighted_pattern()
+  if ptn~=nil then
+    local f=ptn.follow
+    follow_syncing=true
+    params:set("follow_a",index_of(FOLLOW_ACTIONS,f.a) or 1,true)
+    params:set("follow_a_row",f.a_row or 1,true)
+    params:set("follow_b",index_of(FOLLOW_ACTIONS,f.b) or 10,true)
+    params:set("follow_b_row",f.b_row or 1,true)
+    params:set("follow_chance",f.chance or 100,true)
+    params:set("follow_after",f.after or 1,true)
+    follow_syncing=false
+  end
+  update_follow_visibility()
+end
+
+function params_follow()
+  local hex=function(param) return string.format("%02X",param:get()) end
+  params:add_group("PATTERN",7)
+  params:add_option("follow_a","follow action A",FOLLOW_ACTIONS,1)
+  params:add_number("follow_a_row","A: jump to row",1,255,1,hex)
+  params:add_option("follow_b","follow action B",FOLLOW_ACTIONS,index_of(FOLLOW_ACTIONS,"none"))
+  params:add_number("follow_b_row","B: jump to row",1,255,1,hex)
+  params:add_number("follow_chance","chance of A",0,100,100,function(param) return param:get().."%" end)
+  params:add_number("follow_after","plays before acting",1,FOLLOW_AFTER_MAX,1,function(param) return "x"..param:get() end)
+  params:add_option("show_follow_summary","follow summary line",{"off","on"},2)
+  -- changing one writes it to the highlighted pattern
+  local writers={
+    follow_a=function(x) return "a",FOLLOW_ACTIONS[x] end,
+    follow_a_row=function(x) return "a_row",x end,
+    follow_b=function(x) return "b",FOLLOW_ACTIONS[x] end,
+    follow_b_row=function(x) return "b_row",x end,
+    follow_chance=function(x) return "chance",x end,
+    follow_after=function(x) return "after",x end,
+  }
+  for id,writer in pairs(writers) do
+    params:set_action(id,function(x)
+      if follow_syncing or not zyx_ready then
+        return
+      end
+      local ptn=highlighted_pattern()
+      if ptn~=nil then
+        local key,value=writer(x)
+        ptn.follow[key]=value
+      end
+      update_follow_visibility()
+    end)
+  end
+  params:hide("follow_a_row")
+  params:hide("follow_b_row")
+  follow_rows_shown={a=false,b=false}
+end
+
 function params_mixer()
-  params:add_option("mixer_param","mixer_param",{"db","filter"})
+  params:add_option("mixer_param","mixer_param",{"db","knob1","knob2","knob3","knob4"})
   params:add_number("mixer_factor","mixer_factor",1,20,1)
   params:hide("mixer_param")
   params:hide("mixer_factor")
@@ -847,8 +1003,11 @@ end
 
 function check_reverb()
   local reverb_should_be_on=false
+  if tracks==nil or params.lookup["play"]==nil then
+    return
+  end
   for i=1,8 do
-    if params:get("play")==1 and params:get(i.."send_reverb")>0 then
+    if params:get("play")==1 and tracks[i]~=nil and (tracks[i].v.send_reverb or 0)>0 then
       reverb_should_be_on=true
       break
     end
@@ -1009,10 +1168,15 @@ function add_midi_devs()
               end
             elseif msg.type=="note_on" then
               if(midi_device[params:get("midi_dev_note")].dev_name == name) then
-                tracks[i].play_fn[params:get(i.."track_type")].note_on(d,mods)
+                local i=util.clamp(msg_ch,1,8)
+                local fn=tracks[i].play_fn[tracks[i]:type()]
+                if fn~=nil then
+                  fn.note_on(d,mods)
+                end
               end
             elseif msg.type=="note_off" then
               if(midi_device[params:get("midi_dev_note")].dev_name == name) then
+                local i=util.clamp(msg_ch,1,8)
                 note = note + params:get(i.."pitch")
                 engine.note_off(i,note)
               end

@@ -294,7 +294,7 @@ function ViewSelect:redraw()
   if self.k3_held>0 then
     self.k3_held=self.k3_held+1
     if self.k3_held==self.k3_hold_min then
-      show_message(string.format("[%d] loading",self.id),2)
+      show_message("loading",2)
     elseif self.k3_held>self.k3_hold_min then
       show_progress((self.k3_held-self.k3_hold_min)/(self.k3_hold_time-self.k3_hold_min)*100)
     end
@@ -304,12 +304,16 @@ function ViewSelect:redraw()
         self.k3_held=0
         self.doing_load=true
         clock.run(function()
-          show_message(string.format("[%d] loading...",self.id),2)
+          show_message("loading...",2)
           show_progress(100)
           clock.sleep(0.5)
-          params:set(params:get("instrument").."sample_file",self.ls[self.current][1])
+          -- whoever opened the picker decides where the file goes (the Instrument screen loads it
+          -- into the shown instrument)
+          local path=self.ls[self.current][1]
           clock.sleep(0.5)
-          clades[self.id].state=2
+          if self.on_load~=nil then
+            self.on_load(path)
+          end
         end)
       end
     end

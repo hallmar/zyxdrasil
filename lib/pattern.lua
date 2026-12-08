@@ -1,22 +1,19 @@
+-- a pattern: a vterm holding its text (parsed by TLI), an instrument number and follow-action settings.
+-- pattern.lua stores no text and parses nothing itself.
 local pattern={}
 
 STATE_VTERM=1
 STATE_SAMPLE=2
 STATE_LOADSCREEN=3
+STATE_CLADE=4
 
-TYPE_MXSYNTHS=1
-TYPE_DX7=2
-TYPE_INFINITEPAD=3
-TYPE_ZASSERSBY = 4
-TYPE_OILCAN = 5
-TYPE_MELODIC=6
-TYPE_MXSAMPLES=7
-TYPE_TONIC=8
-TYPE_DRUM=9
-TYPE_CROW=10
-TYPE_MIDI=11
-TYPE_JF=12
-TYPE_WSYN=13
+-- TYPE_* numbers live in lib/instrument_schema.lua
+
+FOLLOW_ACTIONS={"next","prev","first","last","again","any","other","jump","stop","none"}
+
+function pattern.default_follow()
+  return {a="next",a_row=1,b="none",b_row=1,chance=100,after=1}
+end
 
 function pattern:new(o)
   o=o or {}
@@ -26,32 +23,69 @@ function pattern:new(o)
   return o
 end
 
-
 function pattern:init()
--- assign Vterm to this pattern
-self.text = ""
-self.play_percent = 0
--- this is for the pattern to contain everything needed.
-self.state=STATE_VTERM
-self.states={}
-table.insert(self.states,vterm_:new{id=self.id,on_save=function(x)
-  local success=self:parse_tli()
-  return success
-end}) --table insert ends
-
-table.insert(self.states,sample_:new{id=self.id}) --I think these two should belong to Clade 
-table.insert(self.states,viewselect_:new{id=self.id}) 
-
-
-self.last_note=0
+  self.play_percent=0
+  self.instrument=self.instrument or 0 -- 0 = none: the track keeps whatever it has loaded
+  self.follow=self.follow or pattern.default_follow()
+  self.state=STATE_VTERM
+  self.states={}
+  table.insert(self.states,vterm_:new{id=self.id,on_save=function(x)
+    local success=self:parse_tli()
+    return success
+  end})
+  self.last_note=0
 end
 
-
-
-function pattern:add_clade()
+-- the track this pattern belongs to right now. self.id is the pattern number, not a track,
+-- so track params must go through this. Prefers the selected track, then the first track
+-- that has the pattern in a slot, then track 1.
+function pattern:track_id()
+  if TP_x~=nil and track_patterns[TP_x]~=nil then
+    for _,n in pairs(track_patterns[TP_x]) do
+      if n==self.id then
+        return TP_x
+      end
+    end
+  end
+  for i=1,8 do
+    if track_patterns[i]~=nil then
+      for _,n in pairs(track_patterns[i]) do
+        if n==self.id then
+          return i
+        end
+      end
+    end
+  end
+  return 1
 end
 
-function pattern:remove_clade()
+-- the instrument type this pattern plays: its own instrument's, or its track's loaded one
+function pattern:instrument_type()
+  if self.instrument~=nil and self.instrument>0 and instruments[self.instrument]~=nil then
+    return instruments[self.instrument].type
+  end
+  if tracks~=nil and tracks[self:track_id()]~=nil then
+    return tracks[self:track_id()]:type()
+  end
+  return TYPE_MXSYNTHS
+end
+
+-- assign an instrument (Instrument screen, ENTER). Drum and oilcan read their text as hex, so re-parse.
+function pattern:set_instrument(n)
+  self.instrument=n or 0
+  self:parse_tli()
+end
+
+-- read-only summary of the follow settings, e.g. "A:next B:stop 75% x2"
+function pattern:follow_summary()
+  local f=self.follow
+  local function part(action,row)
+    if action=="jump" then
+      return "jump "..string.format("%02X",row or 1)
+    end
+    return action
+  end
+  return string.format("A:%s B:%s %d%% x%d",part(f.a,f.a_row),part(f.b,f.b_row),f.chance or 100,f.after or 1)
 end
 
 function pattern:load_text(text)
@@ -60,15 +94,14 @@ function pattern:load_text(text)
 end
 
 function pattern:parse_tli()
-  print("parsing",self.id) 
+  print("parsing",self.id)
   local text=self.states[STATE_VTERM]:get_text()
-  --print("text: " .. text)
   local tli_parsed=nil
-  local is_hex=false
-  --add check if track should be parsed as notes or hex
-  is_hex=params:get(self.id.."track_type")==TYPE_DRUM or params:get(self.id.."track_type")==TYPE_OILCAN 
+  -- drum and oilcan patterns are parsed as hex numbers, the rest as notes
+  local itype=self:instrument_type()
+  local is_hex=itype==TYPE_DRUM or itype==TYPE_OILCAN
+  local t=self:track_id()
   tli_parsed,err=tli:parse_tli(text,is_hex)
-  --print("tli parsed: " .. json.encode(tli_parsed.track))
   if err~=nil then
     print("error: "..err)
     local foo=string.split(err,":")
@@ -83,20 +116,20 @@ function pattern:parse_tli()
     end
     table.insert(self.track[v.start],v)
   end
-  -- update the meta
+  -- update the meta (header lines can set the remaining track params and global params)
   if self.tli.meta~=nil then
     for k,v in pairs(self.tli.meta) do
       local id=params.name_to_id[k]
       if id~=nil then
-        id=id:gsub('%d','')
+        id=id:gsub('^%d+','')
       end
-      if params.name_to_id[k]~=nil and params.id_to_name[self.id..id]~=nil then
+      if params.name_to_id[k]~=nil and params.id_to_name[t..id]~=nil then
         local ok,err=pcall(function()
-          print("setting "..self.id..id.." = "..v)
-          params:set(self.id..id,v)
+          print("setting "..t..id.." = "..v)
+          params:set(t..id,v)
         end)
         if not ok then
-          show_message("error setting "..params.id_to_name[self.id..id])
+          show_message("error setting "..params.id_to_name[t..id])
         end
       elseif params.id_to_name[k]~=nil then
         local ok,err=pcall(function()
@@ -106,22 +139,35 @@ function pattern:parse_tli()
         if not ok then
           show_message("error setting "..k)
         end
-      elseif params.id_to_name[self.id..k]~=nil then
+      elseif params.id_to_name[t..k]~=nil then
         local ok,err=pcall(function()
-          print("setting "..self.id..k.." = "..v)
-          params:set(self.id..k,v)
+          print("setting "..t..k.." = "..v)
+          params:set(t..k,v)
         end)
         if not ok then
-          show_message("error setting "..self.id..k)
+          show_message("error setting "..t..k)
         end
       end
     end
-    show_message("parsed track "..self.id,1)
+    show_message("parsed pattern "..self.id,1)
   end
   -- add flag to turn off on notes
   self.flag_parsed=true
-  
+
   return true
+end
+
+-- TAB, CTRL+O and CTRL+I are handled by the screens; the pattern only edits its text
+function pattern:keyboard(k,v)
+  local t=self:track_id()
+  if k=="CTRL+M" then
+    if v==1 then
+      params:set(t.."mute",1-params:get(t.."mute"))
+      show_message((params:get(t.."mute")==1 and "muted" or "unmuted").." track "..t)
+    end
+    do return end
+  end
+  self.states[STATE_VTERM]:keyboard(k,v)
 end
 
 return pattern
