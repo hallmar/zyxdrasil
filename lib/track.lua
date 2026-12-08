@@ -898,6 +898,23 @@ function track:launch_queued()
   end
 end
 
+-- a slot in this track was emptied (BACKSPACE on the Project screen): if it was playing, queued
+-- or the start slot, forget it. Another pattern queued on this track still launches.
+function track:slot_cleared(row)
+  if self.CurrentPtn==row then
+    self.CurrentPtn=nil
+    self.PlayIndex=0
+    self.play_count=0
+  end
+  if self.queuedRow==row then
+    self.queuedRow=nil
+    self.queuedPtn=nil
+  end
+  if self.PtnStart==row then
+    self.PtnStart=self.CurrentPtn or self.queuedRow
+  end
+end
+
 function track:stop_playing()
   self.PtnStart=nil
   self.CurrentPtn=nil

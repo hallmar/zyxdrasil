@@ -185,6 +185,7 @@ function Project:keyboard_inner(k,v)
   elseif k=="BACKSPACE" then
     if v==1 then
       track_patterns[TP_x][TP_y] = 0
+      tracks[TP_x]:slot_cleared(TP_y) -- stop/dequeue it, so re-filling the slot doesn't bring it back
     end
     do return end
   elseif k=="SPACE" then
