@@ -32,6 +32,7 @@ parse_chain=include("lib/parse_chain")
 schema=include("lib/instrument_schema") -- instrument types, fields, defaults, shortcodes, default knobs
 instrument_=include("lib/instrument") -- instruments table, get_instrument(n), load/save of one instrument
 clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
+trackview_=include("lib/trackview") -- the Track screen (CTRL+J)
 track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
 pattern_= include("lib/pattern") -- this is the new pattern file, this contains a link to what vterm is used and what clade is used. They can be changed individually per pattern.
 vterm_=include("lib/vterm")
@@ -80,6 +81,7 @@ function init()
   table.insert(screens,tracker_:new())
   table.insert(screens,mixer_:new())
   table.insert(screens,clade_:new()) -- 5: Instrument screen
+  table.insert(screens,trackview_:new()) -- 6: Track screen
 
   -- startupclock
   clock.run(function()
@@ -445,6 +447,12 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       goto_screen(5)
     end
     do return end
+  elseif k=="CTRL+J" then -- Track screen, showing the highlighted track's params
+    if v==1 and screen_ind>=2 and screen_ind~=6 then
+      screens[6]:open()
+      goto_screen(6)
+    end
+    do return end
   elseif k=="CTRL+P" then -- Pattern screen, showing the highlighted pattern
     if v==1 and screen_ind>=2 and screen_ind~=3 then
       if track_patterns[TP_x][TP_y]~=0 then
@@ -507,6 +515,9 @@ function goto_screen(n)
   if n==4 then
     engine.mixer(1)
   end
+  if screen_ind==6 then
+    screens[6]:release_hold() -- a retrig hold started on the Track screen ends when you leave it
+  end
   screen_ind=n
 end
 
@@ -532,6 +543,8 @@ function osc_received(path,args,from)
     else
       print("onsets for instrument "..(id%1000)..", which has no sample")
     end
+  elseif path=="amplitude" then
+    screens[4]:set_levels(args) -- mixer meters, sent while the Mixer screen is shown
   elseif path=="/progressbar" then
     show_message("determining onsets",2)
     show_progress(tonumber(args[2]) or 0)
@@ -909,10 +922,36 @@ function params_follow()
 end
 
 function params_mixer()
+  -- the Mixer screen's page (TAB): volume, knob 1-4
   params:add_option("mixer_param","mixer_param",{"db","knob1","knob2","knob3","knob4"})
-  params:add_number("mixer_factor","mixer_factor",1,20,1)
   params:hide("mixer_param")
-  params:hide("mixer_factor")
+end
+
+-- solo (SHIFT+M on Project and Mixer): mutes every other track.
+-- Clearing it restores the mute states from before the solo.
+solo_track=nil
+local solo_saved=nil
+function toggle_solo(i)
+  if solo_track==i then
+    for j=1,#tracks do
+      params:set(j.."mute",solo_saved[j])
+    end
+    solo_track=nil
+    solo_saved=nil
+    show_message("solo off")
+    return
+  end
+  if solo_track==nil then
+    solo_saved={}
+    for j=1,#tracks do
+      solo_saved[j]=params:get(j.."mute")
+    end
+  end
+  solo_track=i
+  for j=1,#tracks do
+    params:set(j.."mute",j==i and 0 or 1)
+  end
+  show_message("solo track "..i)
 end
 
 function params_kick()

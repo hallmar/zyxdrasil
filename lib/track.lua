@@ -69,7 +69,7 @@ function track:init()
   self.midi_notes={}
 
   -- track params: the only per-track params. Everything else lives in the instrument.
-  params:add_group("TRACK "..self.id,17)
+  params:add_group("TRACK "..self.id,15)
   params:add{type="control",id=self.id.."db",name="track volume (v)",
     controlspec=controlspec.new(-48,12,"lin",0.1,-6,"dB",0.1/60),
     action=function(v) self:push_live("volume") end}
@@ -107,11 +107,10 @@ function track:init()
   end}
   params:add_number(self.id.."mute_group","mute group",1,10,self.id)
 
-  -- "activated" db/note/retrig: drum only, while activate_dnr is held
-  params:add_number(self.id.."db_add","activated db",-6,6,0)
-  params:add_number(self.id.."note_add","activated note",-6,6,0)
+  -- retrig hold (drum only): while held, each hit retriggers "activated retrig" extra times.
+  -- The id stays activate_dnr so existing MIDI mappings keep working.
   params:add_number(self.id.."retrig_add","activated retrig",0,32,0)
-  params:add{type="binary",name="activate db/retrig",id=self.id.."activate_dnr",behavior="momentary"}
+  params:add{type="binary",name="retrig hold",id=self.id.."activate_dnr",behavior="momentary"}
 
   -- macro knobs: MIDI-mappable, each instrument says which field each knob controls
   for k=1,KNOB_COUNT do
@@ -189,13 +188,13 @@ function track:init()
         v=self.v,
         main_db=self:db(),
         ci=(d.note_to_emit-1)%math.max(#smp.cursors,1)+1,
-        db=(mods.v or 0)+params:get(self.id.."db_add")*params:get(self.id.."activate_dnr"),
+        db=mods.v or 0,
         pan=V("pan"),
         duration=d.duration_scaled,
         rate=clock.get_tempo()/V("bpm")*V("rate"),
         watch=(shown_sample==smp) and 1 or 0,
         retrig=(util.clamp((mods.x or 1)-1,0,30) or 0)+params:get(self.id.."retrig_add")*params:get(self.id.."activate_dnr"),
-        pitch=params:get(self.id.."pitch")+params:get(self.id.."note_add")*params:get(self.id.."activate_dnr"),
+        pitch=params:get(self.id.."pitch"),
         gate=V("gate")/100,
       }
     end,
