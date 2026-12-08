@@ -104,6 +104,11 @@ function Project:keyboard_inner(k,v)
       show_message((params:get(TP_x.."mute")==1 and "muted" or "unmuted").." track "..TP_x)
     end
     do return end
+  elseif k=="SHIFT+M" then
+    if v==1 then
+      toggle_solo(TP_x)
+    end
+    do return end
   elseif k=="CTRL+UP" then
     if v==1 then
     -- change clade for the slot/pattern?
