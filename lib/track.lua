@@ -872,6 +872,32 @@ function track:follow_target(ptn,row)
   return row+1<=e and row+1 or s
 end
 
+-- is this pulse a launch boundary for this track's queued row?
+function track:launch_due()
+  local mode=params:get("launch_quant")
+  local playing=self.CurrentPtn~=nil and patterns[track_patterns[self.id][self.CurrentPtn]]~=nil
+  if mode==1 and playing then
+    return false -- "pattern end": the pattern-end code in emit launches it
+  end
+  return transport_pulse%LAUNCH_QUANT_PULSES[mode]==0
+end
+
+-- the queued row takes over from the start of its pattern; a queued empty slot stops the track
+function track:launch_queued()
+  local row=self.queuedRow
+  if slot_filled(self.id,row) then
+    self.CurrentPtn=row
+    self.PtnStart=row
+    self.PlayIndex=0
+    self.queuedRow=nil
+    self.queuedPtn=nil
+    self.play_count=0
+    patterns[track_patterns[self.id][row]].play_percent=0
+  else
+    self:stop_playing()
+  end
+end
+
 function track:stop_playing()
   self.PtnStart=nil
   self.CurrentPtn=nil
@@ -901,6 +927,9 @@ function track:emit()
       self.midi_notes[note]=nil
     end
   end
+  if params:get("play")==1 and self.queuedRow~=nil and self:launch_due() then
+    self:launch_queued()
+  end
   if params:get("play")==0 or self.CurrentPtn==nil or patterns[track_patterns[self.id][self.CurrentPtn]]==nil then --if we're playing but no pattern is queued. Or if we're not playing.
     self.PlayIndex=0
     do return end
@@ -918,15 +947,12 @@ function track:emit()
     if(self.PlayIndex>=ptn.tli.pulses) then
       self.PlayIndex=0
       ptn.play_percent=0
-      if self.queuedRow~=nil then
-        -- a pattern queued with CTRL+SPACE plays next; the follow action is skipped
-        if slot_filled(self.id,self.queuedRow) then
-          self.CurrentPtn=self.queuedRow
-          self.PtnStart=self.queuedRow
-        end
-        self.queuedRow=nil
-        self.queuedPtn=nil
-        self.play_count=0
+      if self.queuedRow~=nil and params:get("launch_quant")==1 then
+        -- launch quantize "pattern end": the queued pattern plays next; the follow action is skipped.
+        -- A queued empty slot stops the track here.
+        self:launch_queued()
+      elseif self.queuedRow~=nil then
+        -- waiting for the launch boundary: repeat this pattern rather than follow on
       else
         local nxt=self:follow_target(ptn,self.CurrentPtn)
         if nxt==nil then
@@ -1002,12 +1028,24 @@ function track:addPtn(ptnNo) --this creates a new pattern in the patterns array.
   end
 end
 
-function track:playPtn(y) --this queues a pattern. If the slot is empty the track stops.
-  if(patterns[track_patterns[self.id][y]]==nil) then --if we're stopping the pattern. Or just trying to queue an empty slot.
-    self:stop_playing()
-    print("dequeued")
+function track:playPtn(y) --this queues a pattern. An empty slot queues a stop.
+  local playing=params:get("play")==1 and self.CurrentPtn~=nil and patterns[track_patterns[self.id][self.CurrentPtn]]~=nil
+  if(patterns[track_patterns[self.id][y]]==nil) then --an empty slot: stop the track
+    if playing then
+      -- stop on the next launch boundary, like a queued pattern would start
+      self.queuedRow=y
+      self.queuedPtn=nil
+    else
+      self:stop_playing() -- not playing: just forget where it would have started
+    end
     do return end
-  elseif params:get("play")==0 or self.CurrentPtn==nil or patterns[track_patterns[self.id][self.CurrentPtn]]==nil then --if the transport is stopped or nothing is playing: start here, don't queue
+  elseif params:get("play")==1 and not playing and params:get("launch_quant")~=2 then
+    -- transport running, track idle: start on the next launch boundary (launch quantize "none" starts now)
+    self.PtnStart=y
+    self.queuedRow=y
+    self.queuedPtn=patterns[track_patterns[self.id][y]]
+    do return end
+  elseif params:get("play")==0 or not playing then --transport stopped (or quantize "none" on an idle track): start here, don't queue
     self.queuedPtn=nil
     self.PlayIndex=0 --reset playindex to 0
     self.PtnStart=y

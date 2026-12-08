@@ -237,6 +237,9 @@ if (test == 1) then
       for _,track in ipairs(tracks) do
         track:emit() --call the emit function that outputs notes for the tracks pattern that is playing.
       end
+      if params:get("play")==1 then
+        transport_pulse=transport_pulse+1 -- the shared grid queued patterns launch on
+      end
           clock_pulse_sync=math.random(24*12,24*48)
       clock.sync(1/24)
     end
@@ -463,11 +466,16 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       end
     end
     do return end
-  elseif k=="CTRL+SPACE" then -- queue or unqueue the highlighted pattern
-    if v==1 then
+  elseif k=="CTRL+SPACE" then -- queue the slots marked with SPACE, or else queue/unqueue the highlighted pattern
+    if v==1 and next(queue_marks)~=nil then
+      local n=queue_marked()
+      show_message(" queued "..n.." track"..(n==1 and "" or "s"))
+    elseif v==1 then
       tracks[TP_x]:playPtn(TP_y)
-      if tracks[TP_x].CurrentPtn~=nil then
+      if track_patterns[TP_x][TP_y]~=0 then
         show_message(" track "..TP_x.." ptn "..string.format("%02X",track_patterns[TP_x][TP_y]).." queued")
+      elseif tracks[TP_x].queuedRow~=nil then
+        show_message(" track "..TP_x.." stop queued")
       else
         show_message(" dequeue "..TP_x)
       end

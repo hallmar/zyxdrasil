@@ -159,9 +159,8 @@ function trackview:pattern_text(t)
     return (p~=nil and p~=0) and string.format("%02X",p) or nil
   end
   local now=params:get("play")==1 and slot(t.CurrentPtn) or nil
-  local nxt=slot(t.queuedRow)
-  if nxt~=nil then
-    return "P"..(now or "--")..">"..nxt
+  if t.queuedRow~=nil then
+    return "P"..(now or "--")..">"..(slot(t.queuedRow) or "stop")
   end
   return "P"..(now or "--")
 end
