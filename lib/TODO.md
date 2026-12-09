@@ -7,9 +7,9 @@
 - TODO: I need to be able to clone a pattern and an instrument!!
 
 - TODO: press SHIFT + CTRL + BACKSPACE it permenantely deletes a pattern.
- 
-- TODO: add master out level in Mixer (OUTPUT level in the LEVELS menu that is default for Norns)
-- TODO: Add control for audio in AMPL/R for mixer view (found in params_audioin())
+
+- DONE: add master out level in Mixer (OUTPUT level in the LEVELS menu that is default for Norns)
+- DONE: Add control for audio in AMPL/R for mixer view (found in params_audioin())
 
 - TODO: check feasability for adding Mutable Braids as a clade, preferably without external libraries and if too complex then just add the FOLD and SYNC square engines. 
 

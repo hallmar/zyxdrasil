@@ -91,6 +91,7 @@ function init()
   clock.run(function()
     while true do
       debounce_params()
+      refresh_midi_names()
       clock.sleep(1/15)
       redraw()
     end
@@ -1129,70 +1130,89 @@ function params_midi()
   params:add_option("midi_dev_note","",midi_device_list,1)
 end
 
-function add_midi_devs()
-      -- midi
-      midi_device={{name="none",note_on=function()end,note_off=function()end,start=function()end,stop=function()end,}}
-      midi_device_list={"none"}
-      for i,dev in pairs(midi.devices) do
-        if dev.port~=nil then
-          local connection=midi.connect(dev.port)
-          local name=string.lower(dev.name).." "..i
-          local dev_name = string.lower(dev.name)
-          print("adding "..name.." as midi device")
-          table.insert(midi_device_list,name)
-          table.insert(midi_device,{
-            name=name,
-            dev_name=dev_name,
-            note_on=function(note,vel,ch) connection:note_on(math.floor(note),math.floor(vel),ch) end,
-            note_off=function(note,vel,ch) connection:note_off(math.floor(note),math.floor(vel),ch) end,
-            start = function() connection:start() end, 
-            stop = function() connection:stop() end,
-            cc = function(cc,val,ch) connection:cc(math.floor(cc), math.floor(val), ch) end,
-          })
-          connection.event=function(data)
-            local msg=midi.to_msg(data)
-            local msg_ch = msg.ch
-            if msg_ch == nil then
-              msg_ch = 1
-            end
-            local name = string.lower(connection.device.name)
-            local i = util.clamp(msg_ch,1,10)
-            local note = msg.note
-            local d = { ["duration"] = 96,["duration_scaled"] = 1.6,["start"] = 193,["mods"] = { } ,["note_to_emit"] = note,["m"] = note,}
-            local mods = {}
-            d.duration_scaled=d.duration*(clock.get_beat_sec()/24)
-            if msg.type=="clock" then
-              do return end
-            end
-            if msg.type=='start' or msg.type=='continue' then
-              if(midi_device[params:get("midi_dev_sync")].dev_name == name) then
-                play(1)
-              end
-              -- OP-1 fix for transport
-              --why reset()? produces error
-              --reset() 
-            elseif msg.type=="stop" then
-              if(midi_device[params:get("midi_dev_sync")].dev_name == name) then
-                stop(1)
-              end
-            elseif msg.type=="note_on" then
-              if(midi_device[params:get("midi_dev_note")].dev_name == name) then
-                local i=util.clamp(msg_ch,1,8)
-                local fn=tracks[i].play_fn[tracks[i]:type()]
-                if fn~=nil then
-                  fn.note_on(d,mods)
-                end
-              end
-            elseif msg.type=="note_off" then
-              if(midi_device[params:get("midi_dev_note")].dev_name == name) then
-                local i=util.clamp(msg_ch,1,8)
-                note = note + params:get(i.."pitch")
-                engine.note_off(i,note)
-              end
-            end
-          end
-        end
+-- midi devices are the 16 norns port slots (SYSTEM > DEVICES > MIDI).
+-- list entry 1 is "none", entry k+1 is slot k. a slot follows whatever
+-- device is assigned to it, so devices plugged in later just work.
+MIDI_SLOTS=16
+
+function midi_slot_name(k)
+  local name=midi.vports[k] and midi.vports[k].name or "none"
+  if name=="none" then return tostring(k) end
+  return k.." "..string.lower(name)
+end
+
+-- rename list entries after a device is plugged, unplugged or reassigned.
+-- runs on the redraw clock, so it also catches changes made in the menu.
+function refresh_midi_names()
+  if midi_device_list==nil then return end
+  for k=1,MIDI_SLOTS do
+    local name=midi_slot_name(k)
+    if midi_device_list[k+1]~=name then
+      midi_device_list[k+1]=name
+      midi_device[k+1].name=name
+      for _,id in ipairs({"midi_dev_sync","midi_dev_note"}) do
+        local p=params.lookup[id] and params:lookup_param(id)
+        if p~=nil and p.options~=nil then p.options[k+1]=name end
       end
+    end
+  end
+end
+
+function midi_receive(k,data)
+  local msg=midi.to_msg(data)
+  local msg_ch=msg.ch or 1
+  local note=msg.note
+  local d={["duration"]=96,["duration_scaled"]=1.6,["start"]=193,["mods"]={},["note_to_emit"]=note,["m"]=note,}
+  local mods={}
+  d.duration_scaled=d.duration*(clock.get_beat_sec()/24)
+  if msg.type=="clock" then
+    return
+  end
+  if msg.type=='start' or msg.type=='continue' then
+    if params:get("midi_dev_sync")==k+1 then
+      play(1)
+    end
+    -- OP-1 fix for transport
+    --why reset()? produces error
+    --reset()
+  elseif msg.type=="stop" then
+    if params:get("midi_dev_sync")==k+1 then
+      stop(1)
+    end
+  elseif msg.type=="note_on" then
+    if params:get("midi_dev_note")==k+1 then
+      local i=util.clamp(msg_ch,1,8)
+      local fn=tracks[i].play_fn[tracks[i]:type()]
+      if fn~=nil then
+        fn.note_on(d,mods)
+      end
+    end
+  elseif msg.type=="note_off" then
+    if params:get("midi_dev_note")==k+1 then
+      local i=util.clamp(msg_ch,1,8)
+      note=note+params:get(i.."pitch")
+      engine.note_off(i,note)
+    end
+  end
+end
+
+function add_midi_devs()
+  midi_device={{name="none",note_on=function()end,note_off=function()end,start=function()end,stop=function()end,cc=function()end,}}
+  midi_device_list={"none"}
+  for k=1,MIDI_SLOTS do
+    local connection=midi.connect(k)
+    local name=midi_slot_name(k)
+    table.insert(midi_device_list,name)
+    table.insert(midi_device,{
+      name=name,
+      note_on=function(note,vel,ch) connection:note_on(math.floor(note),math.floor(vel),ch) end,
+      note_off=function(note,vel,ch) connection:note_off(math.floor(note),math.floor(vel),ch) end,
+      start=function() connection:start() end,
+      stop=function() connection:stop() end,
+      cc=function(cc,val,ch) connection:cc(math.floor(cc),math.floor(val),ch) end,
+    })
+    connection.event=function(data) midi_receive(k,data) end
+  end
 end
 
 
