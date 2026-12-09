@@ -144,17 +144,21 @@ end
 function Help.mixer_rows()
   local rows={}
   heading(rows,"mixer")
-  item(rows,"LEFT RIGHT","select track")
+  item(rows,"LEFT RIGHT","select strip")
+  note(rows,"tracks 1-8, in, out")
   item(rows,"UP DOWN","change value")
   item(rows,"1-8","raise track 1-8")
   item(rows,"Q-I","lower track 1-8")
+  item(rows,"9 O","raise / lower in")
+  item(rows,"0 P","raise / lower out")
   item(rows,"SHIFT+","big steps")
-  note(rows,"with UP DOWN, 1-8, Q-I")
+  note(rows,"with UP DOWN and quick keys")
   item(rows,"TAB","page: VOL K1-K4")
   item(rows,"M CTRL+M","mute track")
   item(rows,"SHIFT+M","solo track")
-  item(rows,"E2","select track")
+  item(rows,"E2","select strip")
   item(rows,"E3","change value")
+  note(rows,"in, out: -60..+6 dB")
   global_keys(rows)
   return rows
 end
@@ -180,7 +184,7 @@ function Help.instrument_rows(inst)
     item(rows,"TAB","sample view")
     item(rows,"CTRL+O","load a sample")
   elseif inst~=nil and inst.type==TYPE_OILCAN then
-    item(rows,"CTRL+O","load an .oilkit")
+    item(rows,"CTRL+O","kits: load, save")
   end
   item(rows,"CTRL+M","mute track")
   item(rows,"E2","select row")
@@ -235,6 +239,23 @@ function Help.files_rows()
   item(rows,"ENTER","open folder / listen")
   item(rows,"hold ENTER","load the sample")
   item(rows,"CTRL+O","back to fields")
+  global_keys(rows)
+  return rows
+end
+
+-- the oilcan kit list (CTRL+O on an oilcan instrument; lib/kitlist.lua)
+function Help.kits_rows()
+  local rows={}
+  heading(rows,"oilcan kits")
+  item(rows,"UP DOWN","choose")
+  item(rows,"ENTER","load the kit")
+  note(rows,"top row: save as a new kit")
+  item(rows,"CTRL+S","overwrite the kit")
+  note(rows,"press twice to confirm")
+  item(rows,"CTRL+O TAB","back to fields")
+  item(rows,"E2","choose")
+  item(rows,"K3","load / save new")
+  item(rows,"K2","back to fields")
   global_keys(rows)
   return rows
 end

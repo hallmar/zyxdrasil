@@ -5,7 +5,7 @@
 --   ENTER                assign the shown instrument to the pattern you came from
 --   letters, BACKSPACE   type the name (on the name row)
 --   TAB                  sample view (drum, melodic)
---   CTRL+O               load a sample (drum, melodic) or an .oilkit (oilcan)
+--   CTRL+O               load a sample (drum, melodic), or the kit list (oilcan: load and save .oilkit)
 --   CTRL+M               mute the selected track
 local clade={}
 
@@ -44,8 +44,9 @@ function clade:init()
   self.row=1
   self.top=1 -- first visible row
   self.timbre=1 -- oilcan timbre shown
-  self.mode="fields" -- "fields", "sample" or "files"
+  self.mode="fields" -- "fields", "sample", "files" (sample picker) or "kits" (oilcan kit list)
   self.target=nil -- the pattern ENTER assigns to
+  self.kits=kitlist_:new()
 end
 
 -- show the highlighted slot's pattern instrument, or the last viewed one when that pattern has none
@@ -260,16 +261,13 @@ end
 
 function clade:open_loader()
   local inst=self:inst()
-  if self.mode=="files" then
+  if self.mode=="files" or self.mode=="kits" then
     self.mode="fields"
     return
   end
   if inst.type==TYPE_OILCAN then
-    fileselect.enter(_path.data.."zyxdrasil/oilcan/",function(path)
-      if path~=nil and path~="cancel" then
-        instrument_.import_oilkit(inst,path)
-      end
-    end)
+    self.kits:refresh()
+    self.mode="kits"
     return
   end
   if not schema.types[inst.type].sample then
@@ -309,6 +307,8 @@ function clade:help_rows()
     return help_.sample_rows(smp~=nil and smp.is_melodic),"HELP sample"
   elseif self.mode=="files" then
     return help_.files_rows(),"HELP files"
+  elseif self.mode=="kits" then
+    return help_.kits_rows(),"HELP kits"
   end
   return help_.instrument_rows(inst),"HELP instrument"
 end
@@ -340,6 +340,9 @@ function clade:keyboard(k,v)
     return
   elseif self.mode=="files" then
     get_file_picker():keyboard(k,v)
+    return
+  elseif self.mode=="kits" then
+    self.kits:keyboard(inst,k,v)
     return
   end
   if v==0 then
@@ -396,6 +399,9 @@ function clade:enc(k,d)
   elseif self.mode=="files" then
     get_file_picker():enc(k,d)
     return
+  elseif self.mode=="kits" then
+    self.kits:enc(inst,k,d)
+    return
   end
   if k==2 then
     self:select_row(d>0 and 1 or -1)
@@ -414,6 +420,12 @@ function clade:key(k,z)
     end
   elseif self.mode=="files" then
     get_file_picker():key(k,z)
+  elseif self.mode=="kits" then
+    if k==2 and z==1 then
+      self.mode="fields"
+    else
+      self.kits:key(inst,k,z)
+    end
   end
 end
 
@@ -430,6 +442,12 @@ function clade:redraw()
   elseif self.mode=="files" then
     get_file_picker():redraw()
     return
+  elseif self.mode=="kits" then
+    if inst.type==TYPE_OILCAN then
+      self.kits:redraw(inst)
+      return
+    end
+    self.mode="fields"
   end
 
   -- header: number and name, then which pattern uses it

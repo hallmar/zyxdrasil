@@ -1,15 +1,19 @@
 - TODO: implement MIDI program change, should be per pattern and only sends when the pattern plays the first time. If it is dequeued and requeued then it sends the program change again. It is only avaialble when a MIDI instrument is assigned to the pattern. 
-- BUG: Oilcan load kit doesnt work
-- BUG: If i touch E2 then it flashes the Oilkit selection screen if I have one instrument with oilcan selected and have pressed CTRL+O in the instrument screen
+- FIXED: Oilcan load kit doesnt work
+- FIXED: If i touch E2 then it flashes the Oilkit selection screen if I have one instrument with oilcan selected and have pressed CTRL+O in the instrument screen
+
 - TODO: I need a "copy timbre" and "paste timbre" function for oilcan, like was avaialble previously.
+
 - TODO: I need to be able to clone a pattern and an instrument!!
-- TODO: press SHIFT + CTRL + BACKSPACE it permenantely deletes a pattern. 
+
+- TODO: press SHIFT + CTRL + BACKSPACE it permenantely deletes a pattern.
+ 
 - TODO: add master out level in Mixer (OUTPUT level in the LEVELS menu that is default for Norns)
 - TODO: Add control for audio in AMPL/R for mixer view (found in params_audioin())
 
 - TODO: check feasability for adding Mutable Braids as a clade, preferably without external libraries and if too complex then just add the FOLD and SYNC square engines. 
 
-- TODO: add help screen that shows the shortcodes when user presses ctrl+H in the pattern screen.
+- DONE: add help screen that shows the shortcodes when user presses ctrl+H in the pattern screen.
 
 - TODO QOL: MIDI device hot plugging not available, even if I plug in a midi device after starting script and adding it via Norns SYSTEM it doesn't show up as a device in the script. Check feasability but don't do any code changes. 
 

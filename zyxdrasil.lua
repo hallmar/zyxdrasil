@@ -27,10 +27,10 @@ if not string.find(package.cpath,"/home/we/dust/code/zyxdrasil/lib/") then
   package.cpath=package.cpath..";/home/we/dust/code/zyxdrasil/lib/?.so"
 end
 json=require("cjson")
-fileselect=require("fileselect")
 parse_chain=include("lib/parse_chain")
 schema=include("lib/instrument_schema") -- instrument types, fields, defaults, shortcodes, default knobs
 instrument_=include("lib/instrument") -- instruments table, get_instrument(n), load/save of one instrument
+kitlist_=include("lib/kitlist") -- the oilcan kit list of the Instrument screen
 clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
 trackview_=include("lib/trackview") -- the Track screen (CTRL+J)
 track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
@@ -556,6 +556,7 @@ function goto_screen(n)
   end
   if screen_ind==4 then
     engine.mixer(0)
+    screens[4]:vu_off() -- stop listening to the norns in/out levels
   end
   if n==4 then
     engine.mixer(1)

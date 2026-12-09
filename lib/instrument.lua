@@ -181,16 +181,17 @@ function Instrument.load_sample(inst,path,state,ask)
   inst.dirty=true
 end
 
--- import an oilcan .oilkit file into the 7 timbres
+-- import an oilcan .oilkit file into the 7 timbres. Returns true when it was read.
+-- The file is the zxcvbn format: 7 lists of the timbre values in Schema.oilcan_fields order.
 function Instrument.import_oilkit(inst,path)
   if not util.file_exists(path) then
     show_message("no kit file")
-    return
+    return false
   end
   local r=tab.load(path)
-  if r==nil then
+  if type(r)~="table" then
     show_message("could not read kit")
-    return
+    return false
   end
   for j=1,OILCAN_NUM_TIMBERS do
     if r[j]~=nil then
@@ -201,7 +202,19 @@ function Instrument.import_oilkit(inst,path)
       end
     end
   end
-  show_message("kit loaded")
+  return true
+end
+
+-- save the 7 timbres to an .oilkit file (same format as import_oilkit reads)
+function Instrument.save_oilkit(inst,path)
+  local r={}
+  for j=1,OILCAN_NUM_TIMBERS do
+    r[j]={}
+    for k,f in ipairs(schema.oilcan_fields) do
+      r[j][k]=Instrument.value(inst,f.id.."_"..j)
+    end
+  end
+  tab.save(r,path)
 end
 
 -- what gets saved: everything but the runtime sample object
