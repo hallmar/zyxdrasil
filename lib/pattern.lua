@@ -15,6 +15,12 @@ function pattern.default_follow()
   return {a="next",a_row=1,b="none",b_row=1,chance=100,after=1}
 end
 
+-- MIDI program change sent when the pattern starts: program 0 = off, 1-128 (sent as 0-127);
+-- bank msb (cc 0) and lsb (cc 32): -1 = off, 0-127
+function pattern.default_midi_pc()
+  return {program=0,msb=-1,lsb=-1}
+end
+
 function pattern:new(o)
   o=o or {}
   setmetatable(o,self)
@@ -27,6 +33,7 @@ function pattern:init()
   self.play_percent=0
   self.instrument=self.instrument or 0 -- 0 = none: the track keeps whatever it has loaded
   self.follow=self.follow or pattern.default_follow()
+  self.midi_pc=self.midi_pc or pattern.default_midi_pc()
   self.state=STATE_VTERM
   self.states={}
   table.insert(self.states,vterm_:new{id=self.id,on_save=function(x)
@@ -68,6 +75,12 @@ function pattern:instrument_type()
     return tracks[self:track_id()]:type()
   end
   return TYPE_MXSYNTHS
+end
+
+-- program change is only for patterns with their own MIDI instrument
+function pattern:has_midi_instrument()
+  local inst=(self.instrument or 0)>0 and instruments[self.instrument] or nil
+  return inst~=nil and inst.type==TYPE_MIDI
 end
 
 -- assign an instrument (Instrument screen, ENTER). Drum and oilcan read their text as hex, so re-parse.

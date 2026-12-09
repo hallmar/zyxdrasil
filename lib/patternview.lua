@@ -1,5 +1,6 @@
 -- the Pattern settings screen: CTRL+P on the Pattern screen; CTRL+P again goes back to the pattern.
--- Shows the settings of the pattern in the highlighted slot, stored in the pattern itself (pattern.follow).
+-- Shows the settings of the pattern in the highlighted slot, stored in the pattern itself
+-- (pattern.follow, and pattern.midi_pc for patterns with their own MIDI instrument).
 --   UP/DOWN, E2          select a row
 --   LEFT/RIGHT, E3       change the value by one step (SHIFT: coarse)
 --   + / _                add / take off one step
@@ -11,8 +12,16 @@ local function hex(n)
   return string.format("%02X",n)
 end
 
--- headings are drawn but never selected. key: the pattern.follow field; global: a setting for all patterns.
--- show(f): the row only appears when this is true for the pattern's follow table.
+-- headings are drawn but never selected. key: the pattern.follow field; midi: the pattern.midi_pc field;
+-- global: a setting for all patterns.
+-- show(f,ptn): the row only appears when this is true for the pattern's follow table and the pattern.
+local function off_or(v,off)
+  return v==off and "off" or tostring(v)
+end
+local function midi_only(f,ptn)
+  return ptn~=nil and ptn:has_midi_instrument()
+end
+
 local ROWS={
   {heading="follow action"},
   {key="a",label="action A",options=FOLLOW_ACTIONS},
@@ -21,6 +30,10 @@ local ROWS={
   {key="b_row",label="  B: jump to row",min=1,max=255,coarse=16,format=hex,show=function(f) return f.b=="jump" end},
   {key="chance",label="chance of A",min=0,max=100,coarse=10,format=function(v) return v.."%" end},
   {key="after",label="plays before acting",min=1,coarse=4,format=function(v) return "x"..v end}, -- max: FOLLOW_AFTER_MAX
+  {heading="midi",show=midi_only},
+  {midi="program",label="program",min=0,max=128,coarse=10,format=function(v) return off_or(v,0) end,show=midi_only},
+  {midi="msb",label="bank msb (cc 0)",min=-1,max=127,coarse=10,format=function(v) return off_or(v,-1) end,show=midi_only},
+  {midi="lsb",label="bank lsb (cc 32)",min=-1,max=127,coarse=10,format=function(v) return off_or(v,-1) end,show=midi_only},
   {heading="display"},
   {global="show_follow_summary",label="summary line (all)"},
 }
@@ -47,6 +60,15 @@ function patternview:pattern()
   return n~=0 and patterns[n] or nil
 end
 
+function patternview:midi_pc()
+  local ptn=self:pattern()
+  if ptn==nil then
+    return nil
+  end
+  ptn.midi_pc=ptn.midi_pc or pattern_.default_midi_pc()
+  return ptn.midi_pc
+end
+
 function patternview:follow()
   local ptn=self:pattern()
   if ptn==nil then
@@ -59,9 +81,10 @@ end
 -- the rows shown for the current pattern (jump rows only when their action is jump)
 function patternview:rows()
   local f=self:follow() or pattern_.default_follow()
+  local ptn=self:pattern()
   local rows={}
   for _,r in ipairs(ROWS) do
-    if r.show==nil or r.show(f) then
+    if r.show==nil or r.show(f,ptn) then
       table.insert(rows,r)
     end
   end
@@ -105,6 +128,10 @@ function patternview:value(r)
   if r.global=="show_follow_summary" then
     return show_follow_summary and "on" or "off"
   end
+  if r.midi~=nil then
+    local pc=self:midi_pc()
+    return pc~=nil and r.format(pc[r.midi] or pattern_.default_midi_pc()[r.midi]) or ""
+  end
   local f=self:follow()
   if f==nil then
     return ""
@@ -126,6 +153,16 @@ function patternview:change(r,d,coarse)
   end
   if r.global=="show_follow_summary" then
     show_follow_summary=d>0
+    return
+  end
+  if r.midi~=nil then
+    local pc=self:midi_pc()
+    if pc==nil then
+      show_message("no pattern here")
+      return
+    end
+    local v=pc[r.midi] or pattern_.default_midi_pc()[r.midi]
+    pc[r.midi]=util.clamp(v+d*(coarse and r.coarse or 1),r.min,r.max)
     return
   end
   local f=self:follow()

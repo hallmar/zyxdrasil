@@ -48,6 +48,7 @@ function track:init()
   self.queuedPtn=nil
   self.queuedRow=nil -- row queued with CTRL+SPACE, plays next instead of the follow action
   self.play_count=0 -- how many times the current pattern has played (for follow "after")
+  self.pc_row=nil -- the row whose MIDI program change was sent; nil = send at the next pattern start
   self.PlayIndex=0 --keeps track of how much is done of the pattern.
   self.last_note=0
   self.lfos={}
@@ -560,6 +561,33 @@ function track:pattern_start(ptn)
     self.loaded_inst=n
   end
   self:apply_instrument(inst)
+  if self.pc_row~=self.CurrentPtn then
+    self.pc_row=self.CurrentPtn
+    if inst.type==TYPE_MIDI then
+      self:send_program(ptn)
+    end
+  end
+end
+
+-- the pattern's MIDI program change: bank msb (cc 0), bank lsb (cc 32), then the program,
+-- to the instrument's device and channel. Nothing while the program is off.
+function track:send_program(ptn)
+  local pc=ptn.midi_pc
+  if pc==nil or (pc.program or 0)<1 then
+    return
+  end
+  local dev=self:val("midi_dev")
+  local ch=self:val("midi_ch")
+  if dev==1 or midi_device[dev]==nil then
+    return
+  end
+  if (pc.msb or -1)>=0 then
+    midi_device[dev].cc(0,pc.msb,ch)
+  end
+  if (pc.lsb or -1)>=0 then
+    midi_device[dev].cc(32,pc.lsb,ch)
+  end
+  midi_device[dev].program_change(pc.program-1,ch)
 end
 
 -- rebuild track.v: schema defaults for the type, the instrument's values on top, then moved knobs
@@ -885,6 +913,7 @@ end
 -- the queued row takes over from the start of its pattern; a queued empty slot stops the track
 function track:launch_queued()
   local row=self.queuedRow
+  self.pc_row=nil
   if slot_filled(self.id,row) then
     self.CurrentPtn=row
     self.PtnStart=row
@@ -905,6 +934,7 @@ function track:slot_cleared(row)
     self.CurrentPtn=nil
     self.PlayIndex=0
     self.play_count=0
+    self.pc_row=nil
   end
   if self.queuedRow==row then
     self.queuedRow=nil
@@ -916,6 +946,7 @@ function track:slot_cleared(row)
 end
 
 function track:stop_playing()
+  self.pc_row=nil
   self.PtnStart=nil
   self.CurrentPtn=nil
   self.cfgPtn=nil
@@ -949,6 +980,9 @@ function track:emit()
   end
   if params:get("play")==0 or self.CurrentPtn==nil or patterns[track_patterns[self.id][self.CurrentPtn]]==nil then --if we're playing but no pattern is queued. Or if we're not playing.
     self.PlayIndex=0
+    if params:get("play")==0 then
+      self.pc_row=nil -- transport stopped: send again when it starts
+    end
     do return end
   end
   self.PlayIndex=self.PlayIndex+1
@@ -1065,6 +1099,7 @@ function track:playPtn(y) --this queues a pattern. An empty slot queues a stop.
   elseif params:get("play")==0 or not playing then --transport stopped (or quantize "none" on an idle track): start here, don't queue
     self.queuedPtn=nil
     self.PlayIndex=0 --reset playindex to 0
+    self.pc_row=nil
     self.PtnStart=y
     self.CurrentPtn=y
     self.queuedRow=nil

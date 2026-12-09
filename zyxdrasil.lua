@@ -1197,7 +1197,7 @@ function midi_receive(k,data)
 end
 
 function add_midi_devs()
-  midi_device={{name="none",note_on=function()end,note_off=function()end,start=function()end,stop=function()end,cc=function()end,}}
+  midi_device={{name="none",note_on=function()end,note_off=function()end,start=function()end,stop=function()end,cc=function()end,program_change=function()end,}}
   midi_device_list={"none"}
   for k=1,MIDI_SLOTS do
     local connection=midi.connect(k)
@@ -1210,6 +1210,7 @@ function add_midi_devs()
       start=function() connection:start() end,
       stop=function() connection:stop() end,
       cc=function(cc,val,ch) connection:cc(math.floor(cc),math.floor(val),ch) end,
+      program_change=function(val,ch) connection:program_change(math.floor(val),ch) end,
     })
     connection.event=function(data) midi_receive(k,data) end
   end

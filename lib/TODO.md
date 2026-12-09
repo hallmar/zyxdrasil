@@ -15,7 +15,7 @@
 
 - DONE: add help screen that shows the shortcodes when user presses ctrl+H in the pattern screen.
 
-- TODO QOL: MIDI device hot plugging not available, even if I plug in a midi device after starting script and adding it via Norns SYSTEM it doesn't show up as a device in the script. Check feasability but don't do any code changes. 
+- DONE: MIDI device hot plugging not available, even if I plug in a midi device after starting script and adding it via Norns SYSTEM it doesn't show up as a device in the script. Check feasability but don't do any code changes. 
 
 
 FOR LATER once the script has matured:
