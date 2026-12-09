@@ -77,6 +77,59 @@ function pattern:instrument_type()
   return TYPE_MXSYNTHS
 end
 
+-- cloning ---------------------------------------------------------------------
+
+-- no text: nothing but spaces and blank lines (a # comment counts as text)
+function pattern:is_empty()
+  return self.states[STATE_VTERM]:get_text():match("^%s*$")~=nil
+end
+
+-- a number is free for a clone when it isn't placed in any slot and has no text
+function pattern.is_free(n)
+  for t=1,8 do
+    if track_patterns[t]~=nil then
+      for _,m in pairs(track_patterns[t]) do
+        if m==n then
+          return false
+        end
+      end
+    end
+  end
+  return patterns[n]==nil or patterns[n]:is_empty()
+end
+
+-- the lowest free number 01-FF, or nil when all are taken
+function pattern.free_number()
+  for n=1,255 do
+    if pattern.is_free(n) then
+      return n
+    end
+  end
+end
+
+local function copy_table(t)
+  local c={}
+  for k,v in pairs(t or {}) do
+    c[k]=v
+  end
+  return c
+end
+
+-- a new pattern n with this one's text (as it is in the editor), instrument, follow and
+-- program change settings. Fresh editor history. Replaces whatever was stored at n.
+-- Parse it after placing it in a slot.
+function pattern:clone(n)
+  local c=pattern:new{id=n}
+  c.instrument=self.instrument or 0
+  c.follow=copy_table(self.follow)
+  c.midi_pc=copy_table(self.midi_pc)
+  local vt=c.states[STATE_VTERM]
+  vt.history={}
+  vt:load_text(self.states[STATE_VTERM]:get_text())
+  patterns[n]=c
+  return c
+end
+
 -- program change is only for patterns with their own MIDI instrument
 function pattern:has_midi_instrument()
   local inst=(self.instrument or 0)>0 and instruments[self.instrument] or nil

@@ -5,6 +5,35 @@ local gridmatrix_y={} -- create the matrix that has the coordinate grid for Y
 local TP_y_rect = 1
 local project_view_shift = 0
 local last_pattern_no = 1
+
+local function hex2(n)
+  return string.format("%02X",n)
+end
+
+-- CTRL+SHIFT+C: the slot's pattern is copied to the lowest free number, and the copy takes its place
+-- in the slot. The original stays wherever else it is placed. A playing or queued slot carries on
+-- with the copy.
+function Project.clone_slot(t,row)
+  local from=track_patterns[t][row]
+  local ptn=from~=0 and patterns[from] or nil
+  if ptn==nil then
+    show_message("nothing to clone")
+    return
+  end
+  local n=pattern_.free_number()
+  if n==nil then
+    show_message("no free pattern")
+    return
+  end
+  local c=ptn:clone(n)
+  track_patterns[t][row]=n
+  last_pattern_no=n
+  c:parse_tli()
+  if c.tli~=nil or c:is_empty() then
+    show_message("cloned "..hex2(from).." > "..hex2(n))
+  end
+  -- a parse error keeps its own message
+end
 NOTE_FADE_TIME=0.5 -- seconds a played note takes to fade out of the note column
 
 track_patterns = {}          -- create the matrix that maps patterns to tracks. Just a 2D array with ID numbers. 
@@ -225,9 +254,7 @@ function Project:keyboard_inner(k,v)
     do return end
   elseif k=="CTRL+SHIFT+C" then
     if v==1 then
-    -- Clone pattern
-       tracks[TP_x]:clone_pattern(track_patterns[TP_x][TP_y],2) --test
-       track_patterns[TP_x][TP_y] = 2
+      Project.clone_slot(TP_x,TP_y)
     end
     do return end
   elseif k=="SHIFT+ENTER" then

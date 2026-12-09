@@ -1114,10 +1114,6 @@ function track:playPtn(y) --this queues a pattern. An empty slot queues a stop.
   end
 end
 
-function track:clone_pattern(from,to)
-  print("pattern cloning is not implemented")
-end
-
 -- base functions: the pattern screen shows the pattern in the selected slot
 
 function track:viewed_pattern()
