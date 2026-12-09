@@ -78,6 +78,9 @@ function clade:rows()
     table.insert(rows,{kind="field",field=field})
     if ty.timbres and field=="volume" then
       table.insert(rows,{kind="timbre",label="timbre"})
+      table.insert(rows,{kind="action",label="preview timbre",value="RIGHT",fn=function()
+        tracks[TP_x]:play_fn_preview_oilcan(inst,self.timbre)
+      end})
       for _,f in ipairs(schema.oilcan_fields) do
         table.insert(rows,{kind="field",field=f.id.."_"..self.timbre,label="  "..f.label})
       end
@@ -98,11 +101,7 @@ function clade:rows()
         end
       end
       show_message("midi panic")
-    end})
-  elseif inst.type==TYPE_OILCAN then
-    table.insert(rows,{kind="action",label="preview timbre",value="RIGHT",fn=function()
-      tracks[TP_x]:play_fn_preview_oilcan(inst,self.timbre)
-    end})
+    end}) 
   end
   return rows
 end
@@ -300,6 +299,18 @@ local function typed_char(k)
     return k:sub(7)
   end
   return nil
+end
+
+-- the help page (hold CTRL+H): the keys of the part that is shown
+function clade:help_rows()
+  local inst=self:inst()
+  if self.mode=="sample" then
+    local smp=instrument_.sample(inst)
+    return help_.sample_rows(smp~=nil and smp.is_melodic),"HELP sample"
+  elseif self.mode=="files" then
+    return help_.files_rows(),"HELP files"
+  end
+  return help_.instrument_rows(inst),"HELP instrument"
 end
 
 function clade:keyboard(k,v)

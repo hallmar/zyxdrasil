@@ -112,11 +112,11 @@ Schema.types={
   [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","mod1","mod2","release"}},
   [TYPE_DX7]={name="dx7",fields={"volume","dx7_preset","filter","attack","release","monophonic_release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","attack","release","pan"}},
   [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"swell","filter","attack","release"}},
-  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","gate_note","monophonic_release","pan","send_reverb","send_delay"},knobs={"wavefold","fm_low","fm_high","peak"}},
+  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","gate_note","monophonic_release","pan","send_reverb","send_delay"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
   [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay"},knobs={"oil_release","decimate","filter","pan"}},
   [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","filter","drive","attack","release","monophonic_release","gate_note","gate","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","drive","attack","release"}},
   [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"attack","release","pan","send_reverb"}},
-  [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","filter","decimate","drive","compression","attack","release","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","decimate","drive","rate"}},
+  [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","filter","decimate","drive","compression","attack","release","pan","compressing","compressible","send_reverb","send_delay"},knobs={"stretch","decimate","gate","filter"}},
   [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
   [TYPE_MIDI]={name="midi",fields={"volume","midi_dev","midi_ch","gate_note","midi_cc_enable","midi_cc_number","midi_cc"},knobs={"midi_cc"}},
   [TYPE_JF]={name="jf",fields={"volume"},knobs={}},
@@ -299,6 +299,30 @@ Schema.shortcodes={
   z={default=function(x) return {{"send_reverb",x/100}} end},
   Z={default=function(x) return {{"send_delay",x/100}} end},
   N={default=function(x) return {{"glide",util.clamp(x,0,1000)}} end},
+}
+
+-- what to type for each shortcode, by "<letter>.<field>", for the Pattern screen help (CTRL+H).
+-- Keep in step with Schema.shortcodes above. label replaces the field's label, note adds a line under it.
+Schema.shortcode_hints={
+  ["j.decimate"]={range="0-100"},
+  ["j.dx7_preset"]={label="preset",range="1-12000"},
+  ["j.swell"]={range="0-200"},
+  ["j.mod1"]={label="mod 1-4",range="1-400"},
+  ["j.midi_cc"]={label="cc value",range="0-127"},
+  ["j.wavefold"]={range="0-300"},
+  ["i.filter"]={range="0-105",note="cutoff note = i+30"},
+  ["i.fm_low"]={range="0-100"},
+  ["h.gate"]={range="0-100 %"},
+  ["h.gate_note"]={label="hold",range="0-384",note="pulses, 0 = full note"},
+  ["k.attack"]={range="5-2000 ms"},
+  ["k.fm_high"]={range="0-100"},
+  ["l.release"]={range="5-2000 ms"},
+  ["l.oil_release"]={label="release",range="0-500"},
+  ["w.pan"]={range="-100..100"},
+  ["u.rate"]={range="-200..200 %"},
+  ["z.send_reverb"]={label="reverb",range="0-100"},
+  ["Z.send_delay"]={label="delay",range="0-100"},
+  ["N.glide"]={range="0-1000 ms"},
 }
 
 function Schema.shortcode(t,letter,x)

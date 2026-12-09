@@ -52,6 +52,11 @@ function Mixer:select(d)
   params:set("track",util.clamp(TP_x+d,1,8))
 end
 
+-- the help page (hold CTRL+H): this screen's keys
+function Mixer:help_rows()
+  return help_.mixer_rows(),"HELP mixer"
+end
+
 function Mixer:keyboard(k,v)
   if v==0 then
     return

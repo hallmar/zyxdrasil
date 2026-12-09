@@ -35,11 +35,14 @@ clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
 trackview_=include("lib/trackview") -- the Track screen (CTRL+J)
 track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
 pattern_= include("lib/pattern") -- this is the new pattern file, this contains a link to what vterm is used and what clade is used. They can be changed individually per pattern.
+patternview_=include("lib/patternview") -- the Pattern settings screen (CTRL+P on the Pattern screen); after pattern: uses FOLLOW_ACTIONS
 vterm_=include("lib/vterm")
 sample_=include("lib/sample")
 viewselect_=include("lib/viewselect")
 installer_=include("lib/installer")
 project_=include("lib/project")
+help_=include("lib/help") -- the help page (hold CTRL+H) of the Pattern, Project and Mixer screens
+help_page=help_:new()
 tracker_=include("lib/tracker")
 mixer_=include("lib/mixer")
 lseq_=include("lib/lseq")
@@ -82,6 +85,7 @@ function init()
   table.insert(screens,mixer_:new())
   table.insert(screens,clade_:new()) -- 5: Instrument screen
   table.insert(screens,trackview_:new()) -- 6: Track screen
+  table.insert(screens,patternview_:new()) -- 7: Pattern settings screen
 
   -- startupclock
   clock.run(function()
@@ -136,6 +140,27 @@ function init2()
 
   -- add major parameters
   params:add_separator("zyxdrasil","zyxdrasil") --add separator if some mod is adding menu items
+  params:add{type="binary",name="play",id="play",behavior="toggle",action=function(v) -- TODO: make this just one global param
+    -- reset the clocks if this is the first thing to play
+    if v==1 then
+      reset_clocks()
+      transport_pulse=0
+    end
+    for i=1,8 do 
+      -- reset tracks playing.
+      tracks[i].PlayIndex = 0 --start at the beginning of pattern!
+      tracks[i].CurrentPtn = tracks[i].PtnStart -- reset to start of island
+      if v==1 then
+        -- a fresh start: nothing left queued from before, the play count starts over
+        tracks[i].queuedRow=nil
+        tracks[i].queuedPtn=nil
+        tracks[i].play_count=0
+      end
+    end
+    check_reverb()
+  end} 
+  params:add_option("launch_quant","launch quantize",LAUNCH_QUANT_OPTIONS,LAUNCH_QUANT_DEFAULT)
+
   params_meta()
   add_midi_devs()
   params_midi()
@@ -144,7 +169,6 @@ function init2()
   params_reverb()
   params_kick()
   params_mixer()
-  params_follow()
 
   local charset={} do -- [0-9a-zA-Z]
     for c=48,57 do table.insert(charset,string.char(c)) end
@@ -345,6 +369,9 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   --print(alt_on)
   if string.find(k,"CTRL") then
     ctrl_on=v>0
+    if v==0 then
+      help_page:close() -- the help page shows only while CTRL+H is held
+    end
     -- if norns_keyboard>0 then
     --   osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
     -- end
@@ -415,6 +442,14 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   k=shift_on and "SHIFT+"..k or k
   k=ctrl_on and "CTRL+"..k or k
   k=alt_on and "ALT+"..k or k
+  -- help page: held CTRL+H on a screen that has one; while it is up no key reaches the screen
+  if k=="CTRL+H" and v==1 and screens[screen_ind].help_rows~=nil then
+    help_page:open(screens[screen_ind]:help_rows())
+    do return end
+  end
+  if (help_page.on or help_page.h_down) and help_page:keyboard(k,v) then
+    do return end
+  end
   if k:sub(1,5)=="CTRL+" and tonumber(k:sub(6))~=nil then
     if v==1 then
       local track=tonumber(k:sub(6))
@@ -456,11 +491,13 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       goto_screen(6)
     end
     do return end
-  elseif k=="CTRL+P" then -- Pattern screen, showing the highlighted pattern
-    if v==1 and screen_ind>=2 and screen_ind~=3 then
+  elseif k=="CTRL+P" then -- Pattern screen, showing the highlighted pattern; on it, CTRL+P toggles its settings
+    if v==1 and screen_ind==3 then
+      screens[7]:open()
+      goto_screen(7)
+    elseif v==1 and screen_ind>=2 then
       if track_patterns[TP_x][TP_y]~=0 then
         goto_screen(3)
-        sync_follow_params()
       else
         show_message("no pattern here")
       end
@@ -523,6 +560,7 @@ function goto_screen(n)
   if n==4 then
     engine.mixer(1)
   end
+  help_page:reset()
   if screen_ind==6 then
     screens[6]:release_hold() -- a retrig hold started on the Track screen ends when you leave it
   end
@@ -676,6 +714,12 @@ function debounce_params()
 end
 
 function enc(k,d)
+  if help_page.on then
+    if k==2 then
+      help_page:scroll(d)
+    end
+    return
+  end
   screens[screen_ind]:enc(k,d)
 end
 
@@ -692,7 +736,11 @@ function redraw()
   end
   screen.clear()
   shown_sample=nil
-  screens[screen_ind]:redraw()
+  if help_page.on then
+    help_page:redraw()
+  else
+    screens[screen_ind]:redraw()
+  end
   draw_message()
 
   if debounce_fn["pitch_in_r"]~=nil then
@@ -752,7 +800,8 @@ end
 function params_action()
   params.action_write=function(filename,name)
     print("write",filename,name)
-    local data={tracks={},track_patterns=track_patterns,patterns={},instruments={}}
+    local data={tracks={},track_patterns=track_patterns,patterns={},instruments={},
+      settings={show_follow_summary=show_follow_summary}}
     for i,track in ipairs(tracks) do
       data.tracks[i]=track:dumps()
     end
@@ -828,7 +877,9 @@ function params_action()
     for _,inst in pairs(instruments) do
       instrument_.sample(inst)
     end
-    sync_follow_params()
+    if data.settings~=nil and data.settings.show_follow_summary~=nil then
+      show_follow_summary=data.settings.show_follow_summary
+    end
   end
 end
 
@@ -840,98 +891,8 @@ function get_file_picker()
   return file_picker
 end
 
--- follow actions: 6 global params that always show the settings of the pattern in the highlighted slot
-local follow_syncing=false
-local follow_rows_shown={}
-
-local function index_of(list,value)
-  for i,v in ipairs(list) do
-    if v==value then
-      return i
-    end
-  end
-end
-
-local function highlighted_pattern()
-  if track_patterns==nil or TP_x==nil or TP_y==nil or track_patterns[TP_x]==nil then
-    return nil
-  end
-  return patterns[track_patterns[TP_x][TP_y]]
-end
-
--- jump rows only show when their action is jump
-function update_follow_visibility()
-  local shown={a=params:string("follow_a")=="jump",b=params:string("follow_b")=="jump"}
-  if shown.a==follow_rows_shown.a and shown.b==follow_rows_shown.b then
-    return
-  end
-  follow_rows_shown=shown
-  for _,ab in ipairs({"a","b"}) do
-    if shown[ab] then
-      params:show("follow_"..ab.."_row")
-    else
-      params:hide("follow_"..ab.."_row")
-    end
-  end
-  debounce_fn["menu"]={1,function() _menu.rebuild_params() end}
-end
-
--- fill the follow params from the highlighted pattern without triggering their actions
-function sync_follow_params()
-  if params.lookup["follow_a"]==nil then
-    return
-  end
-  local ptn=highlighted_pattern()
-  if ptn~=nil then
-    local f=ptn.follow
-    follow_syncing=true
-    params:set("follow_a",index_of(FOLLOW_ACTIONS,f.a) or 1,true)
-    params:set("follow_a_row",f.a_row or 1,true)
-    params:set("follow_b",index_of(FOLLOW_ACTIONS,f.b) or 10,true)
-    params:set("follow_b_row",f.b_row or 1,true)
-    params:set("follow_chance",f.chance or 100,true)
-    params:set("follow_after",f.after or 1,true)
-    follow_syncing=false
-  end
-  update_follow_visibility()
-end
-
-function params_follow()
-  local hex=function(param) return string.format("%02X",param:get()) end
-  params:add_group("PATTERN",7)
-  params:add_option("follow_a","follow action A",FOLLOW_ACTIONS,1)
-  params:add_number("follow_a_row","A: jump to row",1,255,1,hex)
-  params:add_option("follow_b","follow action B",FOLLOW_ACTIONS,index_of(FOLLOW_ACTIONS,"none"))
-  params:add_number("follow_b_row","B: jump to row",1,255,1,hex)
-  params:add_number("follow_chance","chance of A",0,100,100,function(param) return param:get().."%" end)
-  params:add_number("follow_after","plays before acting",1,FOLLOW_AFTER_MAX,1,function(param) return "x"..param:get() end)
-  params:add_option("show_follow_summary","follow summary line",{"off","on"},2)
-  -- changing one writes it to the highlighted pattern
-  local writers={
-    follow_a=function(x) return "a",FOLLOW_ACTIONS[x] end,
-    follow_a_row=function(x) return "a_row",x end,
-    follow_b=function(x) return "b",FOLLOW_ACTIONS[x] end,
-    follow_b_row=function(x) return "b_row",x end,
-    follow_chance=function(x) return "chance",x end,
-    follow_after=function(x) return "after",x end,
-  }
-  for id,writer in pairs(writers) do
-    params:set_action(id,function(x)
-      if follow_syncing or not zyx_ready then
-        return
-      end
-      local ptn=highlighted_pattern()
-      if ptn~=nil then
-        local key,value=writer(x)
-        ptn.follow[key]=value
-      end
-      update_follow_visibility()
-    end)
-  end
-  params:hide("follow_a_row")
-  params:hide("follow_b_row")
-  follow_rows_shown={a=false,b=false}
-end
+-- the follow summary line at the bottom of the Pattern screen, for all patterns. Saved with the project.
+show_follow_summary=true
 
 function params_mixer()
   -- the Mixer screen's page (TAB): volume, knob 1-4
@@ -996,7 +957,7 @@ end
 
 function params_meta()
 
-  params:add_group("META",5)
+  params:add_group("META",4) -- load default + archive_:new()'s 3. Must match exactly, or META swallows the MIDI group.
   --params:add_option("norns_sync","norns sync",{"follower","follower+leader","leader"},2)
   params:add_option("load_default","load default on startup",{"n/a","no","yes"},1)
   params:set_action("load_default",function(x)

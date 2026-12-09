@@ -526,7 +526,7 @@ end
 
 -- the follow summary line, when shown, takes the bottom text row
 function VTerm:summary_shown()
-  return params:get("show_follow_summary")==2 and patterns[self.id]~=nil
+  return show_follow_summary and patterns[self.id]~=nil
 end
 
 -- where the idx-th note element of a text line is, as TLI reads it: an element starts at the

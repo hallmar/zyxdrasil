@@ -1,0 +1,333 @@
+-- the help page: shown only while CTRL+H is held, on the screens that have one (help_rows).
+-- Pattern screen: the shortcodes for the pattern's instrument (from schema.shortcodes, so it follows
+-- the code) and a short summary of the pattern syntax. Project and Mixer: their key combinations.
+-- Keep the key lists in step with the keyboard code of those screens and of zyxdrasil.lua.
+local Help={}
+
+local VISIBLE_ROWS=7
+
+-- instrument shortcodes in the order they are listed
+local INSTRUMENT_LETTERS={"j","i","k","l","h","w","u","z","Z","N"}
+
+function Help:new(o)
+  o=o or {}
+  setmetatable(o,self)
+  self.__index=self
+  o.on=false
+  o.h_down=false -- H is still down after opening: its repeats and release must not reach the editor
+  o.top=1
+  o.rows={}
+  return o
+end
+
+local function heading(t,text)
+  table.insert(t,{heading=text})
+end
+
+local function item(t,key,label,range)
+  table.insert(t,{key=key,label=label,range=range or ""})
+end
+
+local function note(t,text)
+  table.insert(t,{note=text})
+end
+
+-- the rows for an instrument (nil: none assigned)
+function Help.pattern_rows(inst)
+  local rows={}
+  local ty=inst~=nil and schema.types[inst.type] or nil
+  local hex=inst~=nil and (inst.type==TYPE_DRUM or inst.type==TYPE_OILCAN)
+
+  heading(rows,ty~=nil and ty.name or "no instrument")
+  local has={}
+  for _,f in ipairs(ty~=nil and ty.fields or {}) do
+    has[f]=true
+  end
+  local any=false
+  for _,letter in ipairs(INSTRUMENT_LETTERS) do
+    for _,target in ipairs(schema.shortcode(inst~=nil and inst.type or -1,letter,0) or {}) do
+      local field=target[1]
+      if has[field] then
+        local hint=schema.shortcode_hints[letter.."."..field] or {}
+        local f=schema.field(field)
+        item(rows,letter,hint.label or (f~=nil and f.label or field),hint.range)
+        if hint.note~=nil then
+          note(rows,hint.note)
+        end
+        any=true
+      end
+    end
+  end
+  if not any then
+    note(rows,"no instrument codes")
+  end
+
+  heading(rows,"track")
+  item(rows,"v","volume","-48..12 dB")
+  item(rows,"q","probability","0-100 %")
+  item(rows,"n","note","-24..24")
+  item(rows,"y","transpose","-127..127")
+  item(rows,"m","lfo","mv4,-12,0")
+  note(rows,"v over 4 beats, -12..0")
+
+  heading(rows,"note")
+  item(rows,"x","retrig","x3 = 3 hits")
+  item(rows,"o","shift line","pulses")
+  if not hex then
+    item(rows,"r","arp shape","u d ud du")
+    note(rows,"also co di codi")
+    item(rows,"s","arp length","notes")
+    item(rows,"t","arp step","pulses")
+  end
+
+  heading(rows,"syntax")
+  item(rows,"c e g","split the line evenly")
+  item(rows,"( )","group into one step")
+  item(rows,".","rest")
+  item(rows,"-","hold the previous")
+  if inst~=nil and inst.type==TYPE_DRUM then
+    item(rows,"0-F","slice 1-16")
+    item(rows,"03","slices together")
+  elseif inst~=nil and inst.type==TYPE_OILCAN then
+    item(rows,"0-6","timbre 1-7")
+    item(rows,"03","timbres together")
+  else
+    item(rows,"c4 f#","note, octave")
+    item(rows,"ceg","notes together")
+    item(rows,"Cmaj7","chord")
+    note(rows,"Am/e;5: over e, octave 5")
+  end
+  item(rows,"c x3 v-6","codes after a note")
+  item(rows,"p48","pulses per line")
+  note(rows,"m96 h48 q24 s12 e6, p2*q")
+  item(rows,"#","comment")
+  item(rows,"phrase a","start phrase a")
+  item(rows,"chain a b","phrase order")
+  return rows
+end
+
+-- the keys that work on every screen (zyxdrasil.lua keyboard.code)
+local function global_keys(rows)
+  heading(rows,"screens")
+  item(rows,"CTRL+K","project")
+  item(rows,"CTRL+P","pattern")
+  item(rows,"CTRL+I","instrument")
+  item(rows,"CTRL+J","track")
+  item(rows,"CTRL+L","mixer / back")
+  heading(rows,"everywhere")
+  item(rows,"CTRL+ENTER","play / stop")
+  item(rows,"CTRL+1-8","select track")
+  item(rows,"ALT+1-9,0","mute group 1-10")
+  item(rows,"CTRL+H","this help (hold)")
+end
+
+function Help.project_rows()
+  local rows={}
+  heading(rows,"project")
+  item(rows,"arrows","move")
+  item(rows,"CTRL+LEFT","pattern -1")
+  item(rows,"CTRL+RIGHT","pattern +1")
+  note(rows,"on an empty slot: last used")
+  item(rows,"BACKSPACE","clear slot")
+  item(rows,"SPACE","mark slot")
+  note(rows,"empty slot: mark a stop")
+  item(rows,"CTRL+SPACE","queue marked")
+  note(rows,"no marks: this slot")
+  item(rows,"CTRL+SHIFT+SPACE","")
+  note(rows,"queue the whole row")
+  item(rows,"CTRL+M","mute track")
+  item(rows,"SHIFT+M","solo track")
+  global_keys(rows)
+  return rows
+end
+
+function Help.mixer_rows()
+  local rows={}
+  heading(rows,"mixer")
+  item(rows,"LEFT RIGHT","select track")
+  item(rows,"UP DOWN","change value")
+  item(rows,"1-8","raise track 1-8")
+  item(rows,"Q-I","lower track 1-8")
+  item(rows,"SHIFT+","big steps")
+  note(rows,"with UP DOWN, 1-8, Q-I")
+  item(rows,"TAB","page: VOL K1-K4")
+  item(rows,"M CTRL+M","mute track")
+  item(rows,"SHIFT+M","solo track")
+  item(rows,"E2","select track")
+  item(rows,"E3","change value")
+  global_keys(rows)
+  return rows
+end
+
+-- the Instrument screen (lib/clade.lua), editing fields
+function Help.instrument_rows(inst)
+  local rows={}
+  local ty=inst~=nil and schema.types[inst.type] or {}
+  heading(rows,"instrument")
+  item(rows,"UP DOWN","select row")
+  item(rows,"LEFT RIGHT","change value")
+  item(rows,"SHIFT+LEFT","big step down")
+  item(rows,"SHIFT+RIGHT","big step up")
+  item(rows,"+ _","one step")
+  note(rows,"or keypad + -")
+  item(rows,"CTRL+LEFT","previous instrument")
+  item(rows,"CTRL+RIGHT","next instrument")
+  item(rows,"ENTER","assign to pattern")
+  item(rows,"letters","type the name")
+  note(rows,"on the name row, BACKSPACE")
+  note(rows,"deletes a letter")
+  if ty.sample then
+    item(rows,"TAB","sample view")
+    item(rows,"CTRL+O","load a sample")
+  elseif inst~=nil and inst.type==TYPE_OILCAN then
+    item(rows,"CTRL+O","load an .oilkit")
+  end
+  item(rows,"CTRL+M","mute track")
+  item(rows,"E2","select row")
+  item(rows,"E3","change value")
+  global_keys(rows)
+  return rows
+end
+
+-- the sample view (TAB on the Instrument screen; lib/sample.lua)
+function Help.sample_rows(melodic)
+  local rows={}
+  heading(rows,melodic and "melodic sample" or "drum sample")
+  item(rows,"LEFT RIGHT","move cursor")
+  item(rows,"SHIFT+LEFT","previous cursor")
+  item(rows,"SHIFT+RIGHT","next cursor")
+  item(rows,"UP DOWN","zoom")
+  note(rows,"or = and -")
+  item(rows,"SPACE","listen")
+  if not melodic then
+    item(rows,"ENTER","split here")
+    item(rows,"BACKSPACE","delete cursor")
+    item(rows,"CTRL+G","grid of slices")
+    note(rows,"as many as the slices field")
+    item(rows,"CTRL+D","detect onsets")
+    item(rows,"CTRL+S","save cursors")
+  else
+    item(rows,"ENTER","listen")
+  end
+  item(rows,"TAB","back to fields")
+  if not melodic then
+    item(rows,"E1","kick under slice")
+  end
+  item(rows,"E2","move cursor")
+  item(rows,"E3","zoom")
+  item(rows,"K2","next cursor")
+  item(rows,"K3","listen")
+  if not melodic then
+    item(rows,"K1+K3","detect onsets")
+  end
+  global_keys(rows)
+  return rows
+end
+
+-- the file picker (CTRL+O on the Instrument screen; lib/viewselect.lua)
+function Help.files_rows()
+  local rows={}
+  heading(rows,"load a sample")
+  item(rows,"UP DOWN","choose")
+  item(rows,"RIGHT","open folder / listen")
+  item(rows,"LEFT","up a folder")
+  note(rows,"or BACKSPACE")
+  item(rows,"ENTER","open folder / listen")
+  item(rows,"hold ENTER","load the sample")
+  item(rows,"CTRL+O","back to fields")
+  global_keys(rows)
+  return rows
+end
+
+function Help:open(rows,title)
+  self.rows=rows
+  self.title=title or "HELP"
+  self.top=1
+  self.on=true
+  self.h_down=true
+end
+
+function Help:close()
+  self.on=false
+end
+
+-- changing screens: forget the held H too
+function Help:reset()
+  self.on=false
+  self.h_down=false
+end
+
+function Help:scroll(d)
+  self.top=util.clamp(self.top+d,1,math.max(1,#self.rows-VISIBLE_ROWS+1))
+end
+
+-- keys while the page is up or H is still down. Returns true if the key was used here.
+function Help:keyboard(k,v)
+  local is_h=k=="H" or k:sub(-2)=="+H"
+  if is_h and v==0 then
+    self.h_down=false
+    self:close()
+    return true
+  end
+  if is_h and self.h_down then
+    return true -- key repeat of the H that opened the page
+  end
+  if not self.on then
+    return false
+  end
+  if v>0 and (k=="CTRL+UP" or k=="CTRL+DOWN") then
+    self:scroll(k=="CTRL+UP" and -1 or 1)
+  end
+  return true -- nothing reaches the screen while the page is up
+end
+
+function Help:redraw()
+  screen.level(0)
+  screen.rect(0,0,128,64)
+  screen.fill()
+  screen.level(7)
+  screen.rect(0,0,128,7)
+  screen.fill()
+  screen.level(0)
+  screen.move(1,6)
+  screen.text(self.title or "HELP")
+  screen.move(127,6)
+  screen.text_right("E2 scroll")
+
+  for i=self.top,math.min(#self.rows,self.top+VISIBLE_ROWS-1) do
+    local r=self.rows[i]
+    local y=8*(i-self.top+1)+7
+    if r.heading~=nil then
+      screen.level(3)
+      screen.move(1,y)
+      screen.text(r.heading)
+      local x=screen.text_extents(r.heading)+4
+      screen.rect(x,y-3,127-x,1)
+      screen.fill()
+    elseif r.note~=nil then
+      screen.level(3)
+      screen.move(8,y)
+      screen.text(r.note)
+    else
+      screen.level(15)
+      screen.move(2,y)
+      screen.text(r.key)
+      screen.level(6)
+      screen.move(2+math.max(10,screen.text_extents(r.key)+5),y)
+      screen.text(r.label)
+      screen.move(125,y)
+      screen.text_right(r.range)
+    end
+  end
+
+  -- scroll position, when the list is longer than the screen
+  if #self.rows>VISIBLE_ROWS then
+    local h=math.max(3,math.floor(56*VISIBLE_ROWS/#self.rows))
+    local y=8+math.floor((56-h)*(self.top-1)/(#self.rows-VISIBLE_ROWS))
+    screen.level(2)
+    screen.rect(127,y,1,h)
+    screen.fill()
+  end
+end
+
+return Help

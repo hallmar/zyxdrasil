@@ -13,6 +13,11 @@ function Tracker:init()
   self.mode="vterm" -- "vterm" or "sample"
 end
 
+-- the help page (hold CTRL+H): the shortcodes of this pattern's instrument
+function Tracker:help_rows()
+  return help_.pattern_rows(self:instrument()),"HELP pattern"
+end
+
 function Tracker:pattern()
   return patterns[track_patterns[TP_x][TP_y]]
 end

@@ -13,7 +13,7 @@ queue_marks = {}             -- SPACE on the Project screen: track -> marked row
 -- launch quantize, in pulses: when a queued pattern (or queued stop) takes over, like Ableton's global quantization.
 -- Boundaries count from when play was pressed. 24 pulses = 1 beat, 96 = 1 bar of 4/4.
 -- "pattern end": a playing track switches when its pattern ends; an idle track starts on the next 96.
-LAUNCH_QUANT_OPTIONS={"pattern end","none","6","12","24","48","96","192","384","768"}
+LAUNCH_QUANT_OPTIONS={"pattern end","none","6p","12p","24p","48p","96p","192p","384p","768p"}
 LAUNCH_QUANT_PULSES={96,1,6,12,24,48,96,192,384,768}
 LAUNCH_QUANT_DEFAULT=7 -- 96
 transport_pulse=0 -- pulses since play was pressed
@@ -69,27 +69,8 @@ function Project:init()
   self.meta_on=false
   self.norns_keyboard=0
 
-  params:add{type="binary",name="play",id="play",behavior="toggle",action=function(v) -- TODO: make this just one global param
-    -- reset the clocks if this is the first thing to play
-    if v==1 then
-      reset_clocks()
-      transport_pulse=0
-    end
-    for i=1,8 do 
-      -- reset tracks playing.
-      tracks[i].PlayIndex = 0 --start at the beginning of pattern!
-      tracks[i].CurrentPtn = tracks[i].PtnStart -- reset to start of island
-      if v==1 then
-        -- a fresh start: nothing left queued from before, the play count starts over
-        tracks[i].queuedRow=nil
-        tracks[i].queuedPtn=nil
-        tracks[i].play_count=0
-      end
-    end
-    check_reverb()
-  end}
-  params:add_option("launch_quant","launch quantize",LAUNCH_QUANT_OPTIONS,LAUNCH_QUANT_DEFAULT)
-
+  
+  
 
   local x_resolution = 13
   local y_resolution = 9
@@ -126,12 +107,13 @@ function Project:init()
 
 end
 
--- after any key the highlighted slot may have changed: refresh the follow params from its pattern
+-- the help page (hold CTRL+H): this screen's keys
+function Project:help_rows()
+  return help_.project_rows(),"HELP project"
+end
+
 function Project:keyboard(k,v)
   self:keyboard_inner(k,v)
-  if v==1 then
-    sync_follow_params()
-  end
 end
 
 function Project:keyboard_inner(k,v)
