@@ -34,6 +34,92 @@ function Project.clone_slot(t,row)
   end
   -- a parse error keeps its own message
 end
+-- a pattern number exists when it has text or sits in a slot (CTRL+LEFT/RIGHT step through these)
+local function pattern_exists(n)
+  return n>=1 and n<=255 and not pattern_.is_free(n)
+end
+
+-- CTRL+LEFT/RIGHT: the nearest existing pattern number before (d=-1) or after (d=1) n; nil if none
+function Project.step_pattern(n,d)
+  local m=n+d
+  while m>=1 and m<=255 do
+    if pattern_exists(m) then
+      return m
+    end
+    m=m+d
+  end
+end
+
+-- CTRL+LEFT/RIGHT on a slot: the previous or next existing pattern. An empty slot gets the last
+-- used one (or the first that exists). New patterns come from CTRL+SHIFT+RIGHT.
+function Project.browse_slot(t,row,d)
+  local cur=track_patterns[t][row]
+  local n
+  if cur==0 then
+    n=pattern_exists(last_pattern_no) and last_pattern_no or Project.step_pattern(0,1)
+  else
+    n=Project.step_pattern(cur,d)
+  end
+  if n==nil then
+    if cur==0 then
+      show_message("no patterns: CTRL+SHIFT+RIGHT")
+    else
+      show_message(d<0 and "no earlier pattern" or "no later pattern")
+    end
+    return
+  end
+  track_patterns[t][row]=n
+  tracks[t]:addPtn(n)
+  last_pattern_no=n
+end
+
+-- CTRL+SHIFT+RIGHT: a new empty pattern (lowest free number, fresh settings) in the slot. The
+-- pattern that was there stays wherever else it is placed.
+function Project.new_slot_pattern(t,row)
+  local n=pattern_.free_number()
+  if n==nil then
+    show_message("no free pattern")
+    return
+  end
+  patterns[n]=pattern_:new{id=n}
+  track_patterns[t][row]=n
+  last_pattern_no=n
+  show_message("new P"..hex2(n))
+end
+
+-- CTRL+SHIFT+BACKSPACE, twice within 2 seconds: the slot's pattern is deleted for good: it leaves
+-- every slot that holds it (those tracks stop or dequeue) and its number is free again. Its
+-- instrument stays.
+local delete_armed=nil -- {n=pattern, until=time} after the first press
+function Project.delete_slot_pattern(t,row)
+  local n=track_patterns[t][row]
+  if n==0 or patterns[n]==nil then
+    show_message("no pattern here")
+    return
+  end
+  if delete_armed==nil or delete_armed.n~=n or util.time()>delete_armed.until_time then
+    delete_armed={n=n,until_time=util.time()+2}
+    show_message("again: delete P"..hex2(n))
+    return
+  end
+  delete_armed=nil
+  local count=0
+  for i=1,8 do
+    for r,m in pairs(track_patterns[i] or {}) do
+      if m==n then
+        track_patterns[i][r]=0
+        tracks[i]:slot_cleared(r)
+        if queue_marks[i]==r then
+          queue_marks[i]=nil
+        end
+        count=count+1
+      end
+    end
+  end
+  patterns[n]=nil
+  show_message(string.format("deleted P%s (%d slot%s)",hex2(n),count,count==1 and "" or "s"))
+end
+
 NOTE_FADE_TIME=0.5 -- seconds a played note takes to fade out of the note column
 
 track_patterns = {}          -- create the matrix that maps patterns to tracks. Just a 2D array with ID numbers. 
@@ -172,25 +258,22 @@ function Project:keyboard_inner(k,v)
     do return end
   elseif k=="CTRL+LEFT" then
     if v==1 then
-      if track_patterns[TP_x][TP_y] > 1 then 
-            track_patterns[TP_x][TP_y] = track_patterns[TP_x][TP_y]-1
-            tracks[TP_x]:addPtn(track_patterns[TP_x][TP_y]) --actually assign the pattern
-      end
+      Project.browse_slot(TP_x,TP_y,-1)
     end
-    last_pattern_no = track_patterns[TP_x][TP_y]
     do return end
   elseif k=="CTRL+RIGHT" then
     if v==1 then
-      if(track_patterns[TP_x][TP_y] ~= 0) then
-            -- patterns run 01-FF (1-255)
-            track_patterns[TP_x][TP_y] = math.min(track_patterns[TP_x][TP_y]+1,255)
-            tracks[TP_x]:addPtn(track_patterns[TP_x][TP_y]) --actually assign the pattern
-        else
-            track_patterns[TP_x][TP_y] = last_pattern_no
-            tracks[TP_x]:addPtn(last_pattern_no) --assign whatever the last one was
-        end
-        last_pattern_no = track_patterns[TP_x][TP_y]
-        dprint("Pattern in proj: "..track_patterns[TP_x][TP_y])
+      Project.browse_slot(TP_x,TP_y,1)
+    end
+    do return end
+  elseif k=="CTRL+SHIFT+RIGHT" then
+    if v==1 then
+      Project.new_slot_pattern(TP_x,TP_y)
+    end
+    do return end
+  elseif k=="CTRL+SHIFT+BACKSPACE" then
+    if v==1 then
+      Project.delete_slot_pattern(TP_x,TP_y)
     end
     do return end
   elseif k=="BACKSPACE" then
