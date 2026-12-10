@@ -120,7 +120,7 @@ function Project:init()
     else
       gridmatrix_x[i] = gridmatrix_x[i-1] + x_resolution --create a new row
     end
-    print(gridmatrix_x[i])
+    dprint(gridmatrix_x[i])
   end
   for j=1,6 do
       if j == 1 then
@@ -190,7 +190,7 @@ function Project:keyboard_inner(k,v)
             tracks[TP_x]:addPtn(last_pattern_no) --assign whatever the last one was
         end
         last_pattern_no = track_patterns[TP_x][TP_y]
-        print("Pattern in proj: "..track_patterns[TP_x][TP_y])
+        dprint("Pattern in proj: "..track_patterns[TP_x][TP_y])
     end
     do return end
   elseif k=="BACKSPACE" then

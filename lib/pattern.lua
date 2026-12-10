@@ -160,7 +160,7 @@ function pattern:load_text(text)
 end
 
 function pattern:parse_tli()
-  print("parsing",self.id)
+  dprint("parsing",self.id)
   local text=self.states[STATE_VTERM]:get_text()
   local tli_parsed=nil
   -- drum and oilcan patterns are parsed as hex numbers, the rest as notes
@@ -191,7 +191,7 @@ function pattern:parse_tli()
       end
       if params.name_to_id[k]~=nil and params.id_to_name[t..id]~=nil then
         local ok,err=pcall(function()
-          print("setting "..t..id.." = "..v)
+          dprint("setting "..t..id.." = "..v)
           params:set(t..id,v)
         end)
         if not ok then
@@ -199,7 +199,7 @@ function pattern:parse_tli()
         end
       elseif params.id_to_name[k]~=nil then
         local ok,err=pcall(function()
-          print("setting "..k.." = "..v)
+          dprint("setting "..k.." = "..v)
           params:set(k,v)
         end)
         if not ok then
@@ -207,7 +207,7 @@ function pattern:parse_tli()
         end
       elseif params.id_to_name[t..k]~=nil then
         local ok,err=pcall(function()
-          print("setting "..t..k.." = "..v)
+          dprint("setting "..t..k.." = "..v)
           params:set(t..k,v)
         end)
         if not ok then

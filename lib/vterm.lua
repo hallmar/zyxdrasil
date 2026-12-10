@@ -51,7 +51,7 @@ function VTerm:cursor_insert(s)
   local row=self.cursor.row
   local col=self.cursor.col
   if s=="\n" then
-    print("enter")
+    dprint("enter")
     local lines={}
     for i,line in ipairs(self.lines) do
       if i==row then
@@ -486,7 +486,7 @@ function VTerm:keyboard(k,v)
       upper=true
     elseif #k>1 then
       unknown=true
-      print("vterm: unknown character: "..k)
+      dprint("vterm: unknown character: "..k)
     end
     if not unknown then
       self:cursor_insert(upper and k or string.lower(k))

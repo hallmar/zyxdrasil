@@ -1,5 +1,7 @@
 MxSamplesZyx {
 
+	classvar <>debug=false; // the engine's debug switch: print what happens per note
+
 	var server;
 	var maxSamples;
 
@@ -42,7 +44,7 @@ MxSamplesZyx {
 					});
 				});
 				if (diskMB>100.0,{
-					("current mb usage: "++diskMB).postln;
+					if (debug,{ ("current mb usage: "++diskMB).postln; });
 					ins.keysValuesDo({arg k, val;
 						val.garbageCollect;
 					});	
@@ -55,11 +57,11 @@ MxSamplesZyx {
 	}
 
 	note {
-		arg folder,note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay;
+		arg folder,note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice;
 		if (ins.at(folder).isNil,{
 			ins.put(folder,MxSamplesZyxclades(server,folder,maxSamples,busCompressible,busNotCompressible,busCompressing,busReverb,busTape,busDelay));
 		});
-		ins.at(folder).noteOn(note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay);
+		ins.at(folder).noteOn(note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice);
 	}
 
 	free {
