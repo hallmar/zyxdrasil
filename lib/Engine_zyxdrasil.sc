@@ -393,8 +393,8 @@ Engine_zyxdrasil : CroneEngine {
             LocalOut.ar(local*Lag.kr(feedback,1));
 
 
-            snd= Balance2.ar(local[0],local[1],pan);
-            snd=snd+(SinOsc.kr(0.123,Rand(0,3)).range(0.2,1.0)*bass*sub);
+            snd= Balance2.ar(local[0],local[1],Lag.kr(pan,0.01));
+            snd=snd+(SinOsc.kr(0.123,Rand(0,3)).range(0.2,1.0)*bass*Lag.kr(sub,0.01));
 
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
@@ -529,7 +529,7 @@ Engine_zyxdrasil : CroneEngine {
             bass = Pan2.ar(bass,LFTri.kr(1/6.12).range(-0.2,0.2));
             bass = HPF.ar(bass,20);
             bass = LPF.ar(bass,SinOsc.kr(0.1).range(2,5)*basshz);
-            snd=snd+(SinOsc.kr(0.123).range(0.2,1.0)*bass*sub);
+            snd=snd+(SinOsc.kr(0.123).range(0.2,1.0)*bass*Lag.kr(sub,0.01));
 
             snd = Balance2.ar(snd[0],snd[1],Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 8;
@@ -551,6 +551,7 @@ Engine_zyxdrasil : CroneEngine {
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
             hz=(Lag.kr(hz,0.001).cpsmidi + bend).midicps;
             env=EnvGen.ar(Env.adsr(attack,0,1.0,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
+            env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             mix=LinLin.kr(mod4,-1,1,0.01,0.4);
 
             // Basic tone is a SinOsc
@@ -592,6 +593,7 @@ Engine_zyxdrasil : CroneEngine {
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
             hz=Lag.kr(hz,0.001);
             env=EnvGen.ar(Env.adsr(attack,0,1.0,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
+            env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
 
             tuning=LinLin.kr(Clip.kr(mod4),0,1,0,1);
             snd=MdaPiano.ar(
@@ -822,13 +824,13 @@ Engine_zyxdrasil : CroneEngine {
         //2. it saves some cpu power by not defining and running 3 filters at a time. Instead its 1 filter for lpg and 2 for ASR
         SynthDef("passersby_asr",{
 
-           arg out=0,gate=1, killGate, duration=600, hz = 220, lasthz = 220, pitchBendRatio = 1, glide = 0, fm1Ratio = 0.66, fm2Ratio = 3.3, fm1Amount = 0.0, fm2Amount = 0.0,
-            vel = 0.7, pressure = 0, timbre = 0, waveShape = 0, waveFolds = 0, envType = 0, attack = 0.04, peak = 10000, decay=0.2,sustain=0.9,release=5, amp = 1, pan=0,
+           arg gate=1, duration=600, hz = 220, lasthz = 220, pitchBendRatio = 1, glide = 0, fm1Ratio = 0.66, fm2Ratio = 3.3, fm1Amount = 0.0, fm2Amount = 0.0,
+            waveFolds = 0, attack = 0.04, peak = 10000, release=5, amp = 1, pan=0,
             auxEnvAmt=0,auxEnvRel=40,auxEnvFold=0,auxEnvfm1=0,auxEnvfm2=0,auxEnvhz=0;
             
-            var i_nyquist = SampleRate.ir * 0.5, snd, controlLag = 0.005, i_numHarmonics = 44,
+            var snd, controlLag = 0.01,
             modFreq, mod1, mod2, mod1Index, mod2Index, mod1Freq, mod2Freq, sinOsc,
-            filterEnvVel, filterEnvLow, lpgEnvelope, lpgEnvelope2, lpgSignal, asrEnvelope, asrEnvelope2, asrFilterFreq, asrSignal, killEnvelope, maxDecay = 8,auxEnvelope;
+            filterEnvLow, asrEnvelope, asrFilterFreq, asrSignal, auxEnvelope;
 
 
             // Lag inputs
@@ -839,12 +841,13 @@ Engine_zyxdrasil : CroneEngine {
             fm1Amount = Lag.kr(fm1Amount.squared, controlLag);
             fm2Amount = Lag.kr(fm2Amount.squared, controlLag);
 
-            vel = Lag.kr(vel, controlLag);
-            waveShape = Lag.kr(waveShape, controlLag);
             waveFolds = Lag.kr(waveFolds, controlLag);
-            attack = Lag.kr(attack, controlLag);
             peak = Lag.kr(peak, controlLag);
-            decay = Lag.kr(decay, controlLag);
+            auxEnvAmt = Lag.kr(auxEnvAmt, controlLag);
+            auxEnvFold = Lag.kr(auxEnvFold, controlLag);
+            auxEnvfm1 = Lag.kr(auxEnvfm1, controlLag);
+            auxEnvfm2 = Lag.kr(auxEnvfm2, controlLag);
+            auxEnvhz = Lag.kr(auxEnvhz, controlLag);
 
             //routable auxiliary envelope :)
             auxEnvelope = EnvGen.ar(envelope: Env.new(levels: [0, 1, 0], times: [0.003, auxEnvRel], curve: [4, -20]), gate: (gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))));
@@ -864,11 +867,10 @@ Engine_zyxdrasil : CroneEngine {
 
             // Sine and triangle
             sinOsc = SinOsc.ar(freq: modFreq, phase: 0, mul: 0.5);
-            //removed tri and saw, took too much cpu power and caused issues :(
 
             
 			// Fold
-			snd = Fold.ar(in: sinOsc * (1 + (timbre * 0.5) + (waveFolds * 2)), lo: -0.5, hi: 0.5);
+			snd = Fold.ar(in: sinOsc * (1 + (waveFolds * 2)), lo: -0.5, hi: 0.5);
 
 			// Hack away some aliasing
 			snd = LPF.ar(in: snd, freq: 12000);
@@ -877,25 +879,19 @@ Engine_zyxdrasil : CroneEngine {
 			snd = snd + PinkNoise.ar(mul: 0.003);
 
 			// LPG
-			filterEnvVel = vel.linlin(0, 1, 0.5, 1);
-            filterEnvVel = 1; //default velocity to 100% for now
-			filterEnvLow = (peak * filterEnvVel).min(300); 
+            filterEnvLow = peak.min(300);
 
             asrEnvelope = EnvGen.ar(envelope: Env.asr(attackTime: attack, sustainLevel: 1, releaseTime: release, curve: -4), gate: (gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
-            asrFilterFreq = asrEnvelope.linlin(0, 1, filterEnvLow, peak * filterEnvVel);
+            asrFilterFreq = asrEnvelope.linlin(0, 1, filterEnvLow, peak);
 
             asrSignal = RLPF.ar(in: snd, freq: asrFilterFreq, rq: 0.95);
             asrSignal = RLPF.ar(in: asrSignal, freq: asrFilterFreq, rq: 0.95);
 
-            asrEnvelope2 = EnvGen.ar(envelope: Env.asr(attackTime: attack, sustainLevel: 1, releaseTime: release, curve: -4), gate: (gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2); 
-
-            asrSignal = asrSignal * asrEnvelope2; 
+            asrSignal = asrSignal * asrEnvelope; 
 
             
 			snd = asrSignal;
             snd = snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
-			// Saturation amp
-			//snd = tanh(snd * pressure.linlin(0, 1, 1.5, 3) * amp).softclip; //this took up cpu power as well, I guess calculating tanh is expensive :(
             snd = snd*amp/2;
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
 
@@ -912,13 +908,13 @@ Engine_zyxdrasil : CroneEngine {
 
         SynthDef("passersby_lpg",{
 
-            arg out=0,gate=1, killGate, duration=600, hz = 220, lasthz = 220, pitchBendRatio = 1, glide = 0, fm1Ratio = 0.66, fm2Ratio = 3.3, fm1Amount = 0.0, fm2Amount = 0.0,
-            vel = 0.7, pressure = 0, timbre = 0, waveShape = 0, waveFolds = 0, envType = 0, attack = 0.04, peak = 10000, decay=0.2,sustain=0.9,release=5, amp = 1, pan=0,
+            arg gate=1, duration=600, hz = 220, lasthz = 220, pitchBendRatio = 1, glide = 0, fm1Ratio = 0.66, fm2Ratio = 3.3, fm1Amount = 0.0, fm2Amount = 0.0,
+            waveFolds = 0, attack = 0.04, peak = 10000, release=5, amp = 1, pan=0,
             auxEnvAmt=0,auxEnvRel=40,auxEnvFold=0,auxEnvfm1=0,auxEnvfm2=0,auxEnvhz=0;
             
-            var i_nyquist = SampleRate.ir * 0.5, snd, controlLag = 0.005, i_numHarmonics = 44,
+            var snd, controlLag = 0.01,
             modFreq, mod1, mod2, mod1Index, mod2Index, mod1Freq, mod2Freq, sinOsc,
-            filterEnvVel, filterEnvLow, lpgEnvelope, lpgEnvelope2, lpgSignal, asrEnvelope, asrEnvelope2, asrFilterFreq, asrSignal, killEnvelope, maxDecay = 8,auxEnvelope;
+            filterEnvLow, lpgEnvelope, lpgEnvelope2, lpgSignal, auxEnvelope;
 
 
             // Lag inputs
@@ -929,12 +925,13 @@ Engine_zyxdrasil : CroneEngine {
             fm1Amount = Lag.kr(fm1Amount.squared, controlLag);
             fm2Amount = Lag.kr(fm2Amount.squared, controlLag);
 
-            vel = Lag.kr(vel, controlLag);
-            waveShape = Lag.kr(waveShape, controlLag);
             waveFolds = Lag.kr(waveFolds, controlLag);
-            attack = Lag.kr(attack, controlLag);
             peak = Lag.kr(peak, controlLag);
-            decay = Lag.kr(decay, controlLag);
+            auxEnvAmt = Lag.kr(auxEnvAmt, controlLag);
+            auxEnvFold = Lag.kr(auxEnvFold, controlLag);
+            auxEnvfm1 = Lag.kr(auxEnvfm1, controlLag);
+            auxEnvfm2 = Lag.kr(auxEnvfm2, controlLag);
+            auxEnvhz = Lag.kr(auxEnvhz, controlLag);
 
             //routable auxiliary envelope :)
             auxEnvelope = EnvGen.ar(envelope: Env.new(levels: [0, 1, 0], times: [0.003, auxEnvRel], curve: [4, -20]), gate: (gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))));
@@ -954,11 +951,9 @@ Engine_zyxdrasil : CroneEngine {
         
             // Sine and triangle
             sinOsc = SinOsc.ar(freq: modFreq, phase: 0, mul: 0.5);
-
-            //removed tri and saw, took too much cpu power and caused issues :(
             
 			// Fold
-			snd = Fold.ar(in: sinOsc * (1 + (timbre * 0.5) + (waveFolds * 2)), lo: -0.5, hi: 0.5);
+			snd = Fold.ar(in: sinOsc * (1 + (waveFolds * 2)), lo: -0.5, hi: 0.5);
 
 			// Hack away some aliasing
 			snd = LPF.ar(in: snd, freq: 12000);
@@ -967,21 +962,17 @@ Engine_zyxdrasil : CroneEngine {
 			snd = snd + PinkNoise.ar(mul: 0.003);
 
 			// LPG
-			filterEnvVel = vel.linlin(0, 1, 0.5, 1);
-            filterEnvVel = 1; //default velocity to 100% for now
-			filterEnvLow = (peak * filterEnvVel).min(300); 
+            filterEnvLow = peak.min(300);
 
             lpgEnvelope= EnvGen.ar(envelope: Env.new(levels: [0, 1, 0], times: [0.003, release], curve: [4, -20]), gate: (gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             lpgEnvelope2=EnvGen.ar(envelope: Env.new(levels: [0, 1, 0], times: [0.002, release], curve: [4, -10]), gate: (gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
 
-            lpgSignal = RLPF.ar(in: snd, freq: lpgEnvelope.linlin(0, 1, filterEnvLow, peak * filterEnvVel), rq: 0.9);
+            lpgSignal = RLPF.ar(in: snd, freq: lpgEnvelope.linlin(0, 1, filterEnvLow, peak), rq: 0.9);
             lpgSignal = lpgSignal * lpgEnvelope2;  
             
 
 			snd = lpgSignal;
             snd = snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
-			// Saturation amp
-			//snd = tanh(snd * pressure.linlin(0, 1, 1.5, 3) * amp).softclip; //this took up cpu power as well, I guess calculating tanh is expensive :(
             snd = snd*amp/2;
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
 
@@ -999,8 +990,8 @@ Engine_zyxdrasil : CroneEngine {
 
 
         SynthDef("oilcan",{
-            arg  out = 0, lpf=18000, duration= 10, freq = 91, atk = 0, fb = 5, sweep_time = 1, sweep_ix = 0.05, mod_ratio = 1.1, 
-            mod_rel = 70, mod_ix = 0.01, car_rel = 0.3, fold = 0, gain = 1, routing = 0, gate = 1,pan=0, level=1;
+            arg lpf=18000, duration= 10, freq = 91, atk = 0, fb = 5, sweep_time = 1, sweep_ix = 0.05, mod_ratio = 1.1, 
+            mod_rel = 70, mod_ix = 0.01, car_rel = 0.3, fold = 0, gain = 1, routing = 0, gate = 1,pan=0;
             var headroom = 0.7, car_env, mod_env, sweep_env, pitch, mod, car, snd;
 
             car_env = EnvGen.ar(Env.perc(atk,car_rel), doneAction: 2, gate: (gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))));
@@ -1024,6 +1015,7 @@ Engine_zyxdrasil : CroneEngine {
 
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
             snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            Out.ar(\outtrack.kr(0),snd); // the Mixer screen's meter
             Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
             Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
             Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
@@ -1213,21 +1205,6 @@ Engine_zyxdrasil : CroneEngine {
             Out.ar(outBus,snd*EnvGen.ar(Env.new([0,1],[1])));
         }).send(context.server);
 
-        SynthDef(\pad0, {
-            var snd;
-            snd = Saw.ar(\freq.kr(440) * ((-3..3) * 0.05).midiratio * [1, 2, 1, 4, 1, 2, 1]);
-            snd = RLPF.ar(snd, LFNoise2.kr(0.3 ! snd.size).linexp(-1, 1, 100, 8000), 0.3);
-            snd = Splay.ar(snd);
-            snd = Pan2.ar(snd,\pan.kr(0));
-            snd = LPF.ar(snd,\lpf.kr(18000));
-            snd = snd * EnvGen.ar(Env.asr(\attack.kr(0.5), 1.0, \release.kr(0.5)),\gate.kr(1) * ToggleFF.kr(1-TDelay.kr(DC.kr(1),\duration.kr(1))),doneAction:2);
-            snd = snd * -30.dbamp * \amp.kr(1);
-            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
-            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
-            Out.ar(\out.kr(0), (1-\sendreverb.kr(0,0.05))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
-        }).send(context.server);
-
         SynthDef(\pad1, {
             var snd;
             snd = SawDPW.ar(\freq.kr(440) * ((-3..2) * 0.05).midiratio * [1, 2, 1, 4, 1, 2]);
@@ -1245,20 +1222,6 @@ Engine_zyxdrasil : CroneEngine {
             Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);
             Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);
             Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
-        }).send(context.server);
-
-        SynthDef(\pad2,{
-            var snd;
-            snd = CombC.ar(PinkNoise.ar * -10.dbamp, \freq.kr(440).reciprocal, \freq.kr(440).reciprocal, 2.0);
-            snd = snd ! 2;
-            snd = LeakDC.ar(snd);
-            snd = snd * EnvGen.ar(Env.asr(\attack.kr(0.5), 1.0, \release.kr(0.5)),\gate.kr(1) * ToggleFF.kr(1-TDelay.kr(DC.kr(1),\duration.kr(1))),doneAction:2);
-            snd = Balance2.ar(snd[0], snd[1], \pan.kr(0));
-            snd = snd * -50.dbamp * \amp.kr(1);
-            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
-            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
-            Out.ar(\out.kr(0), (1-\sendreverb.kr(0,0.05))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).send(context.server);
 
         SynthDef("reverb0", {
@@ -1390,7 +1353,7 @@ Engine_zyxdrasil : CroneEngine {
             var snd,snd2;
             var snd_pos = Phasor.ar(
                 trig: Impulse.kr(0),
-                rate: rate * BufRateScale.ir(buf),
+                rate: Lag.kr(rate,0.01) * BufRateScale.ir(buf), // live rate glides
                 resetPos: pos / BufDur.ir(buf) * BufFrames.ir(buf),
                 end: BufFrames.ir(buf),
             );
@@ -1434,7 +1397,7 @@ Engine_zyxdrasil : CroneEngine {
             var snd,snd2;
             var snd_pos = Phasor.ar(
                 trig: Impulse.kr(0),
-                rate: rate * BufRateScale.ir(buf),
+                rate: Lag.kr(rate,0.01) * BufRateScale.ir(buf), // live rate glides
                 resetPos: pos / BufDur.ir(buf) * BufFrames.ir(buf),
                 end: BufFrames.ir(buf),
             );
@@ -1922,7 +1885,7 @@ Engine_zyxdrasil : CroneEngine {
             var pan=msg[5];
             var attack=msg[6];
             var decay=msg[7];
-            var waveShape=msg[8];
+            // msg[8]: wave shape, unused
             var waveFolds=msg[9];
             var fm1Ratio=msg[10];
             var fm2Ratio=msg[11];
@@ -1969,7 +1932,6 @@ Engine_zyxdrasil : CroneEngine {
                 });
             });
             syn=Synth.new(synth,[
-                envType: envType,
                 hz: note.midicps,
                 lasthz: lastnote.midicps,
                 amp: amp.dbamp,
@@ -1978,7 +1940,6 @@ Engine_zyxdrasil : CroneEngine {
                 attack: attack,
                 release: decay,
                 gate_release: decay,
-                waveShape: waveShape,
                 waveFolds: waveFolds,
                 fm1Ratio: fm1Ratio,
                 fm2Ratio: fm2Ratio,
@@ -2016,7 +1977,6 @@ Engine_zyxdrasil : CroneEngine {
                             syn.set("gate_release",monophonic_release+0.05);
                             syn.set("gate_done",1);
                             syn=Synth.new(synth, this.withLive(id,[
-                                envType: envType,
                                 hz: note.midicps,
                                 lasthz: lastnote.midicps,
                                 amp: amp.dbamp,
@@ -2025,7 +1985,6 @@ Engine_zyxdrasil : CroneEngine {
                                 attack: attack,
                                 release: decay,
                                 gate_release: decay,
-                                waveShape: waveShape,
                                 waveFolds: waveFolds,
                                 fm1Ratio: fm1Ratio,
                                 fm2Ratio: fm2Ratio,
@@ -2078,7 +2037,7 @@ Engine_zyxdrasil : CroneEngine {
             var routing=msg[12];
             var pan=msg[13];
             var headroom=msg[14];
-            var level=msg[15];
+            // msg[15]: level, unused
             var duration=msg[16];
             var sendCompressible=msg[17];
             var sendCompressing=msg[18];
@@ -2119,7 +2078,6 @@ Engine_zyxdrasil : CroneEngine {
                 mod_ix: mod_ix,
                 fold: fold,
                 routing: routing,
-                level: level,
                 lpf:lpf,
                 decimate: decimate,
                 duration: (duration / (retrig + 1)),
@@ -2159,7 +2117,6 @@ Engine_zyxdrasil : CroneEngine {
                                 mod_ix: mod_ix,
                                 fold: fold,
                                 routing: routing,
-                                level: level,
                                 lpf: lpf,
                                 decimate: decimate,
                                 duration: (duration / (retrig + 1)),

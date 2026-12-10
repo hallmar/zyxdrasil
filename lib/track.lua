@@ -25,14 +25,20 @@ local function with_compression(m)
   m.compressible=arg_fn("compressible")
   return m
 end
+-- release: an envelope reads its release time when the note lets go, so a change while a note is
+-- held still applies to it (types whose release starts at note off)
+local function with_release(m)
+  m.release=arg_fn("release",function(v) return v/1000 end)
+  return m
+end
 local LIVE={
-  [TYPE_MXSYNTHS]=with_compression(with_common{
+  [TYPE_MXSYNTHS]=with_release(with_compression(with_common{
     filter=arg_fn("lpf",hz),
     mod1=arg_fn("mod1"),mod2=arg_fn("mod2"),mod3=arg_fn("mod3"),mod4=arg_fn("mod4"),
     db_sub=arg_fn("sub",util.dbamp),
-  }),
-  [TYPE_INFINITEPAD]=with_compression(with_common{}), -- its filter sweep is set when the note starts
-  [TYPE_ZASSERSBY]=with_common{
+  })),
+  [TYPE_INFINITEPAD]=with_release(with_compression(with_common{})), -- its filter sweep is set when the note starts
+  [TYPE_ZASSERSBY]=with_release(with_common{
     wavefold=arg_fn("waveFolds"),
     fm_low=arg_fn("fm1Amount"),fm_high=arg_fn("fm2Amount"),
     fm_low_ratio=arg_fn("fm1Ratio"),fm_high_ratio=arg_fn("fm2Ratio"),
@@ -41,16 +47,16 @@ local LIVE={
     aux_dest=function(t,v)
       return {{"auxEnvFold",v==1 and 1 or 0},{"auxEnvfm1",v==2 and 1 or 0},{"auxEnvfm2",v==3 and 1 or 0},{"auxEnvhz",v==4 and 1 or 0}}
     end,
-  },
+  }), -- release: ASR envelope only, the LPG one starts its decay right away
   [TYPE_OILCAN]=with_common{
     filter=arg_fn("lpf",hz),
     decimate=arg_fn("decimate"),
   },
-  [TYPE_MELODIC]=with_compression(with_common{
+  [TYPE_MELODIC]=with_release(with_compression(with_common{
     filter=arg_fn("filter",hz),
     drive=arg_fn("drive"),
-  }),
-  [TYPE_DRUM]=with_compression(with_common{
+  })),
+  [TYPE_DRUM]=with_release(with_compression(with_common{
     filter=arg_fn("filter",hz),
     drive=arg_fn("drive"),
     compression=arg_fn("compression"),
@@ -59,8 +65,8 @@ local LIVE={
     rate=function(t,v)
       return {{"rate",clock.get_tempo()/t:val("bpm")*v*2^(params:get(t.id.."pitch")/12)/(1+t:val("stretch"))}}
     end,
-  }),
-  [TYPE_MXSAMPLES]=with_compression(with_common{}),
+  })),
+  [TYPE_MXSAMPLES]=with_release(with_compression(with_common{})),
 }
 local LIVE_GAP=0.02 -- seconds between two sends of one engine arg; the last value always gets there
 -- types whose notes are held in the engine and released with engine.note_off(track, note)
