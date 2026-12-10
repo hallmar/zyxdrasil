@@ -66,6 +66,12 @@ function clade:inst()
   return get_instrument(self.inst_n)
 end
 
+-- reads the shown instrument's values (for schema.label_for, format_for and unused)
+function clade:getter()
+  local inst=self:inst()
+  return function(field) return instrument_.value(inst,field) end
+end
+
 function clade:assigned()
   return self.target~=nil and self.target.instrument==self.inst_n
 end
@@ -78,8 +84,11 @@ function clade:rows()
   if ty.sample then
     table.insert(rows,{kind="sample",label="sample"})
   end
+  local get=self:getter()
   for _,field in ipairs(ty.fields) do
-    table.insert(rows,{kind="field",field=field})
+    if not schema.unused(inst.type,get,field) then
+      table.insert(rows,{kind="field",field=field})
+    end
     if ty.timbres and field=="volume" then
       table.insert(rows,{kind="timbre",label="timbre"})
       table.insert(rows,{kind="action",label="preview timbre",value="RIGHT",fn=function()
@@ -117,8 +126,7 @@ function clade:row_label(r)
     return r.label
   end
   local inst=self:inst()
-  local f=schema.field(r.field)
-  local label=f~=nil and f.label or r.field
+  local label=schema.label_for(inst.type,self:getter(),r.field)
   local letters=schema.shortcode_letters(inst.type,r.field)
   if letters~=nil then
     label=label.." ("..table.concat(letters,",")..")"
@@ -148,9 +156,8 @@ function clade:row_sounding(r)
   if v==nil then
     return nil
   end
-  local f=schema.field(r.field)
-  local sounding=schema.format(f,v)
-  if sounding==schema.format(f,instrument_.value(inst,r.field)) then
+  local sounding=schema.format_for(inst.type,self:getter(),r.field,v)
+  if sounding==schema.format_for(inst.type,self:getter(),r.field,instrument_.value(inst,r.field)) then
     return nil
   end
   return sounding
@@ -183,7 +190,7 @@ function clade:row_value(r)
     end
     return "CTRL+O loads"
   elseif r.kind=="field" then
-    return schema.format(schema.field(r.field),instrument_.value(inst,r.field))
+    return schema.format_for(inst.type,self:getter(),r.field,instrument_.value(inst,r.field))
   elseif r.kind=="timbre" then
     return tostring(self.timbre)
   elseif r.kind=="knob_field" then
@@ -191,23 +198,24 @@ function clade:row_value(r)
     if a==nil or a.field==nil then
       return "none"
     end
-    local f=schema.field(a.field)
-    return f~=nil and f.label or a.field
+    return schema.label_for(inst.type,self:getter(),a.field)
   elseif r.kind=="knob_min" or r.kind=="knob_max" then
     local a=inst.knobs[r.k]
-    local f=schema.field(a.field)
-    return schema.format(f,r.kind=="knob_min" and a.min or a.max)
+    return schema.format_for(inst.type,self:getter(),a.field,r.kind=="knob_min" and a.min or a.max)
   elseif r.kind=="action" then
     return r.value or ""
   end
   return ""
 end
 
--- the fields a knob can control: every field of the type
+-- the fields a knob can control: every field of the type the instrument uses
 function clade:knob_choices()
   local choices={"none"}
+  local get=self:getter()
   for _,name in ipairs(schema.field_names(self:inst().type)) do
-    table.insert(choices,name)
+    if not schema.unused(self:inst().type,get,name) then
+      table.insert(choices,name)
+    end
   end
   return choices
 end
@@ -381,8 +389,31 @@ function clade:help_rows()
   return help_.instrument_rows(inst),"HELP instrument"
 end
 
+-- CTRL+SHIFT+C: copy the shown instrument to the lowest free number and show the copy (not
+-- assigned: ENTER does that)
+function clade:clone()
+  local inst=self:inst()
+  local n=instrument_.free_number()
+  if n==nil then
+    show_message("no free instrument")
+    return
+  end
+  instrument_.clone(inst,n)
+  self.inst_n=n
+  self.timbre=1
+  self:select_row(0)
+  show_message(string.format("cloned I%s > I%s",instrument_.hex(inst.id),instrument_.hex(n)))
+end
+
 function clade:keyboard(k,v)
   local inst=self:inst()
+  if k=="CTRL+SHIFT+C" then
+    -- on the fields and the LFO page only
+    if v==1 and (self.mode=="fields" or self.mode=="lfo") then
+      self:clone()
+    end
+    return
+  end
   if self.mode=="lfo" and k~="CTRL+M" then
     if not lfo_.has_lfos(inst.type) then
       self.mode="fields"

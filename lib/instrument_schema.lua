@@ -5,7 +5,7 @@
 local Schema={}
 
 TYPE_MXSYNTHS=1
-TYPE_DX7=2 -- dropped, number kept so the others don't move
+TYPE_EINRADDA=2 -- a small mono-style subtractive synth (was dx7, dropped; old dx7 saves load as it)
 TYPE_INFINITEPAD=3
 TYPE_ZASSERSBY=4
 TYPE_OILCAN=5
@@ -24,6 +24,8 @@ local function pct(v) return string.format("%d%%",util.round(100*v)) end
 local function note_name(v) return musicutil.note_num_to_name(math.floor(v),true) end
 local function ms(v) return string.format("%d ms",math.floor(v)) end
 local function num2(v) return string.format("%.2f",v) end
+-- mod 1-4 are stored -1..1 and shown 0-100 % (50 % = the middle, like the j shortcode)
+local function modpct(v) return string.format("%d%%",util.round((v+1)*50)) end
 
 Schema.mx_synths={"polyperc","synthy","casio","icarus","epiano","toshiya","malone","kalimba","mdapiano","dreadpiano","aaaaaa","triangles","bigbass","supersaw"}
 
@@ -54,10 +56,10 @@ Schema.fields={
   swell={label="swell",min=0.1,max=2,step=0.01,default=1,fmt=pct},
   mx_sample={label="sample set",kind="option",options=function() return mx_sample_options or {"none"} end,default=1},
   mx_synths={label="synth",kind="option",options=Schema.mx_synths,default=1},
-  mod1={label="mod 1",min=-1,max=1,step=0.01,default=0,fmt=num2},
-  mod2={label="mod 2",min=-1,max=1,step=0.01,default=0,fmt=num2},
-  mod3={label="mod 3",min=-1,max=1,step=0.01,default=0,fmt=num2},
-  mod4={label="mod 4",min=-1,max=1,step=0.01,default=0,fmt=num2},
+  mod1={label="mod 1",min=-1,max=1,step=0.02,default=0,fmt=modpct},
+  mod2={label="mod 2",min=-1,max=1,step=0.02,default=0,fmt=modpct},
+  mod3={label="mod 3",min=-1,max=1,step=0.02,default=0,fmt=modpct},
+  mod4={label="mod 4",min=-1,max=1,step=0.02,default=0,fmt=modpct},
   db_sub={label="sub volume",min=-48,max=12,step=0.1,default=-6,fmt=function(v) return string.format("%.1f dB",v) end},
   glide={label="glide",min=0,max=1000,step=1,default=0,fmt=ms},
   envelope_type={label="envelope type",kind="option",options={"lpg","sustain"},default=1},
@@ -72,6 +74,21 @@ Schema.fields={
   aux_env={label="aux envelope",min=0,max=1,step=0.01,default=0,fmt=num2},
   aux_release={label="aux decay",min=5,max=2000,step=5,default=200,exp=true,fmt=ms},
   oil_release={label="release macro",min=0,max=5,step=0.01,default=1,fmt=function(v) return string.format("%.2fx",v) end},
+  -- bend: a live pitch offset (einradda, zassersby), for small bends and vibrato through the LFOs
+  bend={label="bend",min=-2,max=2,step=0.01,default=0,fmt=function(v) return string.format("%+.2f st",v) end},
+  -- einradda: saw, pulse, sub and noise into a 4-pole ladder filter, one ADSR for filter and amp
+  ein_range={label="range",kind="option",options={"16'","8'","4'","2'"},default=2},
+  ein_saw={label="saw",min=0,max=1,step=0.01,default=1,fmt=pct},
+  ein_pulse={label="pulse",min=0,max=1,step=0.01,default=0,fmt=pct},
+  ein_pw={label="pulse width",min=0.05,max=0.5,step=0.01,default=0.5,fmt=pct},
+  ein_sub={label="sub",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  ein_sub_type={label="sub type",kind="option",options={"-1 oct","-2 oct","-2 oct 25%"},default=1},
+  ein_noise={label="noise",min=0,max=1,step=0.01,default=0,fmt=pct},
+  ein_res={label="resonance",min=0,max=1,step=0.01,default=0.3,fmt=pct},
+  ein_env={label="env amount",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  ein_keyfollow={label="key follow",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  ein_decay={label="decay",min=5,max=4000,step=5,default=300,exp=true,fmt=ms},
+  ein_sustain={label="sustain",min=0,max=1,step=0.01,default=0.4,fmt=pct},
   crow_type={label="outputs",kind="option",options={"1+2","3+4"},default=1},
   crow_gate={label="2nd output",kind="option",options={"envelope","gate"},default=2},
   crow_sustain={label="sustain",min=0,max=10,step=0.1,default=10,fmt=function(v) return string.format("%.1f V",v) end},
@@ -105,10 +122,12 @@ end
 
 -- types, in screen order. Every type starts with volume. knobs are the default knob fields 1-4.
 Schema.types={
-  [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","mod1","mod2","release"}},
+  [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","bend","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","mod1","mod2","release"}},
   -- defaults: this type's own defaults where they differ from the field's (pads were always compressed)
   [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"swell","filter","attack","release"},defaults={compressible=1}},
-  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","gate_note","monophonic_release","pan","send_reverb","send_delay"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
+  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","send_reverb","send_delay"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
+  -- mono out of the box (mono release); mono release 0 lets notes overlap, so chords play
+  [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
   [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay"},knobs={"oil_release","decimate","filter","pan"}},
   [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","filter","drive","attack","release","monophonic_release","gate_note","gate","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","drive","attack","release"}},
   [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"attack","release","pan","send_reverb"}},
@@ -118,7 +137,79 @@ Schema.types={
   [TYPE_JF]={name="jf",fields={"volume"},knobs={}},
   [TYPE_WSYN]={name="wsyn",fields={"volume"},knobs={}},
 }
-Schema.type_order={TYPE_MXSYNTHS,TYPE_INFINITEPAD,TYPE_ZASSERSBY,TYPE_OILCAN,TYPE_MELODIC,TYPE_MXSAMPLES,TYPE_DRUM,TYPE_CROW,TYPE_MIDI,TYPE_JF,TYPE_WSYN}
+Schema.type_order={TYPE_MXSYNTHS,TYPE_INFINITEPAD,TYPE_ZASSERSBY,TYPE_EINRADDA,TYPE_OILCAN,TYPE_MELODIC,TYPE_MXSAMPLES,TYPE_DRUM,TYPE_CROW,TYPE_MIDI,TYPE_JF,TYPE_WSYN}
+
+-- what mod 1-4 do in each mx.synths synth (the Instrument screen, knobs, LFO page and help show these
+-- names); false: the synth doesn't use it
+Schema.mx_mod_names={
+  polyperc={"pulse width","cutoff","drive","detune"},
+  synthy={"stereo","lowcut","resonance","detune"},
+  casio={"artifacts","phasing","resonance","detune"},
+  icarus={"feedback","delay time","pulse width","detune"},
+  epiano={"trem depth","tine mix","fm index","trem speed"},
+  toshiya={"detune","klank","lowcut","chorus"},
+  malone={"detune speed","filter","resonance","detune"},
+  kalimba={"stereo","vibrato rate","vibrato depth","tone mix"},
+  mdapiano={"stereo","vibrato rate","vibrato depth","tuning"},
+  dreadpiano={"string decay","noise tone","filter width","detune"},
+  aaaaaa={"voice","vowel","detune","resonance"},
+  triangles={"bellow","crush","detune","vibrato"},
+  bigbass={"distortion","lowcut","resonance","detune"},
+  supersaw={"mix",false,"resonance","detune"},
+}
+
+-- the mx.synths synth name an instrument plays; get(field) reads its values
+local function mx_synth(t,get)
+  if t~=TYPE_MXSYNTHS or get==nil then
+    return nil
+  end
+  return Schema.mx_synths[get("mx_synths")] or Schema.mx_synths[1]
+end
+local function mod_index(field)
+  return tonumber(string.match(field or "","^mod(%d)$"))
+end
+
+-- a field's label for an instrument of type t (get(field) reads its values): mod 1-4 of mx.synths
+-- take the synth's names
+function Schema.label_for(t,get,field)
+  local f=Schema.field(field)
+  local synth=mx_synth(t,get)
+  local m=mod_index(field)
+  if synth~=nil and m~=nil then
+    local names=Schema.mx_mod_names[synth]
+    if names~=nil and names[m] then
+      return names[m]
+    end
+  end
+  return f~=nil and f.label or field
+end
+
+-- true when the field does nothing for this instrument: the row is hidden, and knobs and LFOs
+-- don't offer it (supersaw's mod 2; mdapiano can't bend)
+function Schema.unused(t,get,field)
+  local synth=mx_synth(t,get)
+  if synth==nil then
+    return false
+  end
+  local m=mod_index(field)
+  if m~=nil then
+    local names=Schema.mx_mod_names[synth]
+    return names~=nil and names[m]==false
+  end
+  return field=="bend" and synth=="mdapiano"
+end
+
+-- a value as text for this instrument: Schema.format, plus aaaaaa's voice at 0 % ("auto": follows
+-- the note) and mdapiano's tuning in its lower half ("off": it only uses the upper half)
+function Schema.format_for(t,get,field,v)
+  local synth=mx_synth(t,get)
+  if v~=nil and synth=="aaaaaa" and field=="mod1" and v<=-0.99 then
+    return "auto"
+  elseif v~=nil and synth=="mdapiano" and field=="mod4" and v<=0 then
+    return "off"
+  end
+  return Schema.format(Schema.field(field),v)
+end
 
 function Schema.type_name(t)
   return Schema.types[t]~=nil and Schema.types[t].name or "?"
@@ -287,6 +378,7 @@ Schema.shortcodes={
     end,
     [TYPE_MIDI]=function(x) return {{"midi_cc",util.clamp(x,0,127)}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"wavefold",util.clamp(x,0,300)/100}} end,
+    [TYPE_EINRADDA]=function(x) return {{"ein_res",util.clamp(x,0,100)/100}} end,
   },
   i={
     default=function(x) return {{"filter",x+30}} end,
@@ -303,6 +395,12 @@ Schema.shortcodes={
   z={default=function(x) return {{"send_reverb",x/100}} end},
   Z={default=function(x) return {{"send_delay",x/100}} end},
   N={default=function(x) return {{"glide",util.clamp(x,0,1000)}} end},
+  -- T: tune, in cents (shortcode values are whole numbers)
+  T={
+    [TYPE_MXSYNTHS]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [TYPE_ZASSERSBY]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [TYPE_EINRADDA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+  },
 }
 
 -- what to type for each shortcode, by "<letter>.<field>", for the Pattern screen help (CTRL+H).
@@ -310,9 +408,9 @@ Schema.shortcodes={
 Schema.shortcode_hints={
   ["j.decimate"]={range="0-100"},
   ["j.swell"]={range="0-200"},
-  ["j.mod1"]={label="mod 1-4",range="1-400"},
   ["j.midi_cc"]={label="cc value",range="0-127"},
   ["j.wavefold"]={range="0-300"},
+  ["j.ein_res"]={range="0-100"},
   ["i.filter"]={range="0-105",note="cutoff note = i+30"},
   ["i.fm_low"]={range="0-100"},
   ["h.gate"]={range="0-100 %"},
@@ -326,10 +424,11 @@ Schema.shortcode_hints={
   ["z.send_reverb"]={label="reverb",range="0-100"},
   ["Z.send_delay"]={label="delay",range="0-100"},
   ["N.glide"]={range="0-1000 ms"},
+  ["T.bend"]={label="tune",range="-200..200",note="cents"},
 }
 
 -- the instrument shortcodes in the order the help page and the Instrument screen list them
-Schema.shortcode_order={"j","i","k","l","h","w","u","z","Z","N"}
+Schema.shortcode_order={"j","i","k","l","h","w","u","z","Z","N","T"}
 
 -- the shortcode letters that set a field for a type, e.g. "j" for mod 2 on mx.synths, "h" for hold.
 -- Found by trying each code with a few values (j picks mod 1-4 by range). volume: the track's v.

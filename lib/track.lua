@@ -11,6 +11,7 @@ STATE_LOADSCREEN=3
 -- when a note starts. A shortcode on a note sets that note only and locks those args for it.
 -- (m, the LFO shortcode, is the exception: the LFOs are the track's; see track:lfo_shortcodes.)
 local function hz(v) return musicutil.note_num_to_freq(v) end
+local function ratio(v) return 2^(v/12) end -- semitones -> frequency ratio
 local function arg_fn(name,conv)
   return function(t,v) return {{name,conv~=nil and conv(v) or v}} end
 end
@@ -37,6 +38,7 @@ local LIVE={
     filter=arg_fn("lpf",hz),
     mod1=arg_fn("mod1"),mod2=arg_fn("mod2"),mod3=arg_fn("mod3"),mod4=arg_fn("mod4"),
     db_sub=arg_fn("sub",util.dbamp),
+    bend=arg_fn("bend"),
   })),
   [TYPE_INFINITEPAD]=with_release(with_compression(with_common{})), -- its filter sweep is set when the note starts
   [TYPE_ZASSERSBY]=with_release(with_common{
@@ -44,11 +46,19 @@ local LIVE={
     fm_low=arg_fn("fm1Amount"),fm_high=arg_fn("fm2Amount"),
     fm_low_ratio=arg_fn("fm1Ratio"),fm_high_ratio=arg_fn("fm2Ratio"),
     peak=arg_fn("peak"),
+    bend=arg_fn("pitchBendRatio",ratio),
     aux_env=arg_fn("auxEnvAmt"),
     aux_dest=function(t,v)
       return {{"auxEnvFold",v==1 and 1 or 0},{"auxEnvfm1",v==2 and 1 or 0},{"auxEnvfm2",v==3 and 1 or 0},{"auxEnvhz",v==4 and 1 or 0}}
     end,
   }), -- release: ASR envelope only, the LPG one starts its decay right away
+  [TYPE_EINRADDA]=with_release(with_compression(with_common{
+    filter=arg_fn("cutoff"), -- as a note: the filter envelope and key follow add semitones to it
+    ein_res=arg_fn("res"),ein_env=arg_fn("envamt"),ein_keyfollow=arg_fn("keyfollow"),
+    ein_saw=arg_fn("saw"),ein_pulse=arg_fn("pulse"),ein_pw=arg_fn("pw"),
+    ein_sub=arg_fn("sub"),ein_sub_type=arg_fn("subtype",function(v) return v-1 end),ein_noise=arg_fn("noise"),
+    drive=arg_fn("drive"),bend=arg_fn("bend"),
+  })),
   [TYPE_OILCAN]=with_common{
     filter=arg_fn("lpf",hz),
     decimate=arg_fn("decimate"),
@@ -195,8 +205,8 @@ function track:init()
         if a==nil or a.field==nil then
           return string.format("%d%% (none)",util.round(param:get()*100))
         end
-        local f=schema.field(a.field)
-        return (f and f.label or a.field)..": "..schema.format(f,self:knob_value(k,param:get()))
+        local get=function(field) return self:val(field) end
+        return schema.label_for(self.v_type,get,a.field)..": "..schema.format_for(self.v_type,get,a.field,self:knob_value(k,param:get()))
       end,
       action=function(x) self:knob_moved(k) end}
     -- knob positions are never saved in the project
@@ -213,8 +223,8 @@ function track:init()
   -- values on top) and the track params.
   local V=function(field) return self:val(field) end
   self.play_fn={}
-  -- tonic and dx7 were dropped; old saves can still name them, so they play nothing
-  for _,dropped in ipairs({TYPE_TONIC,TYPE_DX7}) do
+  -- tonic was dropped; old saves can still name it, so it plays nothing
+  for _,dropped in ipairs({TYPE_TONIC}) do
     self.play_fn[dropped]={
       note_on=function(d,mods) end,
       preview=function(d) end,
@@ -315,7 +325,7 @@ function track:init()
       self.held_notes[math.floor(note)]=true
       engine.mx_synths(synth,note,0,V("db_sub"),V("pan"),V("attack")/1000,V("release")/1000,
         V("mod1"),V("mod2"),V("mod3"),V("mod4"),
-        duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,(mods.v or 0),V("send_delay"),self.last_note,V("glide")/1000,
+        duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,(mods.v or 0),V("send_delay"),self.last_note,V("glide")/1000,V("bend"),
         self:vol(),self.locked)
       self.last_note=note
     end,
@@ -344,7 +354,34 @@ function track:init()
       engine.passersby_note_on(V("envelope_type"),note,(mods.v or 0),V("peak"),V("pan"),V("pb_attack")/1000,V("release")/1000,0,
         V("wavefold"),V("fm_low_ratio"),V("fm_high_ratio"),V("fm_low"),V("fm_high"),V("glide")/1000,
         duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,V("send_delay"),
-        V("aux_env"),V("aux_release")/1000,fold_dest,fm1_dest,fm2_dest,hz_dest,self.last_note,self:vol(),self.locked)
+        V("aux_env"),V("aux_release")/1000,fold_dest,fm1_dest,fm2_dest,hz_dest,self.last_note,ratio(V("bend")),self:vol(),self.locked)
+      self.last_note=note
+    end,
+  }
+
+  -- einradda: range shifts the note by octaves (8' = as written)
+  local function einradda_note(d)
+    return d.note_to_emit+self:pitch()+(V("ein_range")-2)*12
+  end
+  self.play_fn[TYPE_EINRADDA]={
+    note_off=function(d)
+      engine.note_off(self.id,einradda_note(d))
+    end,
+    note_on=function(d,mods)
+      local note=einradda_note(d)
+      if self.last_note==0 then
+        self.last_note=note
+      end
+      local duration=V("gate_note")/24*clock.get_beat_sec()
+      duration=duration>0 and duration or d.duration_scaled
+      local retrig=util.clamp((mods.x or 1)-1,0,30) or 0
+      self.held_notes[math.floor(note)]=true
+      engine.einradda_note_on(self.id,note,self.last_note,(mods.v or 0),V("glide")/1000,V("bend"),duration,
+        V("ein_saw"),V("ein_pulse"),V("ein_pw"),V("ein_sub"),V("ein_sub_type")-1,V("ein_noise"),
+        V("filter"),V("ein_res"),V("ein_env"),V("ein_keyfollow"),V("drive"),
+        V("attack")/1000,V("ein_decay")/1000,V("ein_sustain"),V("release")/1000,V("pan"),
+        V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("monophonic_release")/1000,retrig,
+        self:vol(),self.locked)
       self.last_note=note
     end,
   }

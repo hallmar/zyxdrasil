@@ -23,11 +23,12 @@ Lfo.RATE_MAX=3072
 Lfo.rate_steps={1,2,3,4,6,8,12,16,24,32,48,64,96,128,192,256,384,512,768,1024,1536,2048,3072}
 
 -- what an LFO can move, per type: the engine arg, how the field's value converts to it
--- (conv 0: as is, 1: note -> Hz, 2: dB -> amplitude) and a factor after that (mul)
+-- (conv 0: as is, 1: note -> Hz, 2: dB -> amplitude, 3: semitones -> ratio) and a factor after that (mul)
 local function lin(arg,mul) return {arg=arg,conv=0,mul=mul or 1} end
 local function ms(arg) return {arg=arg,conv=0,mul=0.001} end
 local function note(arg) return {arg=arg,conv=1,mul=1} end
 local function db(arg) return {arg=arg,conv=2,mul=1} end
+local function ratio(arg) return {arg=arg,conv=3,mul=1} end
 local function common(m)
   m.volume={arg="vol",conv=2,mul=1,track_db=true} -- the engine's vol is track volume + instrument volume
   m.pan=lin("pan")
@@ -42,7 +43,7 @@ end
 Lfo.targets={
   [TYPE_MXSYNTHS]=common{
     filter=note("lpf"),mod1=lin("mod1"),mod2=lin("mod2"),mod3=lin("mod3"),mod4=lin("mod4"),
-    db_sub=db("sub"),attack=ms("attack"),release=ms("release"),glide=ms("glide"),
+    db_sub=db("sub"),attack=ms("attack"),release=ms("release"),glide=ms("glide"),bend=lin("bend"),
   },
   [TYPE_INFINITEPAD]=common{
     filter=note("lpf"),swell=lin("swell"),attack=ms("attack"),release=ms("release"),
@@ -51,7 +52,13 @@ Lfo.targets={
     wavefold=lin("waveFolds"),fm_low=lin("fm1Amount"),fm_high=lin("fm2Amount"),
     fm_low_ratio=lin("fm1Ratio"),fm_high_ratio=lin("fm2Ratio"),peak=lin("peak"),
     aux_env=lin("auxEnvAmt"),pb_attack=ms("attack"),release=ms("release"),
-    aux_release=ms("auxEnvRel"),glide=ms("glide"),
+    aux_release=ms("auxEnvRel"),glide=ms("glide"),bend=ratio("pitchBendRatio"),
+  },
+  [TYPE_EINRADDA]=common{
+    filter=lin("cutoff"),ein_res=lin("res"),ein_env=lin("envamt"),ein_keyfollow=lin("keyfollow"),
+    ein_saw=lin("saw"),ein_pulse=lin("pulse"),ein_pw=lin("pw"),ein_sub=lin("sub"),ein_noise=lin("noise"),
+    drive=lin("drive"),bend=lin("bend"),
+    attack=ms("attack"),ein_decay=ms("decay"),release=ms("release"),glide=ms("glide"),
   },
   [TYPE_OILCAN]=common{
     filter=note("lpf"),decimate=lin("decimate"),

@@ -126,7 +126,8 @@ function Instrument.set_knob(inst,k,knob)
   end
 end
 
--- changing the type keeps values whose names the new type shares; the rest take the new defaults
+-- changing the type keeps values whose names the new type shares, except the type's own defaults
+-- and Schema.type_defaults; the rest take the new defaults
 function Instrument.set_type(inst,t)
   if schema.types[t]==nil or t==inst.type then
     return
@@ -137,6 +138,10 @@ function Instrument.set_type(inst,t)
   local nv=schema.defaults(t)
   local keep_default={}
   for _,k in ipairs(schema.type_defaults) do
+    keep_default[k]=true
+  end
+  -- the new type's own defaults win too (einradda: a closed filter, mono)
+  for k,_ in pairs(schema.types[t].defaults or {}) do
     keep_default[k]=true
   end
   for k,_ in pairs(nv) do
@@ -281,6 +286,28 @@ end
 -- should this instrument be written to disk?
 function Instrument.should_save(inst)
   return inst.dirty or Instrument.users(inst.id)>0
+end
+
+-- a number is free for a clone when nothing was ever kept there: never edited and no pattern uses it
+function Instrument.is_free(n)
+  return instruments[n]==nil or not Instrument.should_save(instruments[n])
+end
+
+-- the lowest free number 01-FF, or nil when all are taken
+function Instrument.free_number()
+  for n=1,INSTRUMENT_MAX do
+    if Instrument.is_free(n) then
+      return n
+    end
+  end
+end
+
+-- CTRL+SHIFT+C on the Instrument screen: everything (name, type, values, knobs, LFOs, the sample
+-- and its cursors) copied to number n, which it replaces. Patterns keep their own instruments.
+function Instrument.clone(inst,n)
+  local data=copy(Instrument.dumps(inst))
+  data.id=n
+  return Instrument.loads(data)
 end
 
 return Instrument

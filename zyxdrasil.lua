@@ -37,6 +37,7 @@ clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
 trackview_=include("lib/trackview") -- the Track screen (CTRL+J)
 track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
 pattern_= include("lib/pattern") -- this is the new pattern file, this contains a link to what vterm is used and what clade is used. They can be changed individually per pattern.
+fxview_=include("lib/fxview") -- the FX screen (CTRL+K on the Project screen): reverb and delay
 patternview_=include("lib/patternview") -- the Pattern settings screen (CTRL+P on the Pattern screen); after pattern: uses FOLLOW_ACTIONS
 vterm_=include("lib/vterm")
 sample_=include("lib/sample")
@@ -93,6 +94,7 @@ function init()
   table.insert(screens,clade_:new()) -- 5: Instrument screen
   table.insert(screens,trackview_:new()) -- 6: Track screen
   table.insert(screens,patternview_:new()) -- 7: Pattern settings screen
+  table.insert(screens,fxview_:new()) -- 8: FX screen
 
   -- startupclock
   clock.run(function()
@@ -474,8 +476,11 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   --     pitch_poll_on=not pitch_poll_on
   --   end
   --   do return end
-  elseif k=="CTRL+K" then -- Project screen
-    if v==1 and screen_ind>=2 then
+  elseif k=="CTRL+K" then -- Project screen; on it, CTRL+K opens the FX screen (reverb, delay)
+    if v==1 and screen_ind==2 then
+      screens[8]:open()
+      goto_screen(8)
+    elseif v==1 and screen_ind>=2 then
       goto_screen(2)
     end
     do return end
@@ -1075,18 +1080,11 @@ function params_reverb()
         engine.reverb(v)
         if v==1 then
           for _,ppram in ipairs(params_menu) do
-            v=params:get(ppram.id)
-            if ppram.id=="decay" then
-              v=util.clamp(100*math.exp(-1.1/v),0,100)
-            end
-            engine.reverb_set(ppram.id,v)
+            engine.reverb_set(ppram.id,params:get(ppram.id)) -- decay in seconds: the engine works out the gain
           end
         end
         do return end
       elseif params:get("reverb_on")==1 then
-        if pram.id=="decay" then
-          v=util.clamp(100*math.exp(-1.1/v),0,100)
-        end
         engine.reverb_set(pram.id,v)
       end
     end)

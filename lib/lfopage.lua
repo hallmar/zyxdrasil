@@ -27,8 +27,9 @@ function LfoPage:choices(inst)
     end
   end
   local list={""}
+  local get=function(field) return instrument_.value(inst,field) end
   for _,field in ipairs(lfo_.target_fields(inst.type)) do
-    if not used[field] then
+    if not used[field] and not schema.unused(inst.type,get,field) then
       table.insert(list,field)
     end
   end
@@ -42,8 +43,7 @@ function LfoPage:value(inst,row)
     if l.target=="" then
       return "none"
     end
-    local f=schema.field(l.target)
-    return f~=nil and f.label or l.target
+    return schema.label_for(inst.type,function(field) return instrument_.value(inst,field) end,l.target)
   elseif name=="shape" then
     return lfo_.shapes[l.shape]
   elseif name=="rate" then

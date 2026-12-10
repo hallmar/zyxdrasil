@@ -28,7 +28,7 @@ At the top of `lib/instrument_schema.lua`, after `TYPE_WSYN=13`:
 TYPE_ACID=14
 ```
 
-Take the next free number. Never renumber or reuse a number, because saved instruments store it. That's why `TYPE_TONIC=8` stays reserved, even though tonic was dropped.
+Take the next free number. Never renumber or reuse a number, because saved instruments store it. That's why `TYPE_TONIC=8` stays reserved, even though tonic was dropped. (Number 2 was dx7's; einradda took it over on purpose, so old dx7 instruments load as einradda.)
 
 ## 2. Fields
 
@@ -229,7 +229,7 @@ Add an entry for the type: each live field maps to the SynthDef arguments it set
 
 **Where:** `Lfo.targets` in `lib/lfo.lua`.
 
-Add an entry for the type: each field an LFO may move maps to its SynthDef argument, with how the field's value converts (`lin`: as is, `ms`: milliseconds to seconds, `note`: note to Hz, `db`: dB to amplitude). `common` adds volume, pan and the two sends. Only continuous fields the engine gets belong here: not toggles, choices, or values Lua works out (gate, hold). A type without an entry has no LFO page.
+Add an entry for the type: each field an LFO may move maps to its SynthDef argument, with how the field's value converts (`lin`: as is, `ms`: milliseconds to seconds, `note`: note to Hz, `db`: dB to amplitude, `ratio`: semitones to a frequency ratio). `common` adds volume, pan and the two sends. Only continuous fields the engine gets belong here: not toggles, choices, or values Lua works out (gate, hold). A type without an entry has no LFO page.
 
 ```lua
 [TYPE_ACID]=common{

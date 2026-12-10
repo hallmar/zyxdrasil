@@ -43,7 +43,18 @@ function Help.pattern_rows(inst)
   end
   local any=false
   for _,letter in ipairs(schema.shortcode_order) do
-    for _,target in ipairs(schema.shortcode(inst~=nil and inst.type or -1,letter,0) or {}) do
+    -- mx.synths: j picks mod 1-4 by range, named for the chosen synth
+    local mx_j=letter=="j" and inst~=nil and inst.type==TYPE_MXSYNTHS
+    if mx_j then
+      local get=function(field) return inst.values~=nil and instrument_.value(inst,field) or nil end
+      for m=1,4 do
+        if not schema.unused(inst.type,get,"mod"..m) then
+          item(rows,"j",schema.label_for(inst.type,get,"mod"..m),string.format("%d-%d",(m-1)*100+1,m*100))
+          any=true
+        end
+      end
+    end
+    for _,target in ipairs(mx_j and {} or schema.shortcode(inst~=nil and inst.type or -1,letter,0) or {}) do
       local field=target[1]
       if has[field] then
         local hint=schema.shortcode_hints[letter.."."..field] or {}
@@ -118,6 +129,7 @@ end
 local function global_keys(rows)
   heading(rows,"screens")
   item(rows,"CTRL+K","project")
+  note(rows,"again: fx (reverb, delay)")
   item(rows,"CTRL+P","pattern")
   item(rows,"CTRL+I","instrument")
   item(rows,"CTRL+J","track")
@@ -133,10 +145,16 @@ function Help.project_rows()
   local rows={}
   heading(rows,"project")
   item(rows,"arrows","move")
-  item(rows,"CTRL+LEFT","pattern -1")
-  item(rows,"CTRL+RIGHT","pattern +1")
+  item(rows,"CTRL+LEFT","previous pattern")
+  item(rows,"CTRL+RIGHT","next pattern")
+  note(rows,"existing ones only")
   note(rows,"on an empty slot: last used")
+  item(rows,"CTRL+SHIFT+RIGHT","")
+  note(rows,"new empty pattern")
   item(rows,"BACKSPACE","clear slot")
+  item(rows,"CTRL+SHIFT+BKSP","")
+  note(rows,"delete pattern: press twice")
+  note(rows,"leaves every slot")
   item(rows,"CTRL+SHIFT+C","clone pattern")
   item(rows,"SPACE","mark slot")
   note(rows,"empty slot: mark a stop")
@@ -172,6 +190,41 @@ function Help.mixer_rows()
   return rows
 end
 
+-- the FX screen (CTRL+K on the Project screen; lib/fxview.lua)
+function Help.fx_rows()
+  local rows={}
+  heading(rows,"fx")
+  item(rows,"UP DOWN","select setting")
+  item(rows,"LEFT RIGHT","change it")
+  item(rows,"SHIFT+L/R","ten steps")
+  item(rows,"+ _","one step")
+  item(rows,"BACKSPACE","back to default")
+  item(rows,"CTRL+K","back to project")
+  item(rows,"E2","select setting")
+  item(rows,"E3","change it")
+  heading(rows,"reverb")
+  item(rows,"decay","time to fade out")
+  item(rows,"predelay","gap before the tail")
+  item(rows,"shimmer","octaves up in it")
+  item(rows,"damping","tail darkens above")
+  item(rows,"input lowpass","cuts highs going in")
+  item(rows,"input highpass","cuts lows going in")
+  item(rows,"diffusion","smears the attack")
+  item(rows,"tail density","thickness of the tail")
+  item(rows,"mod","chorus in the tail")
+  note(rows,"runs while a track sends")
+  note(rows,"send: instrument reverb send")
+  note(rows,"or z on a note")
+  heading(rows,"delay")
+  item(rows,"time","delay time")
+  note(rows,"steps of 1/16 beat")
+  item(rows,"feedback time","time to fade out")
+  note(rows,"send: instrument delay send")
+  note(rows,"or Z on a note")
+  global_keys(rows)
+  return rows
+end
+
 -- the Instrument screen (lib/clade.lua), editing fields
 function Help.instrument_rows(inst)
   local rows={}
@@ -186,6 +239,8 @@ function Help.instrument_rows(inst)
   item(rows,"CTRL+LEFT","previous instrument")
   item(rows,"CTRL+RIGHT","next instrument")
   item(rows,"ENTER","assign to pattern")
+  item(rows,"CTRL+SHIFT+C","clone instrument")
+  note(rows,"to the next free number")
   item(rows,"letters","type the name")
   note(rows,"on the name row, BACKSPACE")
   note(rows,"deletes a letter")
@@ -217,6 +272,7 @@ function Help.lfo_rows()
   note(rows,"rate: 1 2 3 4 6 8 12 16 24..")
   item(rows,"CTRL+L/R","previous / next LFO")
   item(rows,"1-4","LFO 1-4")
+  item(rows,"CTRL+SHIFT+C","clone instrument")
   item(rows,"CTRL+I","back to fields")
   item(rows,"CTRL+M","mute track")
   item(rows,"E2","select setting")

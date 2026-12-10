@@ -135,6 +135,7 @@ Engine_zyxdrasil : CroneEngine {
         var v=last[1];
         if (last[0]==1,{ v=v.midicps; });
         if (last[0]==2,{ v=v.dbamp; });
+        if (last[0]==3,{ v=v.midiratio; });
         ^v*last[2]
     }
 
@@ -242,7 +243,8 @@ Engine_zyxdrasil : CroneEngine {
         }).add;
 
         // an LFO (lib/lfo.lua): moves one arg around its centre (in the field's units), clipped to lo..hi,
-        // then converts (conv 0: as is, 1: note -> Hz, 2: dB -> amplitude) and multiplies by mul.
+        // then converts (conv 0: as is, 1: note -> Hz, 2: dB -> amplitude, 3: semitones -> ratio) and
+        // multiplies by mul.
         // mode 0 free, 1 retrig (restarts on t_trig), 2 hold (one cycle from t_trig, then holds the end),
         // 3 once (one cycle from t_trig, then rests). t_reset (transport start) restarts every mode.
         SynthDef("zlfo",{
@@ -276,7 +278,7 @@ Engine_zyxdrasil : CroneEngine {
                 (((exp(5*(1-ph))-1)/e)*2)-1
             ]);
             var v=(center+(Select.kr(up,[s,(s+1)/2])*amount*(hi-lo)*active)).clip(lo,hi);
-            v=Select.kr(conv.clip(0,2),[v,v.midicps,v.dbamp])*mul;
+            v=Select.kr(conv.clip(0,3),[v,v.midicps,v.dbamp,v.midiratio])*mul;
             Out.kr(out,v);
         }).add;
 
@@ -288,7 +290,7 @@ Engine_zyxdrasil : CroneEngine {
             var snd,note,env,detune,stereo,lowcut,chorus,res;
             hz=Clip.kr(hz,10,18000);mod1=Lag.kr(mod1);mod2=Lag.kr(mod2);mod3=Lag.kr(mod3);mod4=Lag.kr(mod4);
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
-            note=Lag.kr(hz,0.001).cpsmidi+bend;
+            note=Lag.kr(hz,0.001).cpsmidi+Lag.kr(bend,0.01);
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             sub=Lag.kr(sub,1);
@@ -323,7 +325,7 @@ Engine_zyxdrasil : CroneEngine {
             var detuneFactor,snd,note,mix,freq,env,detune,stereo,lowcut,chorus,res,detuneCurve,centerGain,sideGain,center,freqs,side;
             hz=Clip.kr(hz,10,18000);mod1=Lag.kr(mod1);mod2=Lag.kr(mod2);mod3=Lag.kr(mod3);mod4=Lag.kr(mod4);
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
-            note=Lag.kr(hz,0.001).cpsmidi+bend;
+            note=Lag.kr(hz,0.001).cpsmidi+Lag.kr(bend,0.01);
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             sub=Lag.kr(sub,1);
@@ -391,7 +393,7 @@ Engine_zyxdrasil : CroneEngine {
             var snd,note,freq,oscfreq,env,envFilter,detune,distortion,lowcut,chorus,res;
             hz=Clip.kr(hz,10,18000);mod1=Lag.kr(mod1);mod2=Lag.kr(mod2);mod3=Lag.kr(mod3);mod4=Lag.kr(mod4);
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
-            note=Lag.kr(hz,0.001).cpsmidi+bend;
+            note=Lag.kr(hz,0.001).cpsmidi+Lag.kr(bend,0.01);
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             sub=Lag.kr(sub,1);
@@ -424,9 +426,9 @@ Engine_zyxdrasil : CroneEngine {
             attack=0.01,decay=0.2,sustain=0.9,release=5,
             mod1=0,mod2=0,mod3=0,mod4=0,lpf=18000,pan=0,duration=600,lasthz=220;
             var freq, env, freqBase, freqRes, pdbase, pd, pdres, pdi, snd,res,detuning,artifacts,phasing;
-            hz=(Lag.kr(hz,0.001).cpsmidi + bend).midicps;
             hz=Clip.kr(hz,10,18000);mod1=Lag.kr(mod1);mod2=Lag.kr(mod2);mod3=Lag.kr(mod3);mod4=Lag.kr(mod4);
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
+            hz=(Lag.kr(hz,0.001).cpsmidi + Lag.kr(bend,0.01)).midicps; // bend after the glide, so it stays live
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             artifacts=LinLin.kr(mod1,-1,1,1,10);
@@ -465,7 +467,7 @@ Engine_zyxdrasil : CroneEngine {
             pwmwidth=LinLin.kr(mod3,-1,1,0.1,0.9);
             detuning=LinExp.kr(mod4,-1,1,0.01,1);
 
-            hz=(Lag.kr(hz,0.001).cpsmidi + bend).midicps;
+            hz=(Lag.kr(hz,0.001).cpsmidi + Lag.kr(bend,0.01)).midicps;
             snd=Mix.new({VarSaw.ar(
                 hz+(SinOsc.kr(LFNoise0.kr(1),Rand(0,3))*
                     (((hz).cpsmidi+1).midicps-(hz))*detuning),
@@ -534,7 +536,7 @@ Engine_zyxdrasil : CroneEngine {
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             hz=Clip.kr(hz,10,18000);mod1=Lag.kr(mod1);mod2=Lag.kr(mod2);mod3=Lag.kr(mod3);mod4=Lag.kr(mod4);
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
-            hz=(Lag.kr(hz,0.001).cpsmidi + bend).midicps;
+            hz=(Lag.kr(hz,0.001).cpsmidi + Lag.kr(bend,0.01)).midicps;
             lfoDepth=LinExp.kr(mod1,-1,1,0.01,1);
             mix=LinLin.kr(mod2,-1,1,0.0,0.4);
             modIndex=LinExp.kr(mod3,-1,1,0.01,4);
@@ -580,7 +582,7 @@ Engine_zyxdrasil : CroneEngine {
             lowcut=LinExp.kr(mod3,-1,1,25,11000);
             chorus=LinExp.kr(mod4,-1,1,0.2,5);
 
-            note=Lag.kr(hz,0.001).cpsmidi + bend;
+            note=Lag.kr(hz,0.001).cpsmidi + Lag.kr(bend,0.01);
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             sub=Lag.kr(sub,1);
@@ -615,7 +617,7 @@ Engine_zyxdrasil : CroneEngine {
             filt=LinLin.kr(mod2,-1,1,2,10);
             res=LinExp.kr(mod3,-1,1,0.25,4);
             detuning=LinExp.kr(mod4,-1,1,0.002,0.8);
-            hz=(Lag.kr(hz,0.001).cpsmidi + bend).midicps;
+            hz=(Lag.kr(hz,0.001).cpsmidi + Lag.kr(bend,0.01)).midicps;
             note=hz.cpsmidi;
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
@@ -660,7 +662,7 @@ Engine_zyxdrasil : CroneEngine {
             var snd,env,click,mix;
             hz=Clip.kr(hz,10,18000);mod1=Lag.kr(mod1);mod2=Lag.kr(mod2);mod3=Lag.kr(mod3);mod4=Lag.kr(mod4);
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
-            hz=(Lag.kr(hz,0.001).cpsmidi + bend).midicps;
+            hz=(Lag.kr(hz,0.001).cpsmidi + Lag.kr(bend,0.01)).midicps;
             env=EnvGen.ar(Env.adsr(attack,0,1.0,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             mix=LinLin.kr(mod4,-1,1,0.01,0.4);
@@ -744,8 +746,7 @@ Engine_zyxdrasil : CroneEngine {
             co=LinExp.kr(mod2,-1,1,hz,Clip.kr(10*hz,200,18000));
             gain=LinLin.kr(mod3,-1,1,0.25,3);
             detune=LinExp.kr(mod4,-1,1,0.00001,0.3);
-            note=hz.cpsmidi + bend;
-            note = Lag.kr(note,glide);
+            note=Lag.kr(hz.cpsmidi,glide) + Lag.kr(bend,0.01); // bend outside the glide lag
             snd = Pulse.ar([note-detune,note+detune].midicps, pw);
             snd = MoogFF.ar(snd,co,gain);
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
@@ -780,7 +781,7 @@ Engine_zyxdrasil : CroneEngine {
             tune_up=1+LinLin.kr(mod4,-1,1,0.0001,0.0005*4);
             tune_down=1-LinLin.kr(mod4,-1,1,0.00005,0.0004*4);
 
-            hz=(Lag.kr(hz,0.001).cpsmidi + bend).midicps;
+            hz=(Lag.kr(hz,0.001).cpsmidi + Lag.kr(bend,0.01)).midicps;
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
 
@@ -854,7 +855,7 @@ Engine_zyxdrasil : CroneEngine {
             q3 = q2/1.5;
             q4 = reso/10;
 
-                hz=(Lag.kr(hz,0.001).cpsmidi + bend).midicps;
+                hz=(Lag.kr(hz,0.001).cpsmidi + Lag.kr(bend,0.01)).midicps;
             saw = VarSaw.ar(hz*(1+ (detune * [-1, 0.7, -0.3, 0, 0.3, -0.7, 1])), width: 0).collect({ |item, index|
             Pan2.ar(item, index.linlin(0, 6, -1, 1)*SinOsc.kr(Rand.new(0.1, 0.3))*focus)
             });
@@ -883,7 +884,7 @@ Engine_zyxdrasil : CroneEngine {
         }).add;
 
         SynthDef("triangles",{
-            arg out=0,hz=220,amp=1.0,gate=1,sub=0,glide=1,
+            arg out=0,hz=220,amp=1.0,gate=1,sub=0,glide=1,bend=0,
             attack=0.01,decay=0.2,sustain=0.9,release=5,
             mod1=0,mod2=0,mod3=0,mod4=0,lpf=18000,pan=0,duration=600,lasthz=220;
             var snd,env,bellow_env,bellow,
@@ -893,6 +894,7 @@ Engine_zyxdrasil : CroneEngine {
             hz=Clip.kr(hz,10,18000);mod1=Lag.kr(mod1);mod2=Lag.kr(mod2);mod3=Lag.kr(mod3);mod4=Lag.kr(mod4);
             //hz=XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
             hz=Lag.kr(hz,0.001);
+            hz=(hz.cpsmidi+Lag.kr(bend,0.01)).midicps;
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
 
@@ -946,7 +948,7 @@ Engine_zyxdrasil : CroneEngine {
 
             // Lag inputs
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
-            hz = Lag.kr(hz * pitchBendRatio, 0.007 + glide);
+            hz = Lag.kr(hz, 0.007 + glide) * Lag.kr(pitchBendRatio, 0.01); // bend (live, LFO) after the glide
             fm1Ratio = Lag.kr(fm1Ratio, controlLag);
             fm2Ratio = Lag.kr(fm2Ratio, controlLag);
             fm1Amount = Lag.kr(fm1Amount.squared, controlLag);
@@ -1030,7 +1032,7 @@ Engine_zyxdrasil : CroneEngine {
 
             // Lag inputs
             hz = XLine.kr(start: lasthz, end: hz, dur: glide + 0.001);
-            hz = Lag.kr(hz * pitchBendRatio, 0.007 + glide);
+            hz = Lag.kr(hz, 0.007 + glide) * Lag.kr(pitchBendRatio, 0.01); // bend (live, LFO) after the glide
             fm1Ratio = Lag.kr(fm1Ratio, controlLag);
             fm2Ratio = Lag.kr(fm2Ratio, controlLag);
             fm1Amount = Lag.kr(fm1Amount.squared, controlLag);
@@ -1098,6 +1100,42 @@ Engine_zyxdrasil : CroneEngine {
             Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);  
         }).add;
         //passersby ends
+
+        // einradda: saw, pulse, sub and noise into a 4-pole ladder filter (MoogFF), one ADSR for the
+        // filter and the amp. cutoff is a note: the envelope (up to +96 semitones) and key follow
+        // (from C4) add semitones to it. Near res 1 it whistles at the cutoff (self-oscillation); make-up
+        // gain and a limiter keep the level in line. bend is in semitones, after the glide.
+        SynthDef("einradda",{
+            arg hz=220,lasthz=220,glide=0,bend=0,amp=1,gate=1,duration=600,
+                saw=1,pulse=0,pw=0.5,sub=0.5,subtype=0,noise=0,
+                cutoff=50,res=0.3,envamt=0.5,keyfollow=0.5,drive=0,
+                attack=0.005,decay=0.3,sustain=0.4,release=0.1,pan=0;
+            var freq,env,snd,cut,r;
+            freq=XLine.kr(lasthz,hz,glide+0.001)*Lag.kr(bend,0.01).midiratio;
+            env=EnvGen.kr(Env.adsr(attack,decay,sustain,release),gate*ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)),doneAction:2);
+            snd=(Saw.ar(freq)*Lag.kr(saw,0.01))
+                +(Pulse.ar(freq,Lag.kr(pw,0.01).clip(0.05,0.5))*Lag.kr(pulse,0.01))
+                +(Select.ar(subtype.clip(0,2),[Pulse.ar(freq*0.5,0.5),Pulse.ar(freq*0.25,0.5),Pulse.ar(freq*0.25,0.25)])*Lag.kr(sub,0.01))
+                +(WhiteNoise.ar*Lag.kr(noise,0.01)*0.5);
+            snd=LeakDC.ar(snd*0.5);
+            snd=SelectX.ar(Lag.kr(drive,0.01),[snd,(snd*6).tanh*0.6]);
+            cut=(Lag.kr(cutoff,0.01)+(env*Lag.kr(envamt,0.01)*96)+((freq.cpsmidi-60)*Lag.kr(keyfollow,0.01))).clip(12,130).midicps.min(18000);
+            r=Lag.kr(res,0.01);
+            snd=MoogFF.ar(snd,cut,r*3.95)*(1+r);
+            // MoogFF hardly rings by itself: near full resonance a sine at the cutoff takes over
+            snd=snd+(SinOsc.ar(cut)*((r-0.85).max(0)/0.15)*0.3);
+            snd=Limiter.ar(snd*env*amp,0.5,0.005);
+            snd=snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(0.1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
+            snd=Pan2.ar(snd,Lag.kr(pan,0.01));
+            snd=snd*EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd=snd*Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);
+            Out.ar(\out.kr(0),\compressible.kr(0,0.01)*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.01)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.01))*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.01)*snd);
+            Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.01)*snd);
+        }).add;
 
 
         SynthDef("oilcan",{
@@ -1341,17 +1379,19 @@ Engine_zyxdrasil : CroneEngine {
 
 		// modified version of @khoin's implementation of dattorros reverb (thank you!)
 		// https://github.com/khoin/dx463-final/blob/b863d1982d34823f8f39df9b92e3ea948c8243c0/sdefs.sc#L150
+		// decay: reverb time in seconds (to -60 dB). predelay: ms. cutoffs and damping: Hz.
+		// input_amount, input_diffusion_1/2, tail_density: %. modulator_depth: 0-10.
         SynthDef("reverb1", {
             arg shimmer=1,predelay=20,input_amount=100,input_lowpass_cutoff=10000,
             input_highpass_cutoff=100,input_diffusion_1=75,input_diffusion_2=62.5,
-            tail_density=70,decay=50,damping=5500,modulator_frequency=1,modulator_depth=0.1;	
+            tail_density=70,decay=4,damping=5500,modulator_frequency=1,modulator_depth=0.1;
             // signals
-            
+
             var snd,snd2;
             var wetL = Silent.ar;
             var wetR = Silent.ar;
-            var preTank, tank, wet;            
-            
+            var preTank, tank, wet;
+
             // // sample rate used by dattorro
             var dSR = 29761;
 
@@ -1363,28 +1403,36 @@ Engine_zyxdrasil : CroneEngine {
                 gFac.sign * (-3 * delay / log10(gFac.abs));
             };
 
+            // OnePole coefficient for a lowpass at hz: closer to 1 is darker
+            var lpCoef = { |hz|
+                exp(-2pi * hz.clip(10, 20000) / SampleRate.ir);
+            };
+
+            // one half of the tank, in seconds: the signal passes decay twice per loop
+            var halfLoop = (672 + 4453 + 1800 + 3720 + 908 + 4217 + 2656 + 3163) / dSR / 2;
+
             // values for pre-tank
             var preTankT1 = 142/dSR;
             var preTankT2 = 107/dSR;
             var preTankT3 = 379/dSR;
             var preTankT4 = 277/dSR;
-            var preTankD1 = 0.750;
-            var preTankD2 = 0.625;
+            var preTankD1 = (input_diffusion_1/100).clip(0.001, 0.95);
+            var preTankD2 = (input_diffusion_2/100).clip(0.001, 0.95);
 
             // values for tank part
-            var tankAP1GFac = -0.7; // tail density > seems a nice spot
+            var tankAP1GFac = (tail_density/100).clip(0.001, 0.95).neg; // tail density
             var tankAP1Time = 672;
             var tankDel1    = 4453/dSR;
-            var tankAP2GFac = (decay + 0.15).clip(0.25, 0.5); // decay2 as from paper
+            var tankAP2GFac;
             var tankAP2Time = 1800/dSR;
             var tankDel2    = 3720/dSR;
             var wetLDel1    = 1990/dSR;
             var wetRDel1    = 3300/dSR;
-            //DO NOT PUT snd = In.ar whatever here, won't work. 
+            //DO NOT PUT snd = In.ar whatever here, won't work.
             var tankAP3GFac = tankAP1GFac;
             var tankAP3Time = 908;
             var tankDel3    = 4217/dSR;
-            var tankAP4GFac = tankAP2GFac;
+            var tankAP4GFac;
             var tankAP4Time = 2656/dSR;
             var tankDel4    = 3163/dSR;
             var wetLDel2    = 2700/dSR;
@@ -1397,17 +1445,20 @@ Engine_zyxdrasil : CroneEngine {
             snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
             snd2 = snd2 + PitchShift.ar(snd, 0.1, 8,0,1,0.125*shimmer/2);
             // map and clamp
-            damping = damping.lincurve(10, 15000, 0.002, 0.998, -2.2).lag; // remap damp to log curve
-            input_lowpass_cutoff = input_lowpass_cutoff.linlin(0, 18000, 0.002, 0.78); // limit bandwidth
-            decay = decay.linlin(0.4, 100, 0.01, 0.99); // near infinite hold
-            predelay = predelay.linlin(0,100,0,1);
-            input_amount = input_amount.linlin(0,100,0,1);
+            damping = lpCoef.(damping.lag(0.1));
+            input_lowpass_cutoff = lpCoef.(input_lowpass_cutoff.lag(0.1));
+            decay = (0.001.log * halfLoop / decay.clip(0.1, 1000)).exp.clip(0, 0.999); // gain per half loop
+            tankAP2GFac = (decay + 0.15).clip(0.25, 0.5); // decay diffusion 2, as in the paper
+            tankAP4GFac = tankAP2GFac;
+            predelay = (predelay/1000).clip(0, 1);
+            input_amount = (input_amount/100).clip(0, 1);
             modulator_depth = modulator_depth.linlin(0,10,0,1);
             /// preTank
             // sum/preDelay/bandwidth
-            preTank = (snd2[0] + snd2[1]);
-            preTank = DelayN.ar(preTank, 0.5, predelay); 
+            preTank = (snd2[0] + snd2[1]) * input_amount;
+            preTank = DelayN.ar(preTank, 1, predelay);
             preTank = OnePole.ar(preTank, input_lowpass_cutoff);
+            preTank = HPF.ar(preTank, input_highpass_cutoff.lag(0.1).clip(10, 5000));
             // diffusion
             preTank = AllpassN.ar(preTank, preTankT1, preTankT1, gFacT60.value(preTankT1, preTankD1));
             preTank = AllpassN.ar(preTank, preTankT2, preTankT2, gFacT60.value(preTankT2, preTankD1));
@@ -1416,7 +1467,7 @@ Engine_zyxdrasil : CroneEngine {
 
             //// reverb tank
             // first branch
-            tank  = AllpassC.ar(preTank + (decay * LocalIn.ar(1)),
+            tank  = AllpassC.ar(preTank + LocalIn.ar(1),
                 maxdelaytime: (tankAP1Time + exMax) / dSR,
                 delaytime: (tankAP1Time/dSR) + ((exMax/dSR) * SinOsc.ar(modulator_frequency, 0, modulator_depth)),
                 decaytime: gFacT60.value(tankAP1Time/dSR, tankAP1GFac)
@@ -1433,7 +1484,7 @@ Engine_zyxdrasil : CroneEngine {
             wetR = 0.6 * tank + wetR;
 
             // second branch
-            tank = AllpassC.ar((tank * decay) + preTank,
+            tank = AllpassC.ar(tank + preTank,
                 maxdelaytime: (tankAP3Time + exMax)/dSR,
                 delaytime: (tankAP3Time/dSR) + ((exMax/dSR) * SinOsc.ar(modulator_frequency * 0.8, pi/2, modulator_depth)),
                 decaytime: gFacT60.value(tankAP3Time/dSR, tankAP3GFac)
@@ -1448,7 +1499,7 @@ Engine_zyxdrasil : CroneEngine {
             wetR = -0.6 * DelayN.ar(tank, wetRDel3, wetRDel3) + wetR;
             tank = DelayN.ar(tank, tankDel4, tankDel4);
             wetL = 0.6 * tank + wetL;
-            tank = (tank * decay).tanh;
+            tank = (tank * 0.25).softclip * 4; // a safety only: clean below 2
             LocalOut.ar(tank);
             //// end of tank
             wet = [wetL, wetR];
@@ -2058,7 +2109,7 @@ Engine_zyxdrasil : CroneEngine {
         });
 
 
-        this.addCommand("passersby_note_on","ffffffffffffffffffffsfffffffffffs",{ arg msg;
+        this.addCommand("passersby_note_on","ffffffffffffffffffffsffffffffffffs",{ arg msg;
             var envType=msg[1]-1;
             var note=msg[2];
             var amp=msg[3];
@@ -2090,8 +2141,9 @@ Engine_zyxdrasil : CroneEngine {
             var aux_fm2=msg[29];
             var aux_hz=msg[30];
             var lastnote=msg[31];
-            var vol=msg[32];
-            var locked=this.lockSet(msg[33]);
+            var bendRatio=msg[32];
+            var vol=msg[33];
+            var locked=this.lockSet(msg[34]);
             var syn;
             var synth;
 
@@ -2133,6 +2185,7 @@ Engine_zyxdrasil : CroneEngine {
                 auxEnvfm1: aux_fm1,
                 auxEnvfm2: aux_fm2,
                 auxEnvhz: aux_hz,
+                pitchBendRatio: bendRatio,
                 glide: glide,
                 duration: (duration / (retrig + 1)),
                 out: buses.at("busCompressible"),
@@ -2179,6 +2232,7 @@ Engine_zyxdrasil : CroneEngine {
                                 auxEnvfm1: aux_fm1,
                                 auxEnvfm2: aux_fm2,
                                 auxEnvhz: aux_hz,
+                                pitchBendRatio: bendRatio,
                                 glide: glide,
                                 duration: (duration / (retrig + 1)),
                                 out: buses.at("busCompressible"),
@@ -2204,6 +2258,67 @@ Engine_zyxdrasil : CroneEngine {
             });
             nons.put(id++note.floor,syn); 
         }); 
+
+        // einradda (lib/track.lua play_fn[TYPE_EINRADDA]). mono release > 0 fades the track's previous
+        // note; x retrigs play the note again in equal parts of its length
+        this.addCommand("einradda_note_on","sfffffffffffffffffffffffffffffs",{ arg msg;
+            var id=msg[1].asString;
+            var note=msg[2], lastnote=msg[3], db=msg[4], glide=msg[5], bend=msg[6], duration=msg[7];
+            var saw=msg[8], pulse=msg[9], pw=msg[10], sub=msg[11], subtype=msg[12], noise=msg[13];
+            var cutoff=msg[14], res=msg[15], envamt=msg[16], keyfollow=msg[17], drive=msg[18];
+            var attack=msg[19], decay=msg[20], sustain=msg[21], release=msg[22], pan=msg[23];
+            var compressible=msg[24], compressing=msg[25], sendReverb=msg[26], sendDelay=msg[27];
+            var monophonic_release=msg[28], retrig=msg[29], vol=msg[30];
+            var locked=this.lockSet(msg[31]);
+            var hit=duration/(retrig+1);
+            var args={[
+                hz: note.midicps, lasthz: lastnote.midicps, amp: db.dbamp, glide: glide, bend: bend,
+                duration: hit, saw: saw, pulse: pulse, pw: pw, sub: sub, subtype: subtype, noise: noise,
+                cutoff: cutoff, res: res, envamt: envamt, keyfollow: keyfollow, drive: drive,
+                attack: attack, decay: decay, sustain: sustain, release: release, gate_release: release,
+                pan: pan,
+                out: buses.at("busCompressible"), outsc: buses.at("busCompressing"),
+                outnsc: buses.at("busNotCompressible"), outreverb: buses.at("busReverb"),
+                outdelay: buses.at("busDelay"),
+                compressible: compressible, compressing: compressing,
+                sendreverb: sendReverb, senddelay: sendDelay,
+                outtrack: buses.at("bus"++id), vol: vol,
+            ]};
+            var syn;
+            if (monophonic_release>0,{
+                if (syns.at(id).notNil,{
+                    if (syns.at(id).isRunning,{
+                        syns.at(id).set("gate_release",monophonic_release);
+                        syns.at(id).set("gate_done",1);
+                    });
+                });
+            });
+            this.lfoTrig(id);
+            syn=Synth.new("einradda",this.withLfo(id,args.value,locked),syns.at("reverb"),\addBefore);
+            this.addVoice(id,syn,locked);
+            if (retrig>0 and: { hit>0.01 },{
+                Routine {
+                    retrig.do{
+                        hit.wait;
+                        syn.set("gate_release",monophonic_release.max(0.01));
+                        syn.set("gate_done",1);
+                        this.lfoTrig(id);
+                        syn=Synth.new("einradda",this.withLfo(id,this.withLive(id,args.value,locked),locked),syns.at("reverb"),\addBefore);
+                        NodeWatcher.register(syn);
+                        this.addVoice(id,syn,locked);
+                        if (monophonic_release>0,{
+                            syns.put(id,syn);
+                        });
+                        nons.put(id++note.floor,syn);
+                    };
+                }.play;
+            });
+            NodeWatcher.register(syn);
+            if (monophonic_release>0,{
+                syns.put(id,syn);
+            });
+            nons.put(id++note.floor,syn);
+        });
 
         this.addCommand("oilcan_note_on","fffffffffffffffffffffsffffffs",{ arg msg;
             var freq=msg[1];
@@ -2417,7 +2532,7 @@ Engine_zyxdrasil : CroneEngine {
                 { arg node; this.addVoice(track,node,locked); });
         });
 
-        this.addCommand("mx_synths","sffffffffffffffffsfffffffs", { arg msg;
+        this.addCommand("mx_synths","sffffffffffffffffsffffffffs", { arg msg;
             var synth=msg[1].asString;
             var note=msg[2];
             var db=msg[3];
@@ -2442,8 +2557,9 @@ Engine_zyxdrasil : CroneEngine {
             var sendDelay=msg[22];
             var lastnote=msg[23];
             var glide=msg[24];
-            var vol=msg[25];
-            var locked=this.lockSet(msg[26]);
+            var bend=msg[25];
+            var vol=msg[26];
+            var locked=this.lockSet(msg[27]);
             var syn;
             if (monophonic_release>0,{
                 if (syns.at(id).notNil,{
@@ -2464,6 +2580,7 @@ Engine_zyxdrasil : CroneEngine {
                 release: release,
                 gate_release: release,
                 glide: glide,
+                bend: bend,
                 mod1: mod1,
                 mod2: mod2,
                 mod3: mod3,
@@ -2501,6 +2618,7 @@ Engine_zyxdrasil : CroneEngine {
                                 release: release,
                                 gate_release: release,
                                 glide: glide,
+                bend: bend,
                                 mod1: mod1,
                                 mod2: mod2,
                                 mod3: mod3,
