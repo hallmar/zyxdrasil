@@ -30,10 +30,10 @@ end
 -- ask: a sample loaded from the file picker. A drum sample then asks whether to find the
 -- cursors automatically or to place them by hand (see Sample:choose).
 function Sample:load_sample(path,is_melodic,slices,ask)
-  print("sample: load_sample "..path,slices)
+  dprint("sample: load_sample "..path,slices)
   self.path=path
   -- load sample
-  print("sample: init "..self.path)
+  dprint("sample: init "..self.path)
   self.pathname,self.filename,self.ext=string.match(self.path,"(.-)([^\\/]-%.?([^%.\\/]*))$")
   self.ch,self.samples,self.sample_rate=audio.file_info(self.path)
   if self.samples<10 or self.samples==nil then
@@ -68,12 +68,12 @@ function Sample:load_sample(path,is_melodic,slices,ask)
     local delete_temp=false
     local filename=self.path
     if self.ext=="aif" then 
-      print(util.os_capture(string.format("sox '%s' '%s'",filename,filename..".wav")))
+      dprint(util.os_capture(string.format("sox '%s' '%s'",filename,filename..".wav")))
       filename=filename..".wav"
       delete_temp=true
     end
     local cmd=string.format("%s -q -i '%s' -o '%s' -z %d -b 8 &",audiowaveform,filename,self.path_to_dat,2)
-    print(cmd)
+    dprint(cmd)
     os.execute(cmd)
     if delete_temp then 
       debounce_fn["rm_"..filename]={45,function() os.execute("rm "..filename) end}
@@ -134,8 +134,10 @@ function Sample:guess_bpm(fname)
       end
     end
   end
-  print("bpm guessing for",fname)
-  tab.print(closest)
+  dprint("bpm guessing for",fname)
+  if DEBUG then
+    tab.print(closest)
+  end
 end
 
 function Sample:dumps()
@@ -197,7 +199,7 @@ function Sample:get_onsets()
   self.onset_cache_paths[self.onset_request]=self.path_to_cursors
   -- try to load the cached cursors
   if util.file_exists(self.path_to_cursors) then
-    print("sample: loading existing cursors")
+    dprint("sample: loading existing cursors")
     local f=io.open(self.path_to_cursors,"rb")
     local content=f:read("*all")
     f:close()
@@ -212,12 +214,12 @@ function Sample:get_onsets()
   end
 
   -- gather the onsets
-  print("executing")
+  dprint("executing")
   
   -- the id comes back with the result: the instrument number, plus 1000 times the request number
   local request_id=self.id+1000*self.onset_request
   os.execute(_path.code.."zyxdrasil/lib/aubiogo/aubiogo --id "..request_id.." --filename '"..self.path.."' --num "..self.slice_num.." &")
-  print("executed")
+  dprint("executed")
 end
 
 -- the onset result from aubiogo (see osc_received in zyxdrasil.lua). It is always written to
@@ -240,7 +242,7 @@ function Sample:got_onsets(data_s,request)
   end
   local cache_path=(self.onset_cache_paths or {})[request] or (request==nil and self.path_to_cursors) or nil
   if cache_path~=nil then
-    print("writing cursor file",cache_path)
+    dprint("writing cursor file",cache_path)
     local file=io.open(cache_path,"w+")
     if file~=nil then
       file:write(json.encode({cursors=data.result}))
@@ -301,6 +303,8 @@ function Sample:play(d)
   d.compression=d.compression or V("compression")
   d.stretch=d.stretch or V("stretch")
   d.monophonic_release=d.monophonic_release or V("monophonic_release")/1000
+  d.vol=d.vol or 1 -- a track sends its live volume here (main_db is then 0)
+  d.locked=d.locked or "-" -- engine args a shortcode set for this note only
   local play_through=V("play_through")
   if self.is_melodic then
     if d.on then
@@ -326,7 +330,7 @@ function Sample:play(d)
         d.compressible,
         d.compressing,
         d.reverb,
-      d.watch,d.attack,d.release,d.monophonic_release,d.drive,0,d.delay)
+      d.watch,d.attack,d.release,d.monophonic_release,d.drive,0,d.delay,d.vol,d.locked)
     end
   else
     if d.on and self.cursors~=nil and #self.cursors>0 then
@@ -369,7 +373,7 @@ function Sample:play(d)
         d.compressible,
         d.compressing,
         d.reverb,d.drive,d.compression,
-      d.watch,d.attack,d.release,d.stretch,0,d.delay)
+      d.watch,d.attack,d.release,d.stretch,0,d.delay,d.vol,d.locked)
       if (self.kick[d.ci] or -48)>-48 then
         engine.kick(
           musicutil.note_num_to_freq(params:get("kick_basenote")),
@@ -745,7 +749,7 @@ function Sample:get_render()
       self.view[1],self.view[2]=self.view[2],self.view[1]
     end
     local cmd=string.format("%s -q -i '%s' -o '%s' -s %2.4f -e %2.4f -w %2.0f -h %2.0f --background-color 000000 --waveform-color 757575 --no-axis-labels --compression 0 &",audiowaveform,self.path_to_dat,rendered,self.view[1],self.view[2],self.width,self.height)
-    print(cmd)
+    dprint(cmd)
     os.execute(cmd)
   end
   return rendered
@@ -757,7 +761,7 @@ function Sample:save_cursors()
     return
   end
   self.path_to_cursors=self:cursor_cache_path()
-  print("writing cursor file",self.path_to_cursors)
+  dprint("writing cursor file",self.path_to_cursors)
   local file=io.open(self.path_to_cursors,"w+")
   if file~=nil then
     file:write(json.encode({cursors=self.cursors}))

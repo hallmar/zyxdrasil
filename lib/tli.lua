@@ -657,7 +657,7 @@ function TLI:chord_to_midi(c,midi_near)
   --                   or will return midi names {F#4,A#4,C#5,F5}
   local original_c=c
   if c==nil then
-    print("c is nil")
+    dprint("c is nil")
     return nil
   end
   local db=self.database
@@ -777,7 +777,7 @@ function TLI:chord_to_midi(c,midi_near)
     end
   end
   if self.debug then
-    print("chord_match for "..chord_rest..": "..chord_match)
+    dprint("chord_match for "..chord_rest..": "..chord_match)
   end
 
   -- find location of root
@@ -804,10 +804,10 @@ function TLI:chord_to_midi(c,midi_near)
       semitones=semitones+1
     end
     if self.debug then
-      print("interval: "..interval)
-      print("major_note_position: "..major_note_position)
-      print("semitones: "..semitones)
-      print("root_position+semitones: "..root_position+semitones)
+      dprint("interval: "..interval)
+      dprint("major_note_position: "..major_note_position)
+      dprint("semitones: "..semitones)
+      dprint("root_position+semitones: "..root_position+semitones)
     end
     -- get note in scale from root position
     note_in_chord=self.notes_scale_sharp[root_position+semitones]
@@ -848,9 +848,9 @@ function TLI:chord_to_midi(c,midi_near)
 
   -- debug
   if self.debug then
-    print(original_c)
+    dprint(original_c)
     for _,n in ipairs(notes_in_chord) do
-      print(n)
+      dprint(n)
     end
   end
 

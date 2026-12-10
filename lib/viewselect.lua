@@ -67,11 +67,11 @@ function ViewSelect:regen(path)
     self.cache[self.current_folder].ls=json.decode(json.encode(self.ls))
     self.cache[self.current_folder].view=json.decode(json.encode(self.view))
     self.cache[self.current_folder].current=json.decode(json.encode(self.current))
-    tab.print(self.cache[self.current_folder])
+    if DEBUG then tab.print(self.cache[self.current_folder]) end
   end
   if self.cache[path]~=nil then
-    print("[viewselect] getting list from cache")
-    tab.print(self.cache[path])
+    dprint("[viewselect] getting list from cache")
+    if DEBUG then tab.print(self.cache[path]) end
     self.current_folder=self.cache[path].current_folder
     self.ls=self.cache[path].ls
     self.view=self.cache[path].view
@@ -141,7 +141,7 @@ function ViewSelect:list_all(path)
 end
 
 function ViewSelect:keyboard(code,value)
-  print(code,value)
+  dprint(code,value)
   if code=="DOWN" and value>0 then
     self:enc(2,1)
   elseif code=="UP" and value>0 then
@@ -201,7 +201,7 @@ function ViewSelect:key(k,z)
     else
       if self.k3_held<self.k3_hold_min then
         if string.sub(self.ls[self.current][1],-1)=="/" then
-          print(self.ls[self.current][1])
+          dprint(self.ls[self.current][1])
           self:regen(self.ls[self.current][1])
         else
           self:audition(not self.is_playing)
@@ -215,9 +215,9 @@ function ViewSelect:key(k,z)
 end
 
 function ViewSelect:audition(on)
-  print("audition",on)
+  dprint("audition",on)
   if on then
-    print(self.path,0,self.duration)
+    dprint(self.path,0,self.duration)
     if self.path~=nil then
       engine.audition_on(self.path)
     end
@@ -235,7 +235,7 @@ function ViewSelect:get_render()
   self.path=path
   if (self.path_to_dat==nil or not util.file_exists(self.path_to_dat)) and
     self.attempting_render[self.path]==nil then
-    print("attemping render")
+    dprint("attemping render")
     self.attempting_render[self.path]=true
     self.attempting_render2[self.path]=nil
     self.pathname,self.filename,self.ext=string.match(self.path,"(.-)([^\\/]-%.?([^%.\\/]*))$")
@@ -244,12 +244,12 @@ function ViewSelect:get_render()
 	    local delete_temp=false
 	    local filename=self.path
 	    if self.ext=="aif" then 
-		    print(util.os_capture(string.format("sox '%s' '%s'",filename,filename..".wav")))
+		    dprint(util.os_capture(string.format("sox '%s' '%s'",filename,filename..".wav")))
 		    filename=filename..".wav"
 		    delete_temp=true
 	    end
       local cmd=string.format("%s -q -i '%s' -o '%s' -z %d -b 8 &",audiowaveform,filename,self.path_to_dat,2)
-      print(cmd)
+      dprint(cmd)
       os.execute(cmd)
       if delete_temp then 
 	      debounce_fn["rm_"..filename]={45,function() os.execute("rm "..filename) end}
@@ -272,7 +272,7 @@ function ViewSelect:get_render()
     if not util.file_exists(path_to_rendered) then
       local view={0,self.duration}
       local cmd=string.format("%s -q -i '%s' -o '%s' -s %2.4f -e %2.4f -w %2.0f -h %2.0f --background-color 000000 --waveform-color aaaaaa --no-axis-labels --compression 0 &",audiowaveform,self.path_to_dat,path_to_rendered,view[1],view[2],self.width,self.height)
-      print(cmd)
+      dprint(cmd)
       os.execute(cmd)
     end
     self.path_to_render_ready=path_to_rendered
@@ -300,7 +300,7 @@ function ViewSelect:redraw()
     end
     if self.k3_held==self.k3_hold_time then
       if string.sub(self.ls[self.current][1],-1)~="/" then
-        print(self.ls[self.current][1])
+        dprint(self.ls[self.current][1])
         self.k3_held=0
         self.doing_load=true
         clock.run(function()
@@ -322,10 +322,10 @@ function ViewSelect:redraw()
     self.debounce_regen=self.debounce_regen-1
     if self.debounce_regen==0 then
       if self.is_playing then
-        print("stopping")
+        dprint("stopping")
         self.is_playing=false
       end
-      print(json.encode(self.ls))
+      dprint(json.encode(self.ls))
       if string.sub(self.ls[self.current][1],-1)~="/" then
         self.path_to_render=self.ls[self.current][1]
         self.path_to_dat=nil

@@ -36,7 +36,7 @@ Schema.fields={
   attack={label="attack",min=5,max=2000,step=5,default=5,exp=true,fmt=ms},
   release={label="release",min=5,max=2000,step=5,default=200,exp=true,fmt=ms},
   monophonic_release={label="mono release",min=0,max=2000,step=10,default=0,fmt=ms},
-  gate_note={label="hold",min=0,max=384,step=1,default=0,fmt=function(v) return v==0 and "full" or string.format("%d pulses",math.floor(v)) end},
+  gate_note={label="hold",min=0,max=384,step=1,default=0,fmt=function(v) return v==0 and "full" or string.format("%d pls",math.floor(v)) end},
   gate={label="gate",min=0,max=100,step=1,default=100,fmt=function(v) return string.format("%d%%",v) end},
   drive={label="drive",min=0,max=1,step=0.01,default=0,fmt=pct},
   compression={label="compression",min=0,max=1,step=0.01,default=0,fmt=pct},
@@ -106,7 +106,8 @@ end
 -- types, in screen order. Every type starts with volume. knobs are the default knob fields 1-4.
 Schema.types={
   [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","mod1","mod2","release"}},
-  [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"swell","filter","attack","release"}},
+  -- defaults: this type's own defaults where they differ from the field's (pads were always compressed)
+  [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"swell","filter","attack","release"},defaults={compressible=1}},
   [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","gate_note","monophonic_release","pan","send_reverb","send_delay"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
   [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay"},knobs={"oil_release","decimate","filter","pan"}},
   [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","filter","drive","attack","release","monophonic_release","gate_note","gate","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","drive","attack","release"}},
@@ -236,8 +237,17 @@ function Schema.defaults(t)
   for _,name in ipairs(Schema.field_names(t)) do
     v[name]=Schema.default(Schema.field(name))
   end
+  local ty=Schema.types[t]
+  for name,x in pairs(ty~=nil and ty.defaults or {}) do
+    if v[name]~=nil then
+      v[name]=x
+    end
+  end
   return v
 end
+
+-- fields that always take the new type's default when an instrument changes type
+Schema.type_defaults={"compressing","compressible"}
 
 function Schema.knob(field)
   local f=Schema.field(field)
@@ -306,7 +316,7 @@ Schema.shortcode_hints={
   ["i.filter"]={range="0-105",note="cutoff note = i+30"},
   ["i.fm_low"]={range="0-100"},
   ["h.gate"]={range="0-100 %"},
-  ["h.gate_note"]={label="hold",range="0-384",note="pulses, 0 = full note"},
+  ["h.gate_note"]={label="hold",range="0-384",note="pls, 0 = full note"},
   ["k.attack"]={range="5-2000 ms"},
   ["k.fm_high"]={range="0-100"},
   ["l.release"]={range="5-2000 ms"},
@@ -317,6 +327,35 @@ Schema.shortcode_hints={
   ["Z.send_delay"]={label="delay",range="0-100"},
   ["N.glide"]={range="0-1000 ms"},
 }
+
+-- the instrument shortcodes in the order the help page and the Instrument screen list them
+Schema.shortcode_order={"j","i","k","l","h","w","u","z","Z","N"}
+
+-- the shortcode letters that set a field for a type, e.g. "j" for mod 2 on mx.synths, "h" for hold.
+-- Found by trying each code with a few values (j picks mod 1-4 by range). volume: the track's v.
+local letters_cache={}
+function Schema.shortcode_letters(t,field)
+  local key=tostring(t)
+  if letters_cache[key]==nil then
+    local found={volume={"v"}}
+    for _,letter in ipairs(Schema.shortcode_order) do
+      local seen={}
+      for _,x in ipairs({0,1,50,101,201,301}) do
+        local ok,targets=pcall(Schema.shortcode,t,letter,x)
+        for _,target in ipairs(ok and targets or {}) do
+          local name=target[1]
+          if not seen[name] then
+            seen[name]=true
+            found[name]=found[name] or {}
+            table.insert(found[name],letter)
+          end
+        end
+      end
+    end
+    letters_cache[key]=found
+  end
+  return letters_cache[key][field]
+end
 
 function Schema.shortcode(t,letter,x)
   local sc=Schema.shortcodes[letter]

@@ -168,13 +168,13 @@ function Lseq:toggle_note(row,col)
 end
 
 function Lseq:add(i,row,col)
-  print("[lseq] add",i,row,col)
+  dprint("[lseq] add",i,row,col)
   table.insert(self.d.steps[i].places,{row,col})
   self:update()
 end
 
 function Lseq:remove(i,row,col)
-  print("[lseq] rem",i,row,col)
+  dprint("[lseq] rem",i,row,col)
   local places={}
   for _,v in ipairs(self.d.steps[i].places) do
     if v[1]==row and v[2]==col then

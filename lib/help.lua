@@ -6,8 +6,6 @@ local Help={}
 
 local VISIBLE_ROWS=7
 
--- instrument shortcodes in the order they are listed
-local INSTRUMENT_LETTERS={"j","i","k","l","h","w","u","z","Z","N"}
 
 function Help:new(o)
   o=o or {}
@@ -44,7 +42,7 @@ function Help.pattern_rows(inst)
     has[f]=true
   end
   local any=false
-  for _,letter in ipairs(INSTRUMENT_LETTERS) do
+  for _,letter in ipairs(schema.shortcode_order) do
     for _,target in ipairs(schema.shortcode(inst~=nil and inst.type or -1,letter,0) or {}) do
       local field=target[1]
       if has[field] then
@@ -63,21 +61,20 @@ function Help.pattern_rows(inst)
   end
 
   heading(rows,"track")
-  item(rows,"v","volume","-48..12 dB")
+  note(rows,"each sets its own note only")
+  item(rows,"v","volume +/-","dB")
   item(rows,"q","probability","0-100 %")
   item(rows,"n","note","-24..24")
   item(rows,"y","transpose","-127..127")
-  item(rows,"m","lfo","mv4,-12,0")
-  note(rows,"v over 4 beats, -12..0")
 
   heading(rows,"note")
   item(rows,"x","retrig","x3 = 3 hits")
-  item(rows,"o","shift line","pulses")
+  item(rows,"o","shift line","pls")
   if not hex then
     item(rows,"r","arp shape","u d ud du")
     note(rows,"also co di codi")
     item(rows,"s","arp length","notes")
-    item(rows,"t","arp step","pulses")
+    item(rows,"t","arp step","pls")
   end
 
   heading(rows,"syntax")

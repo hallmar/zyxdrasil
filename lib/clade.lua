@@ -10,6 +10,7 @@
 local clade={}
 
 local VISIBLE_ROWS=6
+local ROW_WIDTH=121 -- label (from x=2) and value (to x=127) together, leaving a gap between them
 local NAME_MAX=16
 
 function string.split(pString,pPattern)
@@ -107,12 +108,52 @@ function clade:rows()
   return rows
 end
 
+-- a field's label, with the shortcode letters that set it, e.g. "filter (i)"
 function clade:row_label(r)
   if r.label~=nil then
     return r.label
   end
   local f=schema.field(r.field)
-  return f~=nil and f.label or r.field
+  local label=f~=nil and f.label or r.field
+  local letters=schema.shortcode_letters(self:inst().type,r.field)
+  if letters~=nil then
+    label=label.." ("..table.concat(letters,",")..")"
+  end
+  return label
+end
+
+-- what the track at the cursor plays a field with, when it plays this instrument and that differs
+-- from the stored value: a knob move (until the next pattern start) or a note's shortcode
+function clade:row_sounding(r)
+  if r.kind~="field" then
+    return nil
+  end
+  local inst=self:inst()
+  local t=tracks[TP_x]
+  if t==nil or t.loaded_inst~=inst.id or t.v_type~=inst.type then
+    return nil
+  end
+  local v=t:sounding(r.field)
+  if v==nil then
+    return nil
+  end
+  local f=schema.field(r.field)
+  local sounding=schema.format(f,v)
+  if sounding==schema.format(f,instrument_.value(inst,r.field)) then
+    return nil
+  end
+  return sounding
+end
+
+-- "stored > sounding", shortened until it fits beside the label
+function clade:fit(label,stored,sounding)
+  local room=ROW_WIDTH-screen.text_extents(label)
+  for _,v in ipairs({stored.." > "..sounding,stored..">"..sounding}) do
+    if screen.text_extents(v)<=room then
+      return v
+    end
+  end
+  return ">"..sounding
 end
 
 function clade:row_value(r)
@@ -486,9 +527,14 @@ function clade:redraw()
     end
     screen.level(selected and 15 or 5)
     screen.move(2,y)
-    screen.text(self:row_label(r))
+    local label=self:row_label(r)
+    screen.text(label)
     screen.move(127,y)
     local value=self:row_value(r)
+    local sounding=self:row_sounding(r)
+    if sounding~=nil then
+      value=self:fit(label,value,sounding)
+    end
     if r.kind=="name" and selected and math.floor(clock.get_beats()*2)%2==0 then
       value=(inst.name)..""..(#inst.name<NAME_MAX and "_" or "")
     end

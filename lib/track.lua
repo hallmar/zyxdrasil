@@ -6,9 +6,63 @@ STATE_LOADSCREEN=3
 
 -- TYPE_* numbers and OILCAN_NUM_TIMBERS live in lib/instrument_schema.lua
 
--- fields that change sounds already playing, pushed to the engine when they change
-local LIVE_FIELDS={volume=true,pan=true,filter=true,drive=true,compression=true,send_reverb=true,send_delay=true}
-local LIVE_TYPES={[TYPE_MXSYNTHS]=true,[TYPE_INFINITEPAD]=true,[TYPE_DRUM]=true,[TYPE_MELODIC]=true}
+-- live fields: they change notes already sounding. Per type, each live field maps to the engine
+-- args it sets, sent with engine.track_set(track, arg, value). Every other field is read once,
+-- when a note starts. A shortcode on a note sets that note only and locks those args for it.
+local function hz(v) return musicutil.note_num_to_freq(v) end
+local function arg_fn(name,conv)
+  return function(t,v) return {{name,conv~=nil and conv(v) or v}} end
+end
+local function with_common(m)
+  m.volume=function(t) return {{"vol",util.dbamp(t:db())}} end
+  m.pan=arg_fn("pan")
+  m.send_reverb=arg_fn("sendreverb")
+  m.send_delay=arg_fn("senddelay")
+  return m
+end
+local function with_compression(m)
+  m.compressing=arg_fn("compressing")
+  m.compressible=arg_fn("compressible")
+  return m
+end
+local LIVE={
+  [TYPE_MXSYNTHS]=with_compression(with_common{
+    filter=arg_fn("lpf",hz),
+    mod1=arg_fn("mod1"),mod2=arg_fn("mod2"),mod3=arg_fn("mod3"),mod4=arg_fn("mod4"),
+    db_sub=arg_fn("sub",util.dbamp),
+  }),
+  [TYPE_INFINITEPAD]=with_compression(with_common{}), -- its filter sweep is set when the note starts
+  [TYPE_ZASSERSBY]=with_common{
+    wavefold=arg_fn("waveFolds"),
+    fm_low=arg_fn("fm1Amount"),fm_high=arg_fn("fm2Amount"),
+    fm_low_ratio=arg_fn("fm1Ratio"),fm_high_ratio=arg_fn("fm2Ratio"),
+    peak=arg_fn("peak"),
+    aux_env=arg_fn("auxEnvAmt"),
+    aux_dest=function(t,v)
+      return {{"auxEnvFold",v==1 and 1 or 0},{"auxEnvfm1",v==2 and 1 or 0},{"auxEnvfm2",v==3 and 1 or 0},{"auxEnvhz",v==4 and 1 or 0}}
+    end,
+  },
+  [TYPE_OILCAN]=with_common{
+    filter=arg_fn("lpf",hz),
+    decimate=arg_fn("decimate"),
+  },
+  [TYPE_MELODIC]=with_compression(with_common{
+    filter=arg_fn("filter",hz),
+    drive=arg_fn("drive"),
+  }),
+  [TYPE_DRUM]=with_compression(with_common{
+    filter=arg_fn("filter",hz),
+    drive=arg_fn("drive"),
+    compression=arg_fn("compression"),
+    decimate=arg_fn("decimate"),
+    -- the playback rate the engine gets at note start (sample.lua and slice_on), from the live rate
+    rate=function(t,v)
+      return {{"rate",clock.get_tempo()/t:val("bpm")*v*2^(params:get(t.id.."pitch")/12)/(1+t:val("stretch"))}}
+    end,
+  }),
+  [TYPE_MXSAMPLES]=with_compression(with_common{}),
+}
+local LIVE_GAP=0.02 -- seconds between two sends of one engine arg; the last value always gets there
 -- types whose notes are held in the engine and released with engine.note_off(track, note)
 local HELD_TYPES={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_OILCAN]=true}
 
@@ -51,9 +105,19 @@ function track:init()
   self.pc_row=nil -- the row whose MIDI program change was sent; nil = send at the next pattern start
   self.PlayIndex=0 --keeps track of how much is done of the pattern.
   self.last_note=0
-  self.lfos={}
-  self.lfo_shape_options={"sine","saw","square","random"}
-  self.lfo_shape_chosen="sine"
+  -- live values sent to the engine: the last per arg (sends that change nothing are skipped),
+  -- when it went, and the newest one waiting because the last send was too recent
+  self.live_sent={}
+  self.live_time={}
+  self.live_pending={}
+  -- the note being played: its shortcode values (over), the engine args those lock, its note shift
+  self.over=nil
+  self.locked="-"
+  self.note_pitch=nil
+  self.shortcode_reverb=false -- a note's reverb shortcode keeps the reverb on while the track plays
+  -- for the Instrument screen: the last note's shortcode values, shown until that note ends
+  self.shown_over=nil
+  self.shown_until=0
 
   self.lseq=lseq_:new{id=self.id}
 
@@ -70,7 +134,7 @@ function track:init()
   self.midi_notes={}
 
   -- track params: the only per-track params. Everything else lives in the instrument.
-  params:add_group("TRACK "..self.id,15)
+  params:add_group("TRACK "..self.id,14)
   params:add{type="control",id=self.id.."db",name="track volume (v)",
     controlspec=controlspec.new(-48,12,"lin",0.1,-6,"dB",0.1/60),
     action=function(v) self:push_live("volume") end}
@@ -98,11 +162,6 @@ function track:init()
   params:add{type="number",id=self.id.."root_note",name="root note",
     min=0,max=127,default=0,formatter=function(param) return musicutil.note_num_to_name(param:get(),false) end,
   action=function() self:scale_build() end}
-
-  params:add_option(self.id.."lfo_shape","lfo shape",self.lfo_shape_options,1)
-  params:set_action(self.id.."lfo_shape",function(x)
-    self.lfo_shape_chosen=self.lfo_shape_options[x]
-  end)
 
   params:add{type="binary",name="mute",id=self.id.."mute",behavior="toggle",action=function(v)
   end}
@@ -132,38 +191,12 @@ function track:init()
     end
   end
 
-  -- define the shortcodes here. Instrument fields go through track:set and last until the next
-  -- pattern start; track params (v, q, n, y) persist until changed again.
-  self.mods={
-    q=function(x,v) if v==nil then self.lfos["q"]:stop() end;params:set(self.id.."probability",x) end,
-    m=function(x) self:setup_lfo(x) end,
-    n=function(x,v) if v==nil then self.lfos["n"]:stop() end;params:set(self.id.."pitch",x) end,
-    y=function(x,v) if v==nil then self.lfos["y"]:stop() end;params:set(self.id.."transpose",x) end,
-    v=function(x,v) if v==nil then self.lfos["v"]:stop() end;params:set(self.id.."db",util.clamp(x,-48,12)) end,
-  }
-  for letter,_ in pairs(schema.shortcodes) do
-    self.mods[letter]=function(x,v)
-      if v==nil then self.lfos[letter]:stop() end
-      self:set_shortcode(letter,x)
-    end
-  end
-  -- setup lfos
-  self.lfos={}
-  for k,_ in pairs(self.mods) do
-    if k~="m" then
-      self.lfos[k]=lfos_:add{
-        shape=self.lfo_shape_chosen,
-        min=10,
-        max=20,
-        depth=1,
-        mode="clocked",
-        period=6,
-        action=function(scaled,raw) self.mods[k](scaled,true) end,
-      }
-    end
-  end
+  -- shortcodes are per note, like a tracker: they set the note they are on and nothing else
+  -- (see track:begin_note). v is a volume offset in dB for the note; q n y replace the track's
+  -- probability, note and transpose for that note only. The track params themselves don't change.
 
-  -- add playback functions for each kind of engine. They read only track.v and the track params.
+  -- add playback functions for each kind of engine. They read track.v (with the note's shortcode
+  -- values on top) and the track params.
   local V=function(field) return self:val(field) end
   self.play_fn={}
   -- tonic and dx7 were dropped; old saves can still name them, so they play nothing
@@ -188,8 +221,10 @@ function track:init()
       smp:play{
         on=true,
         id=id,
-        v=self.v,
-        main_db=self:db(),
+        v=self:note_values(),
+        main_db=0, -- the track's volume goes live as vol; db is this note's offset
+        vol=self:vol(),
+        locked=self.locked,
         ci=(d.note_to_emit-1)%math.max(#smp.cursors,1)+1,
         db=mods.v or 0,
         pan=V("pan"),
@@ -197,7 +232,7 @@ function track:init()
         rate=clock.get_tempo()/V("bpm")*V("rate"),
         watch=(shown_sample==smp) and 1 or 0,
         retrig=(util.clamp((mods.x or 1)-1,0,30) or 0)+params:get(self.id.."retrig_add")*params:get(self.id.."activate_dnr"),
-        pitch=params:get(self.id.."pitch"),
+        pitch=self:pitch(),
         gate=V("gate")/100,
       }
     end,
@@ -219,10 +254,12 @@ function track:init()
       smp:play{
         on=true,
         id=id,
-        v=self.v,
-        main_db=self:db(),
+        v=self:note_values(),
+        main_db=0,
+        vol=self:vol(),
+        locked=self.locked,
         db=mods.v or 0,
-        pitch=d.note_to_emit-V("source_note")+params:get(self.id.."pitch"),
+        pitch=d.note_to_emit-V("source_note")+self:pitch(),
         duration=duration,
         retrig=util.clamp((mods.x or 1)-1,0,30) or 0,
         watch=(shown_sample==smp) and 1 or 0,
@@ -237,24 +274,24 @@ function track:init()
         do return end
       end
       local folder=_path.audio.."mx.samples/"..mx_sample_options[V("mx_sample")]
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       local velocity=util.clamp(util.linlin(-48,12,0,127,self:db()+(mods.v or 0)),1,127)
-      local amp=util.dbamp(self:db()+(mods.v or 0))
+      local amp=util.dbamp(mods.v or 0) -- the track's volume goes live as vol
       local duration=V("gate_note")/24*clock.get_beat_sec()
       duration=duration>0 and duration or d.duration_scaled
       engine.mx(folder,note,velocity,amp,V("pan"),V("attack")/1000,V("release")/1000,duration,
-        V("compressible"),V("compressing"),V("send_reverb"),0,V("send_delay"))
+        V("compressible"),V("compressing"),V("send_reverb"),0,V("send_delay"),tostring(self.id),self:vol(),self.locked)
     end,
   }
   -- mx.synths
   self.play_fn[TYPE_MXSYNTHS]={
     note_off=function(d)
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       engine.note_off(self.id,note)
     end,
     note_on=function(d,mods)
       local synth=schema.mx_synths[V("mx_synths")] or schema.mx_synths[1]
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       if self.last_note==0 then
         self.last_note=note
       end
@@ -262,9 +299,10 @@ function track:init()
       duration=duration>0 and duration or d.duration_scaled
       local retrig=util.clamp((mods.x or 1)-1,0,30) or 0
       self.held_notes[math.floor(note)]=true
-      engine.mx_synths(synth,note,self:db(),V("db_sub"),V("pan"),V("attack")/1000,V("release")/1000,
+      engine.mx_synths(synth,note,0,V("db_sub"),V("pan"),V("attack")/1000,V("release")/1000,
         V("mod1"),V("mod2"),V("mod3"),V("mod4"),
-        duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,(mods.v or 0),V("send_delay"),self.last_note,V("glide")/1000)
+        duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,(mods.v or 0),V("send_delay"),self.last_note,V("glide")/1000,
+        self:vol(),self.locked)
       self.last_note=note
     end,
   }
@@ -272,11 +310,11 @@ function track:init()
   -- Passersby
   self.play_fn[TYPE_ZASSERSBY]={
     note_off=function(d)
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       engine.note_off(self.id,note)
     end,
     note_on=function(d,mods)
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       if self.last_note==0 then
         self.last_note=note
       end
@@ -289,10 +327,10 @@ function track:init()
       duration=duration>0 and duration or d.duration_scaled
       local retrig=util.clamp((mods.x or 1)-1,0,30) or 0
       self.held_notes[math.floor(note)]=true
-      engine.passersby_note_on(V("envelope_type"),note,self:db()+(mods.v or 0),V("peak"),V("pan"),V("pb_attack")/1000,V("release")/1000,0,
+      engine.passersby_note_on(V("envelope_type"),note,(mods.v or 0),V("peak"),V("pan"),V("pb_attack")/1000,V("release")/1000,0,
         V("wavefold"),V("fm_low_ratio"),V("fm_high_ratio"),V("fm_low"),V("fm_high"),V("glide")/1000,
         duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,V("send_delay"),
-        V("aux_env"),V("aux_release")/1000,fold_dest,fm1_dest,fm2_dest,hz_dest,self.last_note)
+        V("aux_env"),V("aux_release")/1000,fold_dest,fm1_dest,fm2_dest,hz_dest,self.last_note,self:vol(),self.locked)
       self.last_note=note
     end,
   }
@@ -300,15 +338,16 @@ function track:init()
   -- oilcan: timbre p (1-7) is chosen by the note
   local function oilcan_note(p,level,amp_db,duration,retrig)
     local T=function(id) return V(id.."_"..p) end
-    local freq=util.clamp(T("freq")+params:get(self.id.."pitch"),5,10000)
+    local freq=util.clamp(T("freq")+self:pitch(),5,10000)
     local car_rel=T("car_rel")*V("oil_release")
     local amp=T("gain")*util.dbamp(amp_db)
     engine.oilcan_note_on(freq,T("atk"),T("fb"),T("sweep_time"),T("sweep_ix"),T("mod_ratio"),T("mod_rel"),T("mod_ix"),car_rel,T("fold"),amp,T("routing"),V("pan"),T("headroom"),level,
-      duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,V("send_delay"),p,V("decimate"))
+      duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,V("send_delay"),p,V("decimate"),
+      self:vol(),self.locked)
   end
   self.play_fn[TYPE_OILCAN]={
     note_off=function(d)
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       engine.note_off(self.id,note)
     end,
     note_on=function(d,mods)
@@ -319,37 +358,38 @@ function track:init()
       local duration=V("gate_note")/24*clock.get_beat_sec()
       duration=duration>0 and duration or d.duration_scaled
       local retrig=util.clamp((mods.x or 1)-1,0,30) or 0
-      self.held_notes[math.floor(d.note_to_emit+params:get(self.id.."pitch"))]=true
-      oilcan_note(p,1,self:db()+(mods.v or 0),duration,retrig)
+      self.held_notes[math.floor(d.note_to_emit+self:pitch())]=true
+      oilcan_note(p,1,(mods.v or 0),duration,retrig) -- the track's volume goes live as vol
     end,
     preview=function(p)
       if p==nil then
         do return end
       end
-      oilcan_note(util.clamp(p,1,7),0,self:db(),V("gate_note")/24*clock.get_beat_sec(),0)
+      oilcan_note(util.clamp(p,1,7),0,0,V("gate_note")/24*clock.get_beat_sec(),0)
     end,
   }
 
   -- infinite pad
   self.play_fn[TYPE_INFINITEPAD]={
     note_on=function(d,mods)
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       local duration=V("gate_note")/24*clock.get_beat_sec()
       duration=duration>0 and duration or d.duration_scaled
       engine.note_on(note,
-        self:db()+util.clamp((mods.v or 0)/10,0,10),
+        util.clamp((mods.v or 0)/10,0,10), -- the track's volume goes live as vol
         V("attack")/1000,
         V("release")/1000,
         duration,
         V("swell"),V("send_reverb"),
-      V("pan"),V("filter"),0,self.id,V("send_delay"))
+      V("pan"),V("filter"),0,self.id,V("send_delay"),
+      V("compressible"),V("compressing"),self:vol(),self.locked)
     end,
   }
   -- crow
   self.play_fn[TYPE_CROW]={
     last_note=0,
     note_off=function(d,mods)
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       if self.play_fn[TYPE_CROW].last_note~=note then
         do return end
       end
@@ -365,7 +405,7 @@ function track:init()
       local gate_mode=V("crow_gate")
       local i=(V("crow_type")-1)*2+1
       local level=util.linlin(-48,12,0,10,self:db()+(mods.v or 0))
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       self.play_fn[TYPE_CROW].last_note=note
       local duration=V("gate_note")/24*clock.get_beat_sec()
       duration=duration>0 and duration or d.duration_scaled
@@ -399,7 +439,7 @@ function track:init()
   self.play_fn[TYPE_JF]={
     note_on=function(d,mods)
       local level=util.linlin(-48,12,0,10,self:db()+(mods.v or 0))
-      local note=(d.note_to_emit+params:get(self.id.."pitch")-48)
+      local note=(d.note_to_emit+self:pitch()-48)
       if level>0 then
         crow.ii.jf.play_note(note/12,level)
       end
@@ -410,7 +450,7 @@ function track:init()
   self.play_fn[TYPE_WSYN]={
     note_on=function(d,mods)
       local level=util.linlin(-48,12,0,10,self:db()+(mods.v or 0))
-      local note=(d.note_to_emit+params:get(self.id.."pitch")-48)
+      local note=(d.note_to_emit+self:pitch()-48)
       if level>0 then
         crow.ii.wsyn.play_note(note/12,level)
       end
@@ -426,7 +466,7 @@ function track:init()
         do return end
       end
       local vel=util.linlin(-48,12,0,127,self:db()+(mods.v or 0))
-      local note=d.note_to_emit+params:get(self.id.."pitch")
+      local note=d.note_to_emit+self:pitch()
       local trigs=mods.x or 1
       local duration=V("gate_note")
       d.duration=duration>0 and duration or d.duration
@@ -435,6 +475,7 @@ function track:init()
 
       if V("midi_cc_enable")==1 then
         midi_device[dev].cc(V("midi_cc_number"),V("midi_cc"),ch)
+        self.live_sent.midi_cc=util.round(V("midi_cc"))
       end
       if vel>0 then
         midi_device[dev].note_on(note,vel,ch)
@@ -465,12 +506,31 @@ function track:type()
   return self.v_type
 end
 
--- a live value: track.v, falling back to the schema default when the type doesn't have the field
+-- a value to play with: the note's shortcode value, else track.v, else the schema default
+-- (the type doesn't have the field)
 function track:val(field)
-  local v=self.v[field]
+  local v=self.over~=nil and self.over[field] or nil
+  if v==nil then
+    v=self.v[field]
+  end
   if v==nil then
     local f=schema.field(field)
     v=f~=nil and schema.default(f) or 0
+  end
+  return v
+end
+
+-- track.v with the note's shortcode values on top (for sample.lua, which reads a table)
+function track:note_values()
+  if self.over==nil then
+    return self.v
+  end
+  local v={}
+  for k,x in pairs(self.v) do
+    v[k]=x
+  end
+  for k,x in pairs(self.over) do
+    v[k]=x
   end
   return v
 end
@@ -480,7 +540,88 @@ function track:db()
   return params:get(self.id.."db")+self:val("volume")
 end
 
--- change one live value (shortcodes, LFOs, knobs, instrument edits). Lasts until the next pattern start.
+-- the live track volume the engine multiplies every voice by
+function track:vol()
+  return util.dbamp(self:db())
+end
+
+-- the note shift: the note's n shortcode, else the track's note param
+function track:pitch()
+  return self.note_pitch or params:get(self.id.."pitch")
+end
+
+-- a note is about to play: its shortcodes become values for this note only (self.over), and the
+-- engine args those live fields set are locked for it, so knobs and edits leave it alone
+function track:begin_note(mods)
+  local over=nil
+  for letter,x in pairs(mods) do
+    if schema.shortcodes[letter]~=nil then
+      local ok,targets=pcall(schema.shortcode,self.v_type,letter,tonumber(x))
+      if ok and targets~=nil then
+        for _,t in ipairs(targets) do
+          over=over or {}
+          local f=schema.field(t[1])
+          over[t[1]]=f~=nil and schema.clamp(f,t[2]) or t[2]
+        end
+      end
+    end
+  end
+  self.over=over
+  self.note_pitch=tonumber(mods.n)
+  local locked={}
+  local map=LIVE[self.v_type]
+  if over~=nil and map~=nil then
+    for field,_ in pairs(over) do
+      if map[field]~=nil then
+        for _,kv in ipairs(map[field](self,over[field])) do
+          table.insert(locked,kv[1])
+        end
+      end
+    end
+  end
+  self.locked=#locked>0 and table.concat(locked,",") or "-"
+  if over~=nil and (over.send_reverb or 0)>0 and not self.shortcode_reverb then
+    self.shortcode_reverb=true
+    check_reverb()
+  end
+end
+
+-- remember the note's shortcode values for the Instrument screen, for as long as the note lasts
+-- (its hold, else its length in the pattern; at least a quarter second so it can be seen)
+function track:show_note(d,mods)
+  local shown=nil
+  for field,x in pairs(self.over or {}) do
+    shown=shown or {}
+    shown[field]=x
+  end
+  if tonumber(mods.v)~=nil then
+    shown=shown or {}
+    shown.volume=self:val("volume")+tonumber(mods.v)
+  end
+  self.shown_over=shown
+  if shown~=nil then
+    local hold=self:val("gate_note")/24*clock.get_beat_sec()
+    local length=hold>0 and hold or (d.duration_scaled or 0)
+    self.shown_until=util.time()+math.max(length,0.25)
+  end
+end
+
+-- the value the track is playing a field with, for the Instrument screen: a sounding note's
+-- shortcode value, else track.v (knob moves and edits, until the next pattern start)
+function track:sounding(field)
+  if self.shown_over~=nil and self.shown_over[field]~=nil and util.time()<self.shown_until then
+    return self.shown_over[field]
+  end
+  return self.v[field]
+end
+
+function track:end_note()
+  self.over=nil
+  self.note_pitch=nil
+  self.locked="-"
+end
+
+-- change one live value (knobs, instrument edits). Lasts until the next pattern start.
 function track:set(field,value)
   local f=schema.field(field)
   if f~=nil then
@@ -490,17 +631,7 @@ function track:set(field,value)
   self:push_live(field)
 end
 
-function track:set_shortcode(letter,x)
-  local targets=schema.shortcode(self.v_type,letter,x)
-  if targets==nil then
-    return
-  end
-  for _,t in ipairs(targets) do
-    self:set(t[1],t[2])
-  end
-end
-
--- push a field that changes sounds already playing to the engine, as the old param actions did
+-- send a live field to the engine for every voice the track has sounding
 function track:push_live(field)
   if self.v==nil then
     return
@@ -508,24 +639,74 @@ function track:push_live(field)
   if field=="send_reverb" then
     check_reverb()
   end
-  if not LIVE_FIELDS[field] or not LIVE_TYPES[self.v_type] then
-    return
-  end
-  local k=field
-  local val=self.v[field]
-  if val==nil then
-    return
-  end
-  if field=="filter" then
-    val=musicutil.note_num_to_freq(val)
-    if self.v_type==TYPE_MXSYNTHS or self.v_type==TYPE_INFINITEPAD then
-      k="lpf"
+  self:push_args(field)
+end
+
+function track:push_args(field)
+  if self.v_type==TYPE_MIDI then
+    if field=="midi_cc" then
+      self:send_midi_cc()
     end
-  elseif field=="volume" then
-    k="amp"
-    val=util.dbamp(self:db())
+    return
   end
-  engine.synth_set(self.id,k,val)
+  local map=LIVE[self.v_type]
+  if map==nil or map[field]==nil then
+    return
+  end
+  local val=self.v[field]
+  if val==nil and field~="volume" then
+    return
+  end
+  for _,kv in ipairs(map[field](self,val)) do
+    self:send_live(kv[1],kv[2])
+  end
+end
+
+-- one engine arg. A send that changes nothing is skipped; sends closer than LIVE_GAP wait, and the
+-- newest waiting value goes out with flush_live (called 15 times a second)
+function track:send_live(k,v)
+  if self.live_sent[k]==v then
+    self.live_pending[k]=nil
+    return
+  end
+  local now=util.time()
+  if self.live_time[k]~=nil and now-self.live_time[k]<LIVE_GAP then
+    self.live_pending[k]=v
+    return
+  end
+  self.live_pending[k]=nil
+  self.live_sent[k]=v
+  self.live_time[k]=now
+  engine.track_set(self.id,k,v)
+end
+
+function track:flush_live()
+  if next(self.live_pending)==nil then
+    return
+  end
+  local pending=self.live_pending
+  self.live_pending={}
+  for k,v in pairs(pending) do
+    self.live_time[k]=nil
+    self:send_live(k,v)
+  end
+end
+
+-- a MIDI instrument's cc value, sent right away when it changes (and with every note)
+function track:send_midi_cc()
+  if self:val("midi_cc_enable")~=1 then
+    return
+  end
+  local dev=self:val("midi_dev")
+  if dev==1 or midi_device[dev]==nil then
+    return
+  end
+  local cc=util.round(self:val("midi_cc"))
+  if self.live_sent.midi_cc==cc then
+    return
+  end
+  self.live_sent.midi_cc=cc
+  midi_device[dev].cc(self:val("midi_cc_number"),cc,self:val("midi_ch"))
 end
 
 -- the sample of the loaded instrument (drum and melodic)
@@ -596,13 +777,11 @@ function track:apply_instrument(inst)
       self:apply_knob(k)
     end
   end
-  for field,_ in pairs(LIVE_FIELDS) do
-    if field~="send_reverb" then
-      self:push_live(field)
-    end
+  for field,_ in pairs(LIVE[self.v_type] or {}) do
+    self:push_args(field)
   end
   if self.v.send_reverb~=old_reverb then
-    self:push_live("send_reverb")
+    check_reverb()
   end
   -- make sure a drum/melodic sample is loaded before its first note
   self:sample()
@@ -762,44 +941,6 @@ function track:description()
   return s
 end
 
-function track:setup_lfo(x)
-  if x==nil or tonumber(x)~=nil then
-    do return end
-  end
-  local mod=x:sub(1,1)
-  if mod=="m" or self.mods[mod]==nil then
-    do return end
-  end
-  local nums={}
-  for _,v in ipairs(string.split(x:sub(2),",")) do
-    if tonumber(v)~=nil then
-      table.insert(nums,tonumber(v))
-    end
-  end
-  if #nums<1 then
-    do return end
-  end
-  if nums[1]~=nil then
-    self.lfos[mod]:set("period",nums[1])
-  end
-  if nums[2]~=nil then
-    self.lfos[mod]:set("min",nums[2])
-  end
-  if nums[3]~=nil then
-    self.lfos[mod]:set("max",nums[3])
-  end
-  self.lfos[mod]:set("shape",self.lfo_shape_chosen)
-  self.lfos[mod]:start()
-end
-
-function track:resetlfos()
-  for k,_ in pairs(self.mods) do
-    if(self.lfos[k]~=nil) then
-      self.lfos[k]:stop()
-    end
-  end
-end
-
 --midi panic function!
 function track:midi_panic()
   local dev=self:val("midi_dev")
@@ -933,6 +1074,7 @@ end
 
 function track:stop_playing()
   self.pc_row=nil
+  self.shortcode_reverb=false
   self.PtnStart=nil
   self.CurrentPtn=nil
   self.cfgPtn=nil
@@ -993,7 +1135,7 @@ function track:emit()
       else
         local nxt=self:follow_target(ptn,self.CurrentPtn)
         if nxt==nil then
-          print("track "..self.id..": follow action stopped the track")
+          dprint("track "..self.id..": follow action stopped the track")
           self:stop_playing()
         else
           if nxt~=self.CurrentPtn then
@@ -1009,21 +1151,11 @@ function track:emit()
       do return end
     end
 
-    for k,d in ipairs(t) do
+    for _,d in ipairs(t) do
+      -- the note's shortcodes, by letter. They apply to this note only (track:begin_note).
       local mods={}
-      if next(d.mods)~=nil then
-        for _,vvv in ipairs(d.mods) do
-          local key=vvv[1]
-          local val=vvv[2]
-          mods[key]=tli.numdashcomr(val) or val
-          if self.mods[key]~=nil and mods[key]~=nil then
-            pcall(
-              function()
-                self.mods[key](key=="m" and vvv[2] or mods[key])
-              end
-            )
-          end
-        end
+      for _,vvv in ipairs(d.mods or {}) do
+        mods[vvv[1]]=tli.numdashcomr(vvv[2]) or vvv[2]
       end
       if self.flag_parsed then
         self.flag_parsed=nil
@@ -1031,17 +1163,24 @@ function track:emit()
       d.duration_scaled=d.duration*(clock.get_beat_sec()/24)
       local note_to_emit=d.m
       if note_to_emit~=nil then
-        -- add transposition to note before getting scale
-        note_to_emit=self:note_in_scale(note_to_emit+params:get(self.id.."transpose"))
+        -- add transposition to note before getting scale (y: this note's transpose)
+        note_to_emit=self:note_in_scale(note_to_emit+(tonumber(mods.y) or params:get(self.id.."transpose")))
       end
       if note_to_emit==nil or params:get(self.id.."mute")==1 then
         do return end
       end
-      if math.random(0,100)<=params:get(self.id.."probability") then
+      -- q: this note's probability
+      if math.random(0,100)<=(tonumber(mods.q) or params:get(self.id.."probability")) then
         d.note_to_emit=note_to_emit
         local fn=self.play_fn[self.v_type]
         if fn~=nil then
-          fn.note_on(d,mods)
+          self:begin_note(mods)
+          self:show_note(d,mods)
+          local ok,err=pcall(fn.note_on,d,mods)
+          self:end_note()
+          if not ok then
+            print("track "..self.id..": note: "..tostring(err))
+          end
         end
         -- for the Project screen's note column: drum and oilcan as numbers, the rest as note names
         self.note_shown=(self.v_type==TYPE_DRUM or self.v_type==TYPE_OILCAN) and tostring(note_to_emit) or string.lower(musicutil.note_num_to_name(note_to_emit))
@@ -1061,7 +1200,7 @@ end
 function track:addPtn(ptnNo) --this creates a new pattern in the patterns array.
   if(patterns[ptnNo]==nil) then --if that pattern doesn't exist then we create it.
     patterns[ptnNo]=pattern_:new{id=ptnNo} --dynamically add a pattern to the patterns array (sparse, keyed by pattern number).
-    print("Pattern created: "..patterns[ptnNo].id)
+    dprint("Pattern created: "..patterns[ptnNo].id)
   end
 end
 

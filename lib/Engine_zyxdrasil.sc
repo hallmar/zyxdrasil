@@ -9,8 +9,11 @@ Engine_zyxdrasil : CroneEngine {
     var buses;
     var syns;
     var nons; // notes on
-    var mods;
-    var im;
+    var voices; // track id -> List of its sounding voices, oldest first
+    var locks; // voice -> IdentitySet of args a shortcode set for that note only
+    var live; // track id -> the live values track_set sent last (arg -> value)
+    var maxVoices; // per track; the oldest voice over this fades out in 20 ms
+    var debug; // print per-note and per-change messages (engine command "debug")
     var bufs;
     var oscs;
     var mx;
@@ -21,36 +24,71 @@ Engine_zyxdrasil : CroneEngine {
         ^super.new(context, doneCallback);
     }
 
-    synthWatch {
-        arg id,syn;
-        id=id.asString;
-        if (mods[id].isNil,{
-            mods[id]=Array.newClear(10);
-            im[id]=1.neg;
-        });
-        im[id]=(im[id]+1)%10;
-        mods[id][im[id]]=syn;
+    dbg {
+        arg ... items;
+        if (debug,{ items.postln; });
     }
 
-    synthChange {
-        arg id,k,v;
+    // a new voice for a track. Releasing voices count until they are freed; over maxVoices the
+    // oldest one fades out in 20 ms. locked: the args a shortcode set for this note only.
+    addVoice {
+        arg id,syn,locked;
+        var list;
         id=id.asString;
-        if (mods[id].notNil,{
-            10.do({ arg i;
-                if (mods[id][i].notNil,{
-                    if (mods[id][i].isRunning,{
-                        ["synthChange",id,k,v,i].postln;
-                        mods[id][i].set(k.asString,v);
-                    });
-                });
+        if (voices.at(id).isNil,{
+            voices.put(id,List.new);
+        });
+        list=voices.at(id);
+        if (locked.notNil,{
+            if (locked.size>0,{
+                locks.put(syn,locked);
             });
         });
+        syn.onFree({
+            list.remove(syn);
+            locks.removeAt(syn);
+        });
+        list.add(syn);
+        while ({list.size>maxVoices},{
+            var old=list.removeAt(0);
+            locks.removeAt(old);
+            old.set(\kill,1);
+        });
+    }
+
+    // "lpf,pan" -> the set of args a shortcode locked for this note ("-" = none)
+    lockSet {
+        arg str;
+        var set=IdentitySet.new;
+        str=str.asString;
+        if ((str!="-") && (str!=""),{
+            str.split($,).do({ arg k; set.add(k.asSymbol); });
+        });
+        ^set
+    }
+
+    // a retrig hit starts after its note did: give it the track's current live values, except the
+    // args its note locked and the ones each hit ramps itself
+    withLive {
+        arg id,args,locked;
+        var l=live.at(id.asString);
+        if (l.isNil,{
+            ^args
+        });
+        args=args.copy;
+        0.forBy(args.size-2,2,{ arg i;
+            var k=args[i];
+            if (k.isKindOf(Symbol) and: { l.at(k).notNil } and: { locked.includes(k).not } and: { [\amp,\rate,\sub].includes(k).not },{
+                args[i+1]=l.at(k);
+            });
+        });
+        ^args
     }
 
     reverbOn {
         arg on; // on = 0 or 1
         var oldSyn = syns.at("reverb");
-        ["reverbOn","reverb"++on.asInteger].postln;
+        this.dbg("reverbOn","reverb"++on.asInteger);
         syns.put("reverb", Synth.new("reverb"++on.asInteger, [
             out: buses.at("busCompressible"),
             outsc: buses.at("busCompressing"),
@@ -73,8 +111,11 @@ Engine_zyxdrasil : CroneEngine {
         syns = Dictionary.new();
         bufs = Dictionary.new();
         oscs = Dictionary.new();
-        mods = Dictionary.new();
-        im = Dictionary.new();
+        voices = Dictionary.new();
+        locks = IdentityDictionary.new();
+        live = Dictionary.new();
+        maxVoices = 10;
+        debug = false;
         nons = Dictionary.new();
         bufsDelay = Buffer.allocConsecutive(2,context.server,48000*4,1);
 
@@ -155,10 +196,12 @@ Engine_zyxdrasil : CroneEngine {
             }!2);
             snd = Balance2.ar(snd[0],snd[1],Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 8;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         // https://gist.github.com/audionerd/fe50790b7601cba65ddd855caffb05ad
@@ -221,11 +264,13 @@ Engine_zyxdrasil : CroneEngine {
             snd = (center * centerGain.(mix)) + (side * sideGain.(mix));
 
             snd = Balance2.ar(snd[0],snd[1],Lag.kr(pan,0.1));
-            snd = RLPF.ar(snd,lpf,res) * env * amp / 8;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = RLPF.ar(snd,Lag.kr(lpf),res) * env * amp / 8;
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         SynthDef("bigbass",{
@@ -255,10 +300,12 @@ Engine_zyxdrasil : CroneEngine {
 
             snd = Balance2.ar(snd[0],snd[1],Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 2;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         SynthDef("casio",{
@@ -286,10 +333,12 @@ Engine_zyxdrasil : CroneEngine {
             snd = LPF.ar(snd,Clip.kr(hz*artifacts,20,18000));
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 5;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         SynthDef("icarus",{
@@ -351,10 +400,12 @@ Engine_zyxdrasil : CroneEngine {
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
 
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 8;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         // port of STK's Rhodey (yamaha DX7-style Fender Rhodes) https://sccode.org/1-522
@@ -397,10 +448,12 @@ Engine_zyxdrasil : CroneEngine {
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
 
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 8;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
 
@@ -432,10 +485,12 @@ Engine_zyxdrasil : CroneEngine {
             snd=snd+(Amplitude.kr(snd)*VarLag.kr(LFNoise0.kr(1),1,warp:\sine).range(0.1,1.0)*klankyvol*Klank.ar(`[[hz, hz*2+2, hz*4+5, hz*8+2], nil, [1, 1, 1, 1]], PinkNoise.ar([0.007, 0.007])));
             snd = Balance2.ar(snd[0],snd[1],Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 8;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         SynthDef("malone",{
@@ -478,10 +533,12 @@ Engine_zyxdrasil : CroneEngine {
 
             snd = Balance2.ar(snd[0],snd[1],Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 8;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         // http://sccode.org/1-51n
@@ -518,10 +575,12 @@ Engine_zyxdrasil : CroneEngine {
 
             snd = Balance2.ar(snd[0],snd[1],Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         SynthDef("mdapiano",{
@@ -551,10 +610,12 @@ Engine_zyxdrasil : CroneEngine {
             );
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 6;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         // https://github.com/monome/dust/blob/master/lib/sc/Engine_PolyPerc.sc
@@ -578,10 +639,12 @@ Engine_zyxdrasil : CroneEngine {
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             snd = Balance2.ar(snd[0],snd[1],Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 2;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         // https://github.com/catfact/zebra/blob/master/lib/Engine_DreadMoon.sc#L20-L41
@@ -622,10 +685,12 @@ Engine_zyxdrasil : CroneEngine {
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
 
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 5;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         SynthDef("aaaaaa",{
@@ -681,7 +746,6 @@ Engine_zyxdrasil : CroneEngine {
             Pan2.ar(item, index.linlin(0, 6, -1, 1)*SinOsc.kr(Rand.new(0.1, 0.3))*focus)
             });
             wiggle = EnvGen.kr(Env.perc(attackTime: 0.0, releaseTime: 0.15), doneAction: Done.none);
-            saw.postln;
             snd = HPF.ar(
                 Mix.new(BBandPass.ar(saw, ([
                 f1,
@@ -690,7 +754,6 @@ Engine_zyxdrasil : CroneEngine {
                 f4]!2).flop,
                 ([q1, q2, q3, q4]!2).flop) * ([a1, a2, a3, a4]!2).flop),
             20);
-            snd.postln;
 
             env=EnvGen.ar(Env.adsr(attack,decay,sustain,release),(gate-EnvGen.kr(Env.new([0,0,1],[duration,0]))),doneAction:2);
             env=env*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
@@ -698,10 +761,12 @@ Engine_zyxdrasil : CroneEngine {
             snd = Balance2.ar(snd[0], snd[1], Lag.kr(pan,0.1)).tanh;
 
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 5;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         SynthDef("triangles",{
@@ -741,10 +806,12 @@ Engine_zyxdrasil : CroneEngine {
 
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
             snd = LPF.ar(snd,Lag.kr(lpf)) * env * amp / 8;
-            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
 
         // </mx.synths>
@@ -832,13 +899,15 @@ Engine_zyxdrasil : CroneEngine {
             snd = snd*amp/2;
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
 
+                                    snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+                                    snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
 			Out.ar(\outtrack.kr(0),snd);
-            Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);
-            Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);
-            Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);  
+            Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);
+            Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);
+            Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);  
         }).add;
 
         SynthDef("passersby_lpg",{
@@ -916,13 +985,15 @@ Engine_zyxdrasil : CroneEngine {
             snd = snd*amp/2;
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
 
+                                    snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+                                    snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
 			Out.ar(\outtrack.kr(0),snd);
-            Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);
-            Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);
-            Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);  
+            Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);
+            Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);
+            Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);  
         }).add;
         //passersby ends
 
@@ -945,19 +1016,20 @@ Engine_zyxdrasil : CroneEngine {
             snd = snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2); //this is added so that we can do some sick retriggering!
 
             snd = Clip.ar(snd, 0-headroom,headroom);
-            snd = (snd * gain).tanh;
+            snd = (snd * gain * Lag.kr(\vol.kr(1),0.02)).tanh; // live track volume, before the saturation as before
 
             snd = SelectX.ar(\decimate.kr(0).lag(0.01), [snd, Latch.ar(snd, Impulse.ar(LFNoise2.kr(0.3).exprange(1000,16e3)))]);
 
             snd = LPF.ar(snd,Lag.kr(lpf));
 
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
-            Out.ar(\out.kr(0),\compressible.kr(0)*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);
-            Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);
-            Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd); 
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);
+            Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);
+            Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd); 
         }).add;
 
 
@@ -1026,6 +1098,7 @@ Engine_zyxdrasil : CroneEngine {
             var snd,snd2,pos,trigger,sampleDuration,sampleDurationInOut,imp,aOrB,posA,sndA,posB,sndB,trigA,trigB;
             var durationBuffer=BufDur.ir(buf);
             var frames=BufFrames.ir(buf);
+            pan=Lag.kr(pan,0.05);filter=Lag.kr(filter,0.05);drive=Lag.kr(drive,0.05); // live values glide
 
             rate = BufRateScale.ir(buf)*rate*pitch.midiratio;
             sampleDuration=(sampleEnd-sampleStart)/rate.abs;
@@ -1077,10 +1150,12 @@ Engine_zyxdrasil : CroneEngine {
 
             SendReply.kr(Impulse.kr(10)*watch,'/position',[pos / BufFrames.ir(buf) * BufDur.ir(buf)]);
 
-            Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0)*snd*amp);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd*amp);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).add;
         });
 
@@ -1147,8 +1222,10 @@ Engine_zyxdrasil : CroneEngine {
             snd = LPF.ar(snd,\lpf.kr(18000));
             snd = snd * EnvGen.ar(Env.asr(\attack.kr(0.5), 1.0, \release.kr(0.5)),\gate.kr(1) * ToggleFF.kr(1-TDelay.kr(DC.kr(1),\duration.kr(1))),doneAction:2);
             snd = snd * -30.dbamp * \amp.kr(1);
-            Out.ar(\out.kr(0), (1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\out.kr(0), (1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).send(context.server);
 
         SynthDef(\pad1, {
@@ -1157,13 +1234,17 @@ Engine_zyxdrasil : CroneEngine {
             snd = Splay.ar(snd);
             snd = MoogFF.ar(snd, XLine.kr(100,rrand(6000,\lpf.kr(18000)),\duration.kr(1)*(1/\swell.kr(1))), 0);
             snd = snd * EnvGen.ar(Env.asr(\attack.kr(0.5), 1.0, \release.kr(0.5)),\gate.kr(1) * ToggleFF.kr(1-TDelay.kr(DC.kr(1),\duration.kr(1))),doneAction:2);
-            snd = Balance2.ar(snd[0], snd[1], \pan.kr(0));
+            snd = Balance2.ar(snd[0], snd[1], \pan.kr(0,0.05));
             snd = snd * -10.dbamp * \amp.kr(1);
-            Out.ar(\out.kr(0), (1-\sendreverb.kr(0))*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\out.kr(0),\compressible.kr(1,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(1,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
             Out.ar(\outtrack.kr(0),snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);
-            Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);
-            Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);
+            Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);
+            Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).send(context.server);
 
         SynthDef(\pad2,{
@@ -1174,8 +1255,10 @@ Engine_zyxdrasil : CroneEngine {
             snd = snd * EnvGen.ar(Env.asr(\attack.kr(0.5), 1.0, \release.kr(0.5)),\gate.kr(1) * ToggleFF.kr(1-TDelay.kr(DC.kr(1),\duration.kr(1))),doneAction:2);
             snd = Balance2.ar(snd[0], snd[1], \pan.kr(0));
             snd = snd * -50.dbamp * \amp.kr(1);
-            Out.ar(\out.kr(0), (1-\sendreverb.kr(0))*snd);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\out.kr(0), (1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).send(context.server);
 
         SynthDef("reverb0", {
@@ -1311,6 +1394,7 @@ Engine_zyxdrasil : CroneEngine {
                 resetPos: pos / BufDur.ir(buf) * BufFrames.ir(buf),
                 end: BufFrames.ir(buf),
             );
+            pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05); // live values glide
             SendReply.kr(Impulse.kr(10)*send_pos,'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf)]);
             snd = BufRd.ar(ch,buf,snd_pos,interpolation:4);
             snd = snd * Env.asr(attack, 1, release).ar(Done.freeSelf, gate * ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)) );
@@ -1332,12 +1416,14 @@ Engine_zyxdrasil : CroneEngine {
 
             snd = Compander.ar(snd,snd,compression,0.5,clampTime:0.01,relaxTime:0.01);
 
-            snd = RLPF.ar(snd,Lag.kr(filter),0.707);
+            snd = RLPF.ar(snd,Lag.kr(filter),0.707) * amp;
 
-            Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0)*snd*amp);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd*amp);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).send(context.server);
         });
 
@@ -1352,6 +1438,7 @@ Engine_zyxdrasil : CroneEngine {
                 resetPos: pos / BufDur.ir(buf) * BufFrames.ir(buf),
                 end: BufFrames.ir(buf),
             );
+            pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05); // live values glide
             SendReply.kr(Impulse.kr(10)*send_pos,'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf)]);
             snd = WarpZ.ar(ch,buf,snd_pos/BufFrames.ir(buf),windowSize:0.25,overlaps:8,interp:4);
             snd = snd * Env.asr(attack, 1, release).ar(Done.freeSelf, gate * ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)) );
@@ -1373,12 +1460,14 @@ Engine_zyxdrasil : CroneEngine {
 
             snd = Compander.ar(snd,snd,compression,0.5,clampTime:0.01,relaxTime:0.01);
 
-            snd = RLPF.ar(snd,Lag.kr(filter),0.707);
+            snd = RLPF.ar(snd,Lag.kr(filter),0.707) * amp;
 
-            Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0)*snd*amp);
-            Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd*amp);
-            Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outtape.kr(0),\sendtape.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
         }).send(context.server);
         });
 
@@ -1431,31 +1520,48 @@ Engine_zyxdrasil : CroneEngine {
             var v=msg[2];
             if (syns.at("main").notNil,{
                 if (syns.at("main").isRunning,{
-                    ["Main: setting",k,v].postln;
+                    this.dbg("Main: setting",k,v);
                     syns.at("main").set(k.asString,v);
                 });
             });
         });
 
-        this.addCommand("synth_set","ssf",{ arg msg;
-            var id=msg[1];
-            var k=msg[2];
+        // a live value for every voice the track has sounding, except where a shortcode locked it
+        this.addCommand("track_set","ssf",{ arg msg;
+            var id=msg[1].asString;
+            var k=msg[2].asSymbol;
             var v=msg[3];
-            this.synthChange(id,k,v);
+            if (live.at(id).isNil,{
+                live.put(id,IdentityDictionary.new);
+            });
+            live.at(id).put(k,v);
+            if (voices.at(id).notNil,{
+                voices.at(id).do({ arg syn;
+                    var l=locks.at(syn);
+                    if (l.isNil or: { l.includes(k).not },{
+                        syn.set(k,v);
+                    });
+                });
+            });
+        });
+
+        this.addCommand("debug","i",{ arg msg;
+            debug=msg[1]>0;
+            MxSamplesZyx.debug=debug;
         });
 
         this.addCommand("audionin_set","ssf",{ arg msg;
             var lr=msg[1];
             var key=msg[2];
             var val=msg[3];
-            ["audioIn"++lr,key,val].postln;
+            this.dbg("audioIn"++lr,key,val);
             syns.at("audioIn"++lr).set(key,val);
         });
 
         this.addCommand("reverb_set","sf",{ arg msg;
             var key=msg[1];
             var val=msg[2];
-            ["padFx: putting",key,val].postln;
+            this.dbg("padFx: putting",key,val);
             syns.at("reverb").set(key,val);
         });
 
@@ -1468,7 +1574,7 @@ Engine_zyxdrasil : CroneEngine {
             });
         });
 
-        this.addCommand("slice_on","ssfffffffffffffffffffffff",{ arg msg;
+        this.addCommand("slice_on","ssffffffffffffffffffffffffs",{ arg msg;
             var id=msg[1];
             var filename=msg[2];
             var db=msg[3];
@@ -1494,6 +1600,9 @@ Engine_zyxdrasil : CroneEngine {
             var stretch=msg[23];
             var sendTape=msg[24];
             var sendDelay=msg[25];
+            var vol=msg[26];
+            var locked=this.lockSet(msg[27]);
+            var track=id.asString.split($_)[0].asString;
             var db_first=db+db_add;
             var do_stretch=0;
             var duration = 0.003;
@@ -1541,13 +1650,15 @@ Engine_zyxdrasil : CroneEngine {
                     send_pos: send_pos,
                     sendtape: sendTape,
                     senddelay: sendDelay,
-                    outtrack: buses.at("bus"++id.asString.split($_)[0].asString),
+                    outtrack: buses.at("bus"++track),
+                    vol: vol,
                 ], syns.at("reverb"), \addBefore));
+                this.addVoice(track,syns.at(id),locked);
                 if (retrig>0,{
                     Routine {
                         (retrig).do{ arg i;
                             (duration_total/ (retrig+1) ).wait;
-                            syns.put(id,Synth.new("slice"++do_stretch++bufs.at(filename).numChannels, [
+                            syns.put(id,Synth.new("slice"++do_stretch++bufs.at(filename).numChannels, this.withLive(track,[
                                 out: buses.at("busCompressible"),
                                 outsc: buses.at("busCompressing"),
                                 outnsc: buses.at("busNotCompressible"),
@@ -1570,31 +1681,31 @@ Engine_zyxdrasil : CroneEngine {
                                 send_pos: send_pos,
                                 sendtape: sendTape,
                                 senddelay: sendDelay,
-                                outtrack: buses.at("bus"++id.asString.split($_)[0].asString),
-                            ], syns.at("reverb"), \addBefore));
+                                outtrack: buses.at("bus"++track),
+                                vol: vol,
+                            ],locked), syns.at("reverb"), \addBefore));
+                            this.addVoice(track,syns.at(id),locked);
                         };
                         NodeWatcher.register(syns.at(id));
-                        this.synthWatch(id.asString.split($_)[0].asString,syns.at(id));
                     }.play;
                  },{
                     NodeWatcher.register(syns.at(id));
-                    this.synthWatch(id.asString.split($_)[0].asString,syns.at(id));
                 });
             });
         });
 
         this.addCommand("melodic_off","s",{ arg msg;
             var id=msg[1];
-            ["melodic_off",id].postln;
+            this.dbg("melodic_off",id);
             if (syns.at(id).notNil,{
                 if (syns.at(id).isRunning,{
-                    ["gating off"].postln;
+                    this.dbg("gating off");
                     syns.at(id).set(\gate,0);
                 });
             });
         });
 
-        this.addCommand("melodic_on","ssffffffffffffffffffffff",{ arg msg;
+        this.addCommand("melodic_on","ssfffffffffffffffffffffffs",{ arg msg;
             var id=msg[1];
             var filename=msg[2];
             var db=msg[3];
@@ -1619,6 +1730,9 @@ Engine_zyxdrasil : CroneEngine {
             var drive=msg[22];
             var sendTape=msg[23];
             var sendDelay=msg[24];
+            var vol=msg[25];
+            var locked=this.lockSet(msg[26]);
+            var track=id.asString.split($_)[0].asString;
             var db_first=db+db_add;
             if (retrig>0,{
                 db_first=db;
@@ -1658,14 +1772,16 @@ Engine_zyxdrasil : CroneEngine {
                     drive: drive,
                     sendtape: sendTape,
                     senddelay: sendDelay,
-                    outtrack: buses.at("bus"++id.asString.split($_)[0].asString),
+                    outtrack: buses.at("bus"++track),
+                    vol: vol,
                 ], syns.at("reverb"), \addBefore));
+                this.addVoice(track,syns.at(id),locked);
                 if (retrig>0,{
                     if ((duration/ (retrig+1))>0.01, {
                         Routine {
                             (retrig).do{ arg i;
                                 (duration/ (retrig+1) ).wait;
-                                syns.put(id,Synth.new("playerInOut"++buf.numChannels, [
+                                syns.put(id,Synth.new("playerInOut"++buf.numChannels, this.withLive(track,[
                                     out: buses.at("busCompressible"),
                                     outsc: buses.at("busCompressing"),
                                     outnsc: buses.at("busNotCompressible"),
@@ -1689,16 +1805,16 @@ Engine_zyxdrasil : CroneEngine {
                                     drive: drive,
                                     sendtape: sendTape,
                                     senddelay: sendDelay,
-                                    outtrack: buses.at("bus"++id.asString.split($_)[0].asString),
-                                ], syns.at("reverb"), \addBefore));
+                                    outtrack: buses.at("bus"++track),
+                                    vol: vol,
+                                ],locked), syns.at("reverb"), \addBefore));
+                                this.addVoice(track,syns.at(id),locked);
                             };
                             NodeWatcher.register(syns.at(id));
-                            this.synthWatch(id.asString.split($_)[0].asString,syns.at(id));
                         }.play;
                     });
                  },{
                     NodeWatcher.register(syns.at(id));
-                    this.synthWatch(id.asString.split($_)[0].asString,syns.at(id));
                 });
             });
         });
@@ -1738,11 +1854,11 @@ Engine_zyxdrasil : CroneEngine {
                 sendreverb: send_reverb,
                 sendtape: sendTape,
                 senddelay: sendDelay,
-            ],syns.at("reverb"),\addBefore).onFree({"freed!"});
+            ],syns.at("reverb"),\addBefore);
         });
 
         //only for infinipad? might be good to rename it...
-        this.addCommand("note_on","ffffffffffsf",{ arg msg;
+        this.addCommand("note_on","ffffffffffsffffs",{ arg msg;
             var note=msg[1];
             var amp=msg[2].dbamp;
             var attack=msg[3];
@@ -1755,8 +1871,13 @@ Engine_zyxdrasil : CroneEngine {
             var sendTape=msg[10];
             var track_id=msg[11];
             var sendDelay=msg[12];
+            var compressible=msg[13];
+            var compressing=msg[14];
+            var vol=msg[15];
+            var locked=this.lockSet(msg[16]);
             1.do{ arg i;
-                var id=note.asString++"_"++i;
+                // per track, so the same note on two pad tracks doesn't cut the other one off
+                var id=track_id.asString++"_pad_"++note.asString;
                 if (syns.at(id).notNil,{
                     if (syns.at(id).isRunning,{
                         syns.at(id).set(\gate,0);
@@ -1775,6 +1896,11 @@ Engine_zyxdrasil : CroneEngine {
                     lpf: lpf,
                     sendtape: sendTape,
                     out: buses.at("busCompressible"),
+                    outsc: buses.at("busCompressing"),
+                    outnsc: buses.at("busNotCompressible"),
+                    compressible: compressible,
+                    compressing: compressing,
+                    vol: vol,
                     outtrack: buses.at("bus"++track_id),
                     outreverb: buses.at("busReverb"),
                     outtape: buses.at("busTape"),
@@ -1782,13 +1908,13 @@ Engine_zyxdrasil : CroneEngine {
                 ],
                 syns.at("reverb"),\addBefore));
                 NodeWatcher.register(syns.at(id));
-                this.synthWatch(track_id,syns.at(id));
+                this.addVoice(track_id,syns.at(id),locked);
                 nons.put(track_id++note.floor,syns.at(id));
             };
         });
 
 
-        this.addCommand("passersby_note_on","ffffffffffffffffffffsffffffffff",{ arg msg;
+        this.addCommand("passersby_note_on","ffffffffffffffffffffsfffffffffffs",{ arg msg;
             var envType=msg[1]-1;
             var note=msg[2];
             var amp=msg[3];
@@ -1820,7 +1946,8 @@ Engine_zyxdrasil : CroneEngine {
             var aux_fm2=msg[29];
             var aux_hz=msg[30];
             var lastnote=msg[31];
-            var killGate;
+            var vol=msg[32];
+            var locked=this.lockSet(msg[33]);
             var syn;
             var synth;
 
@@ -1864,7 +1991,6 @@ Engine_zyxdrasil : CroneEngine {
                 auxEnvfm2: aux_fm2,
                 auxEnvhz: aux_hz,
                 glide: glide,
-                killGate, killGate,
                 duration: (duration / (retrig + 1)),
                 out: buses.at("busCompressible"),
                 outsc: buses.at("busCompressing"),
@@ -1876,7 +2002,9 @@ Engine_zyxdrasil : CroneEngine {
                 senddelay: sendDelay,
                 sendtape: sendTape,
                 outtrack: buses.at("bus"++id),
-            ],syns.at("reverb"),\addBefore).onFree({"freed!"});
+                vol: vol,
+            ],syns.at("reverb"),\addBefore);
+            this.addVoice(id,syn,locked);
             
             
 
@@ -1887,7 +2015,7 @@ Engine_zyxdrasil : CroneEngine {
                             (duration/ (retrig+1) ).wait;
                             syn.set("gate_release",monophonic_release+0.05);
                             syn.set("gate_done",1);
-                            syn=Synth.new(synth, [
+                            syn=Synth.new(synth, this.withLive(id,[
                                 envType: envType,
                                 hz: note.midicps,
                                 lasthz: lastnote.midicps,
@@ -1910,7 +2038,6 @@ Engine_zyxdrasil : CroneEngine {
                                 auxEnvfm2: aux_fm2,
                                 auxEnvhz: aux_hz,
                                 glide: glide,
-                                killGate, killGate,
                                 duration: (duration / (retrig + 1)),
                                 out: buses.at("busCompressible"),
                                 outsc: buses.at("busCompressing"),
@@ -1922,7 +2049,9 @@ Engine_zyxdrasil : CroneEngine {
                                 senddelay: sendDelay,
                                 sendtape: sendTape,
                                 outtrack: buses.at("bus"++id),
-                            ], syns.at("reverb"), \addBefore);
+                                vol: vol,
+                            ],locked), syns.at("reverb"), \addBefore);
+                            this.addVoice(id,syn,locked);
                         };
                     }.play;
                 });
@@ -1931,11 +2060,10 @@ Engine_zyxdrasil : CroneEngine {
             if (monophonic_release>0,{
                 syns.put(id,syn);
             });
-            this.synthWatch(id,syn);
             nons.put(id++note.floor,syn); 
         }); 
 
-        this.addCommand("oilcan_note_on","fffffffffffffffffffffsfffff",{ arg msg;
+        this.addCommand("oilcan_note_on","fffffffffffffffffffffsffffffs",{ arg msg;
             var freq=msg[1];
             var attack=msg[2];
             var fb=msg[3];
@@ -1963,6 +2091,8 @@ Engine_zyxdrasil : CroneEngine {
             var sendDelay=msg[25];
             var note=msg[26];
             var decimate=msg[27];
+            var vol=msg[28];
+            var locked=this.lockSet(msg[29]);
             var syn;
      
             if (monophonic_release>0,{
@@ -2003,7 +2133,9 @@ Engine_zyxdrasil : CroneEngine {
                 senddelay: sendDelay,
                 sendtape: sendTape,
                 outtrack: buses.at("bus"++id),
-            ],syns.at("reverb"),\addBefore).onFree({"freed!"});
+                vol: vol,
+            ],syns.at("reverb"),\addBefore);
+            this.addVoice(id,syn,locked);
             if (retrig>0,{
                 if ((duration/ (retrig+1))>0.01, {
                     Routine {
@@ -2011,7 +2143,7 @@ Engine_zyxdrasil : CroneEngine {
                             (duration/ (retrig+1) ).wait;
                             syn.set("gate_release",monophonic_release+0.05);
                             syn.set("gate_done",1);
-                            syn=Synth.new("oilcan", [
+                            syn=Synth.new("oilcan", this.withLive(id,[
                                 freq: freq,
                                 gain: gain,
                                 headroom: headroom,
@@ -2028,7 +2160,7 @@ Engine_zyxdrasil : CroneEngine {
                                 fold: fold,
                                 routing: routing,
                                 level: level,
-                                lpf,lpf,
+                                lpf: lpf,
                                 decimate: decimate,
                                 duration: (duration / (retrig + 1)),
                                 out: buses.at("busCompressible"),
@@ -2040,9 +2172,10 @@ Engine_zyxdrasil : CroneEngine {
                                 sendreverb: sendReverb,
                                 senddelay: sendDelay,
                                 sendtape: sendTape,
-                                
                                 outtrack: buses.at("bus"++id),
-                            ], syns.at("reverb"), \addBefore);
+                                vol: vol,
+                            ],locked), syns.at("reverb"), \addBefore);
+                            this.addVoice(id,syn,locked);
                         };
                     }.play;
                 });
@@ -2051,14 +2184,13 @@ Engine_zyxdrasil : CroneEngine {
             if (monophonic_release>0,{
                 syns.put(id,syn);
             });
-            this.synthWatch(id,syn);
             nons.put(id++note.floor,syn); 
         }); 
 
         this.addCommand("load_buffer","s",{ arg msg;
             var id=msg[1];
             Buffer.read(context.server, id, action: {arg buf;
-                ["loaded"+id].postln;
+                this.dbg("loaded"+id);
                 bufs.put(id,buf);
             });
         });
@@ -2088,7 +2220,7 @@ Engine_zyxdrasil : CroneEngine {
                 NodeWatcher.register(syns.at("audition"));
             },{
                 Buffer.read(server,msg[1],action:{ arg buf;
-                    postln("loaded "++msg[1]++"into buf "++buf.bufnum);
+                    this.dbg("loaded "++msg[1]++"into buf "++buf.bufnum);
                     bufs.put("audition",buf);
                     syns.put("audition",Synth.head(server,"playerOneShot"++bufs.at("audition").numChannels,[\bufnum,bufs.at("audition"),\sampleStart,0,\sampleEnd,bufs.at("audition").duration,\xfade,0,\watch,15]));
                     NodeWatcher.register(syns.at("audition"));
@@ -2120,7 +2252,7 @@ Engine_zyxdrasil : CroneEngine {
             })
         });
 
-        this.addCommand("mx","sffffffffffff", { arg msg;
+        this.addCommand("mx","sffffffffffffsfs", { arg msg;
             var folder=msg[1].asString;
             var note=msg[2];
             var velocity=msg[3];
@@ -2134,10 +2266,15 @@ Engine_zyxdrasil : CroneEngine {
             var sendReverb=msg[11];
             var sendTape=msg[12];
             var sendDelay=msg[13];
-            mx.note(folder,note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay);
+            var track=msg[14].asString;
+            var vol=msg[15];
+            var locked=this.lockSet(msg[16]);
+            mx.note(folder,note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,
+                [\outtrack,buses.at("bus"++track),\vol,vol],
+                { arg node; this.addVoice(track,node,locked); });
         });
 
-        this.addCommand("mx_synths","sffffffffffffffffsffffff", { arg msg;
+        this.addCommand("mx_synths","sffffffffffffffffsfffffffs", { arg msg;
             var synth=msg[1].asString;
             var note=msg[2];
             var db=msg[3];
@@ -2162,6 +2299,8 @@ Engine_zyxdrasil : CroneEngine {
             var sendDelay=msg[22];
             var lastnote=msg[23];
             var glide=msg[24];
+            var vol=msg[25];
+            var locked=this.lockSet(msg[26]);
             var syn;
             if (monophonic_release>0,{
                 if (syns.at(id).notNil,{
@@ -2197,7 +2336,9 @@ Engine_zyxdrasil : CroneEngine {
                 lpf: lpf,
                 sendtape: sendTape,
                 outtrack: buses.at("bus"++id),
-            ],syns.at("reverb"),\addBefore).onFree({"freed!"});
+                vol: vol,
+            ],syns.at("reverb"),\addBefore);
+            this.addVoice(id,syn,locked);
             if (retrig>0,{
                 if ((duration/ (retrig+1))>0.01, {
                     Routine {
@@ -2205,7 +2346,7 @@ Engine_zyxdrasil : CroneEngine {
                             (duration/ (retrig+1) ).wait;
                             syn.set("gate_release",monophonic_release+0.05);
                             syn.set("gate_done",1);
-                            syn=Synth.new(synth, [
+                            syn=Synth.new(synth, this.withLive(id,[
                                 hz: note.midicps,
                                 lasthz: lastnote.midicps,
                                 amp: (db+(db_add*(i+1))).dbamp,
@@ -2231,7 +2372,9 @@ Engine_zyxdrasil : CroneEngine {
                                 lpf: lpf,
                                 sendtape: sendTape,
                                 outtrack: buses.at("bus"++id),
-                            ], syns.at("reverb"), \addBefore);
+                                vol: vol,
+                            ],locked), syns.at("reverb"), \addBefore);
+                            this.addVoice(id,syn,locked);
                         };
                     }.play;
                 });
@@ -2240,7 +2383,6 @@ Engine_zyxdrasil : CroneEngine {
             if (monophonic_release>0,{
                 syns.put(id,syn);
             });
-            this.synthWatch(id,syn);
             nons.put(id++note.floor,syn);
         });
 

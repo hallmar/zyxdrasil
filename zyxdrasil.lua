@@ -51,10 +51,16 @@ archive_=include("lib/archive")
 tli=tli_:new()
 lattice=require("lattice")
 musicutil=require("musicutil")
-lfos_=require("lfo")
 UI=require("ui")
 
 test = 1 --test flag
+-- the debug switch (PARAMETERS > debug log): per-note and per-change messages in the log, Lua and engine
+DEBUG=false
+function dprint(...)
+  if DEBUG then
+    print(...)
+  end
+end
 FOLLOW_AFTER_MAX=64 -- most plays before a follow action (follow_after)
 zyx_ready=false -- set once params are banged, so knob params don't count as "moved" at startup
 shown_sample=nil -- the sample object on screen right now (the engine watches its playhead)
@@ -91,6 +97,9 @@ function init()
     while true do
       debounce_params()
       refresh_midi_names()
+      for _,t in ipairs(tracks or {}) do
+        t:flush_live() -- live values that waited for the rate cap
+      end
       clock.sleep(1/15)
       redraw()
     end
@@ -147,6 +156,9 @@ function init2()
       -- reset tracks playing.
       tracks[i].PlayIndex = 0 --start at the beginning of pattern!
       tracks[i].CurrentPtn = tracks[i].PtnStart -- reset to start of island
+      if v==0 then
+        tracks[i].shortcode_reverb=false -- a reverb shortcode only keeps the reverb on while playing
+      end
       if v==1 then
         -- a fresh start: nothing left queued from before, the play count starts over
         tracks[i].queuedRow=nil
@@ -157,6 +169,11 @@ function init2()
     check_reverb()
   end} 
   params:add_option("launch_quant","launch quantize",LAUNCH_QUANT_OPTIONS,LAUNCH_QUANT_DEFAULT)
+  params:add_binary("debug_log","debug log","toggle",0)
+  params:set_action("debug_log",function(v)
+    DEBUG=v==1
+    engine.debug(v)
+  end)
 
   params_meta()
   add_midi_devs()
@@ -180,7 +197,7 @@ function init2()
   end
   params:add_text("random_string","random_string",random_string(8))
   params:hide("random_string")
-  print("RANDOM STRING",params:string("random_string"))
+  dprint("RANDOM STRING",params:string("random_string"))
 
   -- tracks. Instruments are created on demand (get_instrument), never up front.
   track_count = 8
@@ -233,11 +250,11 @@ if (test == 1) then
   zyx_ready=true
 
   if util.file_exists(_path.data.."zyxdrasil/meta/load_default") then
-    print(_path.data.."zyxdrasil/pset-last.txt")
+    dprint(_path.data.."zyxdrasil/pset-last.txt")
     local f=io.open(_path.data.."zyxdrasil/pset-last.txt","rb")
     local content=f:read("*all")
     f:close()
-    print(content)
+    dprint(content)
     if content~=nil and tonumber(content)~=nil then
       print("zyxdrasil: loading default")
       local default_file=string.format("%zyxdrasil/zyxdrasil-%02d.pset",_path.data,tonumber(content))
@@ -393,8 +410,6 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   if alt_on and tonumber(k)~=nil and tonumber(k)>=0 and tonumber(k)<=9 then
     if v==1 then
       -- mute group
-      print(k)
-      print("mathtoint: "..math.tointeger(k))
       local mute_group=tonumber(k)
       if mute_group==0 then
         mute_group=10
@@ -413,7 +428,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
           params:set(i.."mute",do_mute)
         end
       end
-      print("MUTE",alt_on,tonumber(k),mute_group,do_mute)
+      dprint("MUTE",alt_on,tonumber(k),mute_group,do_mute)
       if do_mute>-1 then
         show_message((do_mute==1 and "muted" or "unmuted").." group "..mute_group)
       end
@@ -853,7 +868,6 @@ function params_action()
     end
     for i,s in ipairs(data.tracks) do
       tracks[i]:loads(s)
-      tracks[i]:resetlfos()
     end
     -- load the instruments' samples now, not at their first note
     for _,inst in pairs(instruments) do
@@ -997,17 +1011,17 @@ function check_reverb()
     return
   end
   for i=1,8 do
-    if params:get("play")==1 and tracks[i]~=nil and (tracks[i].v.send_reverb or 0)>0 then
+    if params:get("play")==1 and tracks[i]~=nil and ((tracks[i].v.send_reverb or 0)>0 or tracks[i].shortcode_reverb) then
       reverb_should_be_on=true
       break
     end
   end
-  print("reverb_should_be_on",reverb_should_be_on)
+  dprint("reverb_should_be_on",reverb_should_be_on)
   if params:get("reverb_on")==0 and reverb_should_be_on then
-    print("check_reverb on")
+    dprint("check_reverb on")
     params:set("reverb_on",1)
   elseif params:get("reverb_on")==1 and not reverb_should_be_on then
-    print("check_reverb off")
+    dprint("check_reverb off")
     params:set("reverb_on",0)
   end
 end

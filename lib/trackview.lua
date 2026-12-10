@@ -22,8 +22,6 @@ local ROWS={
   {param="transpose",label="transpose",coarse=12},
   {param="scale_mode",label="scale mode"},
   {param="root_note",label="root note",coarse=12},
-  {heading="modulation"},
-  {param="lfo_shape",label="lfo shape"},
   {heading="drum"},
   {param="retrig_add",label="activated retrig",coarse=4},
   {param="activate_dnr",label="retrig hold",hold=true},

@@ -125,8 +125,12 @@ function Instrument.set_type(inst,t)
   local was_melodic=inst.type==TYPE_MELODIC
   inst.type=t
   local nv=schema.defaults(t)
+  local keep_default={}
+  for _,k in ipairs(schema.type_defaults) do
+    keep_default[k]=true
+  end
   for k,_ in pairs(nv) do
-    if old[k]~=nil then
+    if old[k]~=nil and not keep_default[k] then
       nv[k]=old[k]
     end
   end
