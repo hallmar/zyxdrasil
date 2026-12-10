@@ -29,6 +29,8 @@ end
 json=require("cjson")
 parse_chain=include("lib/parse_chain")
 schema=include("lib/instrument_schema") -- instrument types, fields, defaults, shortcodes, default knobs
+lfo_=include("lib/lfo") -- the 4 LFOs of an instrument: shapes, modes, what they can move
+lfopage_=include("lib/lfopage") -- the LFO page (CTRL+I on the Instrument screen)
 instrument_=include("lib/instrument") -- instruments table, get_instrument(n), load/save of one instrument
 kitlist_=include("lib/kitlist") -- the oilcan kit list of the Instrument screen
 clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
@@ -97,6 +99,7 @@ function init()
     while true do
       debounce_params()
       refresh_midi_names()
+      lfo_.check_tempo() -- the engine's LFOs follow the tempo
       for _,t in ipairs(tracks or {}) do
         t:flush_live() -- live values that waited for the rate cap
       end
@@ -151,6 +154,7 @@ function init2()
     if v==1 then
       reset_clocks()
       transport_pulse=0
+      lfo_.transport_start() -- every LFO restarts
     end
     for i=1,8 do 
       -- reset tracks playing.
@@ -475,8 +479,10 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       goto_screen(2)
     end
     do return end
-  elseif k=="CTRL+I" then -- Instrument screen, showing the highlighted pattern's instrument
-    if v==1 and screen_ind>=2 and screen_ind~=5 then
+  elseif k=="CTRL+I" then -- Instrument screen, showing the highlighted pattern's instrument; on it, CTRL+I toggles the LFO page
+    if v==1 and screen_ind==5 then
+      screens[5]:toggle_lfo()
+    elseif v==1 and screen_ind>=2 then
       screens[5]:open()
       goto_screen(5)
     end

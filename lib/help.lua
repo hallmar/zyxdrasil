@@ -60,6 +60,17 @@ function Help.pattern_rows(inst)
     note(rows,"no instrument codes")
   end
 
+  if lfo_.has_lfos(inst~=nil and inst.type or -1) then
+    heading(rows,"lfo")
+    item(rows,"m","LFO n:rate:shape:amt")
+    note(rows,"m1:48:sin:50  m2::sqr")
+    note(rows,"empty: the instrument's")
+    note(rows,"rate pls, amount 0-100 %")
+    note(rows,"sin tri up dn sqr rnd")
+    note(rows,"smt eup edn: smooth, exp")
+    note(rows,"until the next note")
+  end
+
   heading(rows,"track")
   note(rows,"each sets its own note only")
   item(rows,"v","volume +/-","dB")
@@ -184,9 +195,48 @@ function Help.instrument_rows(inst)
   elseif inst~=nil and inst.type==TYPE_OILCAN then
     item(rows,"CTRL+O","kits: load, save")
   end
+  if lfo_.has_lfos(inst~=nil and inst.type or -1) then
+    item(rows,"CTRL+I","LFO page")
+    note(rows,"~ after a label: an LFO")
+    note(rows,"moves that field")
+  end
   item(rows,"CTRL+M","mute track")
   item(rows,"E2","select row")
   item(rows,"E3","change value")
+  global_keys(rows)
+  return rows
+end
+
+-- the LFO page (CTRL+I on the Instrument screen; lib/lfopage.lua)
+function Help.lfo_rows()
+  local rows={}
+  heading(rows,"lfo")
+  item(rows,"UP DOWN","select setting")
+  item(rows,"LEFT RIGHT","change it")
+  item(rows,"SHIFT+L/R","big step")
+  note(rows,"rate: 1 2 3 4 6 8 12 16 24..")
+  item(rows,"CTRL+L/R","previous / next LFO")
+  item(rows,"1-4","LFO 1-4")
+  item(rows,"CTRL+I","back to fields")
+  item(rows,"CTRL+M","mute track")
+  item(rows,"E2","select setting")
+  item(rows,"E3","change it")
+  heading(rows,"settings")
+  item(rows,"target","what it moves")
+  note(rows,"one LFO per field")
+  item(rows,"rate","pulses per cycle")
+  note(rows,"24 pulses = 1 beat")
+  item(rows,"amount","% of the range")
+  item(rows,"dir","both ways or up")
+  item(rows,"free","keeps running")
+  item(rows,"retrig","restarts each note")
+  item(rows,"hold","once, keeps the end")
+  item(rows,"once","once, then rests")
+  note(rows,"restarts: transport start")
+  note(rows,"a shortcode on a note keeps")
+  note(rows,"its own value: no LFO")
+  note(rows,"m1:48:sin:50 on a note")
+  note(rows,"sets LFO 1 till next note")
   global_keys(rows)
   return rows
 end
@@ -221,6 +271,14 @@ function Help.sample_rows(melodic)
   item(rows,"K3","listen")
   if not melodic then
     item(rows,"K1+K3","detect onsets")
+  end
+  if melodic then
+    heading(rows,"markers")
+    item(rows,"s","start","note starts")
+    item(rows,"p","ping","loop start")
+    item(rows,"P","pong","loop end")
+    note(rows,"loops back and forth")
+    item(rows,"e","end")
   end
   global_keys(rows)
   return rows

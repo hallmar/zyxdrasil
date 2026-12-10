@@ -7,6 +7,7 @@
 --   TAB                  sample view (drum, melodic)
 --   CTRL+O               load a sample (drum, melodic), or the kit list (oilcan: load and save .oilkit)
 --   CTRL+M               mute the selected track
+--   CTRL+I               the instrument's LFO page (lib/lfopage.lua); CTRL+I again comes back
 local clade={}
 
 local VISIBLE_ROWS=6
@@ -45,7 +46,8 @@ function clade:init()
   self.row=1
   self.top=1 -- first visible row
   self.timbre=1 -- oilcan timbre shown
-  self.mode="fields" -- "fields", "sample", "files" (sample picker) or "kits" (oilcan kit list)
+  self.mode="fields" -- "fields", "sample", "files" (sample picker), "kits" (oilcan kit list) or "lfo"
+  self.lfo=lfopage_:new()
   self.target=nil -- the pattern ENTER assigns to
   self.kits=kitlist_:new()
 end
@@ -108,16 +110,25 @@ function clade:rows()
   return rows
 end
 
--- a field's label, with the shortcode letters that set it, e.g. "filter (i)"
+-- a field's label, with the shortcode letters that set it, e.g. "filter (i)", and a ~ when one of
+-- the instrument's LFOs moves it (the LFO page has the settings)
 function clade:row_label(r)
   if r.label~=nil then
     return r.label
   end
+  local inst=self:inst()
   local f=schema.field(r.field)
   local label=f~=nil and f.label or r.field
-  local letters=schema.shortcode_letters(self:inst().type,r.field)
+  local letters=schema.shortcode_letters(inst.type,r.field)
   if letters~=nil then
     label=label.." ("..table.concat(letters,",")..")"
+  end
+  if r.kind=="field" and lfo_.target(inst.type,r.field)~=nil then
+    for _,l in ipairs(inst.lfos or {}) do
+      if l.target==r.field then
+        return label.." ~"
+      end
+    end
   end
   return label
 end
@@ -300,6 +311,20 @@ function clade:toggle_sample()
   self.mode="sample"
 end
 
+-- CTRL+I on the Instrument screen: the LFO page, or back from it
+function clade:toggle_lfo()
+  if self.mode=="lfo" then
+    self.mode="fields"
+    return
+  end
+  local inst=self:inst()
+  if not lfo_.has_lfos(inst.type) then
+    show_message("no LFOs for "..schema.type_name(inst.type))
+    return
+  end
+  self.mode="lfo"
+end
+
 function clade:open_loader()
   local inst=self:inst()
   if self.mode=="files" or self.mode=="kits" then
@@ -350,12 +375,22 @@ function clade:help_rows()
     return help_.files_rows(),"HELP files"
   elseif self.mode=="kits" then
     return help_.kits_rows(),"HELP kits"
+  elseif self.mode=="lfo" then
+    return help_.lfo_rows(),"HELP lfo"
   end
   return help_.instrument_rows(inst),"HELP instrument"
 end
 
 function clade:keyboard(k,v)
   local inst=self:inst()
+  if self.mode=="lfo" and k~="CTRL+M" then
+    if not lfo_.has_lfos(inst.type) then
+      self.mode="fields"
+      return
+    end
+    self.lfo:keyboard(inst,k,v)
+    return
+  end
   if k=="TAB" then
     if v==1 then
       self:toggle_sample()
@@ -443,6 +478,9 @@ function clade:enc(k,d)
   elseif self.mode=="kits" then
     self.kits:enc(inst,k,d)
     return
+  elseif self.mode=="lfo" then
+    self.lfo:enc(inst,k,d)
+    return
   end
   if k==2 then
     self:select_row(d>0 and 1 or -1)
@@ -486,6 +524,12 @@ function clade:redraw()
   elseif self.mode=="kits" then
     if inst.type==TYPE_OILCAN then
       self.kits:redraw(inst)
+      return
+    end
+    self.mode="fields"
+  elseif self.mode=="lfo" then
+    if lfo_.has_lfos(inst.type) then
+      self.lfo:redraw(inst)
       return
     end
     self.mode="fields"

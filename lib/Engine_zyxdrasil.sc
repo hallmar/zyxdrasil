@@ -18,6 +18,13 @@ Engine_zyxdrasil : CroneEngine {
     var oscs;
     var mx;
     var bufsDelay;
+    // LFOs (lib/lfo.lua): 4 per track, each writing the value of the arg it moves to a control bus
+    var lfoGroup; // all of them, at the head of the server, so voices read this block's values
+    var lfoGroups; // track id -> the group of its 4 (a note restarts them with one message)
+    var lfoSyn; // track id -> its 4 LFO synths
+    var lfoBus; // track id -> their 4 control buses
+    var lfoArg; // track id -> the arg each moves (nil = off)
+    var lfoLast; // track id -> per LFO [conv,center,mul], to give voices the plain value back
     // zyxdrasil ^
 
     *new { arg context, doneCallback;
@@ -85,6 +92,66 @@ Engine_zyxdrasil : CroneEngine {
         ^args
     }
 
+    // a new voice's args with the track's LFO buses on the args they move ("c<bus>": the voice reads
+    // the bus from its first sample on), except the args its note's shortcodes locked
+    withLfo {
+        arg id,args,locked;
+        var a=lfoArg.at(id.asString);
+        var b=lfoBus.at(id.asString);
+        if (a.isNil,{
+            ^args
+        });
+        args=args.copy;
+        a.do({ arg k,i;
+            if (k.notNil and: { locked.isNil or: { locked.includes(k).not } },{
+                var m=("c"++b[i].index).asSymbol;
+                var found=false;
+                0.forBy(args.size-2,2,{ arg j;
+                    if (args[j]==k,{
+                        args[j+1]=m;
+                        found=true;
+                    });
+                });
+                if (found.not,{
+                    args=args++[k,m];
+                });
+            });
+        });
+        ^args
+    }
+
+    // a note starts on a track: its LFOs in retrig, hold and once restart
+    lfoTrig {
+        arg id;
+        var g=lfoGroups.at(id.asString);
+        if (g.notNil,{
+            g.set(\t_trig,1);
+        });
+    }
+
+    // an LFO's centre as the engine arg's plain value: [conv,center,mul]
+    lfoPlain {
+        arg last;
+        var v=last[1];
+        if (last[0]==1,{ v=v.midicps; });
+        if (last[0]==2,{ v=v.dbamp; });
+        ^v*last[2]
+    }
+
+    // fn on each of the track's voices whose note didn't lock arg k
+    lfoVoices {
+        arg id,k,fn;
+        var list=voices.at(id.asString);
+        if (list.notNil,{
+            list.do({ arg syn;
+                var l=locks.at(syn);
+                if (l.isNil or: { l.includes(k).not },{
+                    fn.value(syn);
+                });
+            });
+        });
+    }
+
     reverbOn {
         arg on; // on = 0 or 1
         var oldSyn = syns.at("reverb");
@@ -114,6 +181,11 @@ Engine_zyxdrasil : CroneEngine {
         voices = Dictionary.new();
         locks = IdentityDictionary.new();
         live = Dictionary.new();
+        lfoGroups = Dictionary.new();
+        lfoSyn = Dictionary.new();
+        lfoBus = Dictionary.new();
+        lfoArg = Dictionary.new();
+        lfoLast = Dictionary.new();
         maxVoices = 10;
         debug = false;
         nons = Dictionary.new();
@@ -167,6 +239,45 @@ Engine_zyxdrasil : CroneEngine {
                 amp9[0],amp9[1],
                 amp10[0],amp10[1],
             ]);
+        }).add;
+
+        // an LFO (lib/lfo.lua): moves one arg around its centre (in the field's units), clipped to lo..hi,
+        // then converts (conv 0: as is, 1: note -> Hz, 2: dB -> amplitude) and multiplies by mul.
+        // mode 0 free, 1 retrig (restarts on t_trig), 2 hold (one cycle from t_trig, then holds the end),
+        // 3 once (one cycle from t_trig, then rests). t_reset (transport start) restarts every mode.
+        SynthDef("zlfo",{
+            arg out=0,shape=0,pulses=96,bpm=120,amount=0.5,up=0,mode=0,
+                center=0,lo=0,hi=1,conv=0,mul=1,t_trig=0,t_reset=0;
+            var freq=bpm/60*24/pulses.max(1);
+            var note=t_trig>0;
+            var reset=t_reset>0;
+            var restart=(reset+(note*(mode>0)))>0;
+            var loop=Phasor.kr(restart,freq/ControlRate.ir,0,1,0);
+            var oneshot=mode>1;
+            var started=SetResetFF.kr(note*oneshot,reset);
+            var sweep=Sweep.kr(restart,freq);
+            var done=sweep>=1;
+            var ph=Select.kr(oneshot,[loop,Select.kr(started,[1,sweep]).min(0.9999)]);
+            var active=Select.kr(oneshot,[1,started*((1-done)+(done*(mode<3)))]);
+            var wrapped=(ph-Delay1.kr(ph))<0;
+            var rtrig=(wrapped+restart)>0;
+            var r1=Latch.kr(WhiteNoise.kr,rtrig);
+            var r0=Latch.kr(Delay1.kr(r1),rtrig);
+            var e=exp(5)-1;
+            var s=Select.kr(shape.clip(0,8),[
+                sin(2pi*ph),
+                1-((((ph+0.25).wrap(0,1))*4)-2).abs,
+                (ph*2)-1,
+                1-(ph*2),
+                ((ph<0.5)*2)-1,
+                r1,
+                r0+((r1-r0)*(0.5-(0.5*cos(pi*ph)))),
+                (((exp(5*ph)-1)/e)*2)-1,
+                (((exp(5*(1-ph))-1)/e)*2)-1
+            ]);
+            var v=(center+(Select.kr(up,[s,(s+1)/2])*amount*(hi-lo)*active)).clip(lo,hi);
+            v=Select.kr(conv.clip(0,2),[v,v.midicps,v.dbamp])*mul;
+            Out.kr(out,v);
         }).add;
 
         // <mx.synths>
@@ -1455,6 +1566,24 @@ Engine_zyxdrasil : CroneEngine {
         this.reverbOn(0);
         context.server.sync;
 
+        // the LFOs: paused until lfo_set gives one a target
+        lfoGroup=Group.head(context.server.defaultGroup);
+        8.do({ arg i;
+            var t=(i+1).asString;
+            var g=Group.tail(lfoGroup);
+            var bs=Array.fill(4,{ Bus.control(s,1) });
+            lfoGroups.put(t,g);
+            lfoBus.put(t,bs);
+            lfoArg.put(t,Array.newClear(4));
+            lfoLast.put(t,Array.fill(4,{ [0,0,1] }));
+            lfoSyn.put(t,Array.fill(4,{ arg j;
+                var syn=Synth.new("zlfo",[\out,bs[j].index],g);
+                syn.run(false);
+                syn
+            }));
+        });
+        context.server.sync;
+
         syns.put("audioInL",Synth.new("defAudioIn",[ch:0,
             out: buses.at("busCompressible"),
             outsc: buses.at("busCompressing"),
@@ -1498,7 +1627,7 @@ Engine_zyxdrasil : CroneEngine {
                 live.put(id,IdentityDictionary.new);
             });
             live.at(id).put(k,v);
-            if (voices.at(id).notNil,{
+            if (voices.at(id).notNil and: { lfoArg.at(id).isNil or: { lfoArg.at(id).includes(k).not } },{
                 voices.at(id).do({ arg syn;
                     var l=locks.at(syn);
                     if (l.isNil or: { l.includes(k).not },{
@@ -1506,6 +1635,53 @@ Engine_zyxdrasil : CroneEngine {
                     });
                 });
             });
+        });
+
+        // an LFO's settings: it moves arg ("-" = none) on the track's voices, except notes whose
+        // shortcodes locked it. A changed arg: voices on the old one get its plain value back, the
+        // track's voices connect to the new one.
+        this.addCommand("lfo_set","siiffiifffifs",{ arg msg;
+            var t=msg[1].asString;
+            var i=msg[2].asInteger-1;
+            var a=msg[13].asSymbol;
+            if (lfoSyn.at(t).notNil and: { i>=0 } and: { i<4 },{
+                var syn=lfoSyn.at(t)[i];
+                var old=lfoArg.at(t)[i];
+                var last=lfoLast.at(t)[i];
+                if (a=='-',{ a=nil; });
+                if (old.notNil and: { old!=a },{
+                    var plain=this.lfoPlain(last);
+                    this.lfoVoices(t,old,{ arg v; v.set(old,plain); });
+                });
+                syn.set(\shape,msg[3],\pulses,msg[4],\amount,msg[5],\up,msg[6],\mode,msg[7],
+                    \center,msg[8],\lo,msg[9],\hi,msg[10],\conv,msg[11],\mul,msg[12]);
+                lfoLast.at(t)[i]=[msg[11],msg[8],msg[12]];
+                if (a.notNil and: { old!=a },{
+                    this.lfoVoices(t,a,{ arg v; v.map(a,lfoBus.at(t)[i]); });
+                });
+                lfoArg.at(t)[i]=a;
+                syn.run(a.notNil);
+            });
+        });
+
+        // an LFO's centre moved (knobs, edits; for volume the track volume too)
+        this.addCommand("lfo_center","siffff",{ arg msg;
+            var t=msg[1].asString;
+            var i=msg[2].asInteger-1;
+            if (lfoSyn.at(t).notNil and: { i>=0 } and: { i<4 },{
+                lfoSyn.at(t)[i].set(\center,msg[3],\lo,msg[4],\hi,msg[5],\mul,msg[6]);
+                lfoLast.at(t)[i][1]=msg[3];
+                lfoLast.at(t)[i][2]=msg[6];
+            });
+        });
+
+        this.addCommand("lfo_tempo","f",{ arg msg;
+            if (lfoGroup.notNil,{ lfoGroup.set(\bpm,msg[1]); });
+        });
+
+        // the transport started: every LFO restarts
+        this.addCommand("lfo_reset","",{ arg msg;
+            if (lfoGroup.notNil,{ lfoGroup.set(\t_reset,1); });
         });
 
         this.addCommand("debug","i",{ arg msg;
@@ -1590,7 +1766,8 @@ Engine_zyxdrasil : CroneEngine {
                         syns.at(id).set(\gate,0);
                     });
                 });
-                syns.put(id,Synth.new("slice"++do_stretch++bufs.at(filename).numChannels, [
+                this.lfoTrig(track);
+                syns.put(id,Synth.new("slice"++do_stretch++bufs.at(filename).numChannels, this.withLfo(track,[
                     out: buses.at("busCompressible"),
                     outsc: buses.at("busCompressing"),
                     outnsc: buses.at("busNotCompressible"),
@@ -1615,13 +1792,14 @@ Engine_zyxdrasil : CroneEngine {
                     senddelay: sendDelay,
                     outtrack: buses.at("bus"++track),
                     vol: vol,
-                ], syns.at("reverb"), \addBefore));
+                ],locked), syns.at("reverb"), \addBefore));
                 this.addVoice(track,syns.at(id),locked);
                 if (retrig>0,{
                     Routine {
                         (retrig).do{ arg i;
                             (duration_total/ (retrig+1) ).wait;
-                            syns.put(id,Synth.new("slice"++do_stretch++bufs.at(filename).numChannels, this.withLive(track,[
+                            this.lfoTrig(track);
+                            syns.put(id,Synth.new("slice"++do_stretch++bufs.at(filename).numChannels, this.withLfo(track,this.withLive(track,[
                                 out: buses.at("busCompressible"),
                                 outsc: buses.at("busCompressing"),
                                 outnsc: buses.at("busNotCompressible"),
@@ -1646,7 +1824,7 @@ Engine_zyxdrasil : CroneEngine {
                                 senddelay: sendDelay,
                                 outtrack: buses.at("bus"++track),
                                 vol: vol,
-                            ],locked), syns.at("reverb"), \addBefore));
+                            ],locked),locked), syns.at("reverb"), \addBefore));
                             this.addVoice(track,syns.at(id),locked);
                         };
                         NodeWatcher.register(syns.at(id));
@@ -1711,7 +1889,8 @@ Engine_zyxdrasil : CroneEngine {
                         });
                     });
                 });
-                syns.put(id,Synth.new("playerInOut"++buf.numChannels, [
+                this.lfoTrig(track);
+                syns.put(id,Synth.new("playerInOut"++buf.numChannels, this.withLfo(track,[
                     out: buses.at("busCompressible"),
                     outsc: buses.at("busCompressing"),
                     outnsc: buses.at("busNotCompressible"),
@@ -1737,14 +1916,15 @@ Engine_zyxdrasil : CroneEngine {
                     senddelay: sendDelay,
                     outtrack: buses.at("bus"++track),
                     vol: vol,
-                ], syns.at("reverb"), \addBefore));
+                ],locked), syns.at("reverb"), \addBefore));
                 this.addVoice(track,syns.at(id),locked);
                 if (retrig>0,{
                     if ((duration/ (retrig+1))>0.01, {
                         Routine {
                             (retrig).do{ arg i;
                                 (duration/ (retrig+1) ).wait;
-                                syns.put(id,Synth.new("playerInOut"++buf.numChannels, this.withLive(track,[
+                                this.lfoTrig(track);
+                                syns.put(id,Synth.new("playerInOut"++buf.numChannels, this.withLfo(track,this.withLive(track,[
                                     out: buses.at("busCompressible"),
                                     outsc: buses.at("busCompressing"),
                                     outnsc: buses.at("busNotCompressible"),
@@ -1770,7 +1950,7 @@ Engine_zyxdrasil : CroneEngine {
                                     senddelay: sendDelay,
                                     outtrack: buses.at("bus"++track),
                                     vol: vol,
-                                ],locked), syns.at("reverb"), \addBefore));
+                                ],locked),locked), syns.at("reverb"), \addBefore));
                                 this.addVoice(track,syns.at(id),locked);
                             };
                             NodeWatcher.register(syns.at(id));
@@ -1846,7 +2026,8 @@ Engine_zyxdrasil : CroneEngine {
                         syns.at(id).set(\gate,0);
                     });
                 });
-                syns.put(id,Synth.new("pad1", [
+                this.lfoTrig(track_id);
+                syns.put(id,Synth.new("pad1", this.withLfo(track_id,[
                     freq: note.midicps,
                     amp: amp,
                     attack: attack,
@@ -1868,7 +2049,7 @@ Engine_zyxdrasil : CroneEngine {
                     outreverb: buses.at("busReverb"),
                     outtape: buses.at("busTape"),
                     outdelay: buses.at("busDelay"),
-                ],
+                ],locked),
                 syns.at("reverb"),\addBefore));
                 NodeWatcher.register(syns.at(id));
                 this.addVoice(track_id,syns.at(id),locked);
@@ -1931,7 +2112,8 @@ Engine_zyxdrasil : CroneEngine {
                     });
                 });
             });
-            syn=Synth.new(synth,[
+            this.lfoTrig(id);
+            syn=Synth.new(synth,this.withLfo(id,[
                 hz: note.midicps,
                 lasthz: lastnote.midicps,
                 amp: amp.dbamp,
@@ -1964,7 +2146,7 @@ Engine_zyxdrasil : CroneEngine {
                 sendtape: sendTape,
                 outtrack: buses.at("bus"++id),
                 vol: vol,
-            ],syns.at("reverb"),\addBefore);
+            ],locked),syns.at("reverb"),\addBefore);
             this.addVoice(id,syn,locked);
             
             
@@ -1976,7 +2158,8 @@ Engine_zyxdrasil : CroneEngine {
                             (duration/ (retrig+1) ).wait;
                             syn.set("gate_release",monophonic_release+0.05);
                             syn.set("gate_done",1);
-                            syn=Synth.new(synth, this.withLive(id,[
+                            this.lfoTrig(id);
+                            syn=Synth.new(synth, this.withLfo(id,this.withLive(id,[
                                 hz: note.midicps,
                                 lasthz: lastnote.midicps,
                                 amp: amp.dbamp,
@@ -2009,7 +2192,7 @@ Engine_zyxdrasil : CroneEngine {
                                 sendtape: sendTape,
                                 outtrack: buses.at("bus"++id),
                                 vol: vol,
-                            ],locked), syns.at("reverb"), \addBefore);
+                            ],locked),locked), syns.at("reverb"), \addBefore);
                             this.addVoice(id,syn,locked);
                         };
                     }.play;
@@ -2062,7 +2245,8 @@ Engine_zyxdrasil : CroneEngine {
                     });
                 });
             });
-            syn=Synth.new("oilcan",[
+            this.lfoTrig(id);
+            syn=Synth.new("oilcan",this.withLfo(id,[
                 freq: freq,
                 gain: gain,
                 headroom: headroom,
@@ -2092,7 +2276,7 @@ Engine_zyxdrasil : CroneEngine {
                 sendtape: sendTape,
                 outtrack: buses.at("bus"++id),
                 vol: vol,
-            ],syns.at("reverb"),\addBefore);
+            ],locked),syns.at("reverb"),\addBefore);
             this.addVoice(id,syn,locked);
             if (retrig>0,{
                 if ((duration/ (retrig+1))>0.01, {
@@ -2101,7 +2285,8 @@ Engine_zyxdrasil : CroneEngine {
                             (duration/ (retrig+1) ).wait;
                             syn.set("gate_release",monophonic_release+0.05);
                             syn.set("gate_done",1);
-                            syn=Synth.new("oilcan", this.withLive(id,[
+                            this.lfoTrig(id);
+                            syn=Synth.new("oilcan", this.withLfo(id,this.withLive(id,[
                                 freq: freq,
                                 gain: gain,
                                 headroom: headroom,
@@ -2131,7 +2316,7 @@ Engine_zyxdrasil : CroneEngine {
                                 sendtape: sendTape,
                                 outtrack: buses.at("bus"++id),
                                 vol: vol,
-                            ],locked), syns.at("reverb"), \addBefore);
+                            ],locked),locked), syns.at("reverb"), \addBefore);
                             this.addVoice(id,syn,locked);
                         };
                     }.play;
@@ -2226,8 +2411,9 @@ Engine_zyxdrasil : CroneEngine {
             var track=msg[14].asString;
             var vol=msg[15];
             var locked=this.lockSet(msg[16]);
+            this.lfoTrig(track);
             mx.note(folder,note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,
-                [\outtrack,buses.at("bus"++track),\vol,vol],
+                this.withLfo(track,[\outtrack,buses.at("bus"++track),\vol,vol],locked),
                 { arg node; this.addVoice(track,node,locked); });
         });
 
@@ -2267,7 +2453,8 @@ Engine_zyxdrasil : CroneEngine {
                     });
                 });
             });
-            syn=Synth.new(synth,[
+            this.lfoTrig(id);
+            syn=Synth.new(synth,this.withLfo(id,[
                 hz: note.midicps,
                 lasthz: lastnote.midicps,
                 amp: (db+db_add).dbamp,
@@ -2294,7 +2481,7 @@ Engine_zyxdrasil : CroneEngine {
                 sendtape: sendTape,
                 outtrack: buses.at("bus"++id),
                 vol: vol,
-            ],syns.at("reverb"),\addBefore);
+            ],locked),syns.at("reverb"),\addBefore);
             this.addVoice(id,syn,locked);
             if (retrig>0,{
                 if ((duration/ (retrig+1))>0.01, {
@@ -2303,7 +2490,8 @@ Engine_zyxdrasil : CroneEngine {
                             (duration/ (retrig+1) ).wait;
                             syn.set("gate_release",monophonic_release+0.05);
                             syn.set("gate_done",1);
-                            syn=Synth.new(synth, this.withLive(id,[
+                            this.lfoTrig(id);
+                            syn=Synth.new(synth, this.withLfo(id,this.withLive(id,[
                                 hz: note.midicps,
                                 lasthz: lastnote.midicps,
                                 amp: (db+(db_add*(i+1))).dbamp,
@@ -2330,7 +2518,7 @@ Engine_zyxdrasil : CroneEngine {
                                 sendtape: sendTape,
                                 outtrack: buses.at("bus"++id),
                                 vol: vol,
-                            ],locked), syns.at("reverb"), \addBefore);
+                            ],locked),locked), syns.at("reverb"), \addBefore);
                             this.addVoice(id,syn,locked);
                         };
                     }.play;
@@ -2380,6 +2568,8 @@ Engine_zyxdrasil : CroneEngine {
             val.free;
         });
         bufsDelay.do(_.free);
+        if (lfoGroup.notNil,{ lfoGroup.free; });
+        lfoBus.do({ arg bs; bs.do(_.free); });
         // ^ zyxdrasil specific
     }
 }

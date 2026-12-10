@@ -25,6 +25,7 @@ function Instrument.new_table(n)
     type=TYPE_MXSYNTHS,
     values=schema.defaults(TYPE_MXSYNTHS),
     knobs=schema.default_knobs(TYPE_MXSYNTHS),
+    lfos=lfo_.sanitize(nil,TYPE_MXSYNTHS), -- 4 LFOs (lib/lfo.lua), edited on the LFO page (CTRL+I twice)
     sample=nil, -- {file=path, state=json} once a sample is loaded
     dirty=false,
   }
@@ -108,6 +109,15 @@ function Instrument.set_value(inst,field,value)
   end
 end
 
+-- one of the 4 LFOs changed: tracks playing the instrument hear it right away
+function Instrument.set_lfo(inst,i,l)
+  inst.lfos[i]=l
+  inst.dirty=true
+  for _,t in ipairs(loaded_tracks(inst)) do
+    t:apply_lfos(inst)
+  end
+end
+
 function Instrument.set_knob(inst,k,knob)
   inst.knobs[k]=knob
   inst.dirty=true
@@ -136,6 +146,7 @@ function Instrument.set_type(inst,t)
   end
   inst.values=nv
   inst.knobs=schema.default_knobs(t)
+  inst.lfos=lfo_.sanitize(inst.lfos,t) -- an LFO whose target the new type lacks turns off
   inst.dirty=true
   -- a drum <-> melodic change needs the sample loaded the other way
   if inst.sample_obj~=nil and schema.types[t].sample and (t==TYPE_MELODIC)~=was_melodic and inst.sample~=nil and inst.sample.file~=nil then
@@ -229,6 +240,7 @@ function Instrument.dumps(inst)
     type=inst.type,
     values=inst.values,
     knobs=inst.knobs,
+    lfos=inst.lfos,
   }
   if inst.sample~=nil and inst.sample.file~=nil then
     data.sample={file=inst.sample.file}
@@ -259,6 +271,7 @@ function Instrument.loads(data)
       end
     end
   end
+  inst.lfos=lfo_.sanitize(data.lfos,inst.type)
   inst.sample=data.sample
   inst.dirty=true -- it came from disk, so keep saving it
   instruments[inst.id]=inst

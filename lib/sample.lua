@@ -3,6 +3,10 @@ local Sample={}
 -- drum samples: cursors are slice starts, kept in time order, 1 to CURSOR_MAX of them.
 -- Note 01 plays the first slice from the left. Melodic samples have 4 fixed points instead.
 local CURSOR_MAX=16
+-- melodic samples have 4 markers: where the note starts, the two ends of the back-and-forth loop,
+-- and the end. Named in the header, lettered at the foot of each line.
+local MARKER_NAMES={"start","ping","pong","end"}
+local MARKER_LETTERS={"s","p","P","e"}
 
 function Sample:new(o)
   o=o or {}
@@ -802,6 +806,33 @@ function Sample:redraw()
       screen.stroke()
     end
   end
+  -- melodic: each marker's letter at the foot of its line, on black so the waveform doesn't hide
+  -- it (left of the line near the right edge). The selected one last, on top.
+  if self.is_melodic then
+    local order={}
+    for i=1,#self.cursors do
+      if i~=self.ci then
+        table.insert(order,i)
+      end
+    end
+    table.insert(order,self.ci)
+    for _,i in ipairs(order) do
+      local cursor=self.cursors[i]
+      local letter=MARKER_LETTERS[i]
+      if letter~=nil and cursor>=self.view[1] and cursor<=self.view[2] then
+        local lx=util.linlin(self.view[1],self.view[2],1,self.width,cursor)+x
+        local w=screen.text_extents(letter)
+        local left=lx+w+3>128
+        local bx=left and lx-w-2 or lx+1
+        screen.level(0)
+        screen.rect(bx,57,w+2,7)
+        screen.fill()
+        screen.level(i==self.ci and 15 or 5)
+        screen.move(bx+1,63)
+        screen.text(letter)
+      end
+    end
+  end
 
   if self.show~=nil and self.show>0 then
     self.show=self.show-1
@@ -821,8 +852,8 @@ function Sample:redraw()
     self.is_playing=false
   end
 
-  -- header: the digit that plays the selected slice in a pattern (0 = first, F = 16th),
-  -- the file name, and (drum) how many cursors there are
+  -- header: (drum) the digit that plays the selected slice in a pattern (0 = first, F = 16th),
+  -- the file name, and (drum) how many cursors there are or (melodic) the selected marker's name
   local title="/"..self.filename
   if #title>18 then
     title=title:sub(1,17).."~"
@@ -833,9 +864,13 @@ function Sample:redraw()
   screen.level(params:get(TP_x.."mute")==1 and 3 or 0)
   screen.move(8+x,6)
   screen.text(title)
-  screen.move(6+x,6)
-  screen.text_right(string.format("%X",self.ci-1))
-  if not self.is_melodic then
+  if self.is_melodic then
+    -- the selected marker's name
+    screen.move(127,6)
+    screen.text_right(MARKER_NAMES[self.ci] or "")
+  else
+    screen.move(6+x,6)
+    screen.text_right(string.format("%X",self.ci-1))
     screen.move(127,6)
     screen.text_right(#self.cursors.." cursors")
   end

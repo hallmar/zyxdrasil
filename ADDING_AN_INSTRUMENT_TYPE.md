@@ -166,7 +166,7 @@ In `lib/Engine_zyxdrasil.sc`, add the command next to `this.addCommand("passersb
 
 The type string has one letter per argument: `s` = string, `f` = number. It must match the call in step 4, which sends the track id, 16 numbers, the volume and the locked args, so it is `s`, 17 `f`s, then `s`.
 
-If the command starts more voices later (retrigs in a `Routine`), wrap their argument list in `this.withLive(id,[...],locked)` so they pick up live values that changed since the note started, and call `this.addVoice` for each.
+Wrap each voice's argument list in `this.withLfo(id,[...],locked)`, so the voice starts connected to the track's LFOs, and call `this.lfoTrig(id)` before starting it, so LFOs in retrig, hold and once restart with the note. If the command starts more voices later (retrigs in a `Routine`), wrap their argument list in `this.withLfo(id,this.withLive(id,[...],locked),locked)` so they also pick up live values that changed since the note started, and call `this.addVoice` for each.
 
 ```supercollider
 this.addCommand("acid_note_on","sfffffffffffffffffs",{ arg msg;
@@ -184,7 +184,8 @@ this.addCommand("acid_note_on","sfffffffffffffffffs",{ arg msg;
             syns.at(id).set("gate_done",1);
         });
     });
-    syn=Synth.new("acid",[
+    this.lfoTrig(id);
+    syn=Synth.new("acid",this.withLfo(id,[
         hz: note.midicps, lasthz: lastnote.midicps, amp: db.dbamp, wave: wave,
         filter: filter, res: res, envmod: envmod, decay: decay, accent: accent,
         glide: glide, duration: duration, pan: pan,
@@ -195,7 +196,7 @@ this.addCommand("acid_note_on","sfffffffffffffffffs",{ arg msg;
         compressible: compressible, compressing: compressing,
         sendreverb: sendReverb, senddelay: sendDelay,
         outtrack: buses.at("bus"++id), vol: vol,
-    ],syns.at("reverb"),\addBefore);
+    ],locked),syns.at("reverb"),\addBefore);
     NodeWatcher.register(syn);
     syns.put(id,syn);              // for the monophonic cut above
     this.addVoice(id,syn,locked);  // the track's voice list: live edits and the 10-voice limit
@@ -223,6 +224,18 @@ Add an entry for the type: each live field maps to the SynthDef arguments it set
 ```
 
 `with_common` adds volume (`vol`), pan and the reverb and delay sends; `with_compression` adds the two compression toggles, for types that have them; `with_release` adds `release` (in seconds), for types whose envelope releases at note off, since an envelope reads its release time when the note lets go. A shortcode on a note locks that note's args, so live changes leave it alone.
+
+### LFOs
+
+**Where:** `Lfo.targets` in `lib/lfo.lua`.
+
+Add an entry for the type: each field an LFO may move maps to its SynthDef argument, with how the field's value converts (`lin`: as is, `ms`: milliseconds to seconds, `note`: note to Hz, `db`: dB to amplitude). `common` adds volume, pan and the two sends. Only continuous fields the engine gets belong here: not toggles, choices, or values Lua works out (gate, hold). A type without an entry has no LFO page.
+
+```lua
+[TYPE_ACID]=common{
+  filter=note("filter"),acid_res=lin("res"),decay=ms("decay"),
+},
+```
 
 ### Shortcodes
 
@@ -264,5 +277,6 @@ Only oilcan's "preview timbre" row on the Instrument screen calls this, so most 
 - [ ] `self.play_fn[TYPE_...]` in `track.lua`, with the `held_notes` line if notes hold
 - [ ] SynthDef with the `kill` and `vol` lines, the standard output lines, and the `gate_done` line
 - [ ] engine command whose type string matches the Lua call
-- [ ] optional: `LIVE` entry, shortcodes, hex notes, description
+- [ ] voices started with `this.withLfo(...)` after `this.lfoTrig(id)`
+- [ ] optional: `LIVE` entry, `Lfo.targets` entry, shortcodes, hex notes, description
 - [ ] SYSTEM > RESTART on the norns, then make an instrument of the new type and play a pattern with it

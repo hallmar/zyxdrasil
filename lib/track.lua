@@ -9,6 +9,7 @@ STATE_LOADSCREEN=3
 -- live fields: they change notes already sounding. Per type, each live field maps to the engine
 -- args it sets, sent with engine.track_set(track, arg, value). Every other field is read once,
 -- when a note starts. A shortcode on a note sets that note only and locks those args for it.
+-- (m, the LFO shortcode, is the exception: the LFOs are the track's; see track:lfo_shortcodes.)
 local function hz(v) return musicutil.note_num_to_freq(v) end
 local function arg_fn(name,conv)
   return function(t,v) return {{name,conv~=nil and conv(v) or v}} end
@@ -113,7 +114,7 @@ function track:init()
   self.last_note=0
   -- live values sent to the engine: the last per arg (sends that change nothing are skipped),
   -- when it went, and the newest one waiting because the last send was too recent
-  self.live_sent={}
+  self.live_sent={} -- by engine arg; numbers 1-4 are the LFOs' centres
   self.live_time={}
   self.live_pending={}
   -- the note being played: its shortcode values (over), the engine args those lock, its note shift
@@ -121,6 +122,13 @@ function track:init()
   self.locked="-"
   self.note_pitch=nil
   self.shortcode_reverb=false -- a note's reverb shortcode keeps the reverb on while the track plays
+  -- the engine's 4 LFOs of this track (lib/lfo.lua): the field each moves (field -> LFO number),
+  -- the settings sent last, and when the last note started (for drawing the LFO page)
+  self.lfo_slot_of={}
+  self.lfo_sent={}
+  self.lfo_note_beat=nil
+  -- the last note's m shortcodes: LFO number -> {rate=,shape=,amount=}, until the next note
+  self.lfo_over=nil
   -- for the Instrument screen: the last note's shortcode values, shown until that note ends
   self.shown_over=nil
   self.shown_until=0
@@ -575,21 +583,52 @@ function track:begin_note(mods)
   self.over=over
   self.note_pitch=tonumber(mods.n)
   local locked={}
-  local map=LIVE[self.v_type]
-  if over~=nil and map~=nil then
-    for field,_ in pairs(over) do
-      if map[field]~=nil then
-        for _,kv in ipairs(map[field](self,over[field])) do
+  local seen={}
+  local map=LIVE[self.v_type] or {}
+  for field,_ in pairs(over or {}) do
+    if map[field]~=nil then
+      for _,kv in ipairs(map[field](self,over[field])) do
+        if not seen[kv[1]] then
+          seen[kv[1]]=true
           table.insert(locked,kv[1])
         end
       end
     end
+    -- per-note args an LFO could move (attack, glide...): the note keeps its own value
+    local tg=lfo_.target(self.v_type,field)
+    if tg~=nil and not seen[tg.arg] then
+      seen[tg.arg]=true
+      table.insert(locked,tg.arg)
+    end
   end
   self.locked=#locked>0 and table.concat(locked,",") or "-"
+  self:lfo_shortcodes(mods.m)
   if over~=nil and (over.send_reverb or 0)>0 and not self.shortcode_reverb then
     self.shortcode_reverb=true
     check_reverb()
   end
+end
+
+-- a note's m shortcodes change the track's LFOs; a note without one sets them back. The LFOs are
+-- shared by the track, so this moves them under every note still ringing there too.
+function track:lfo_shortcodes(list)
+  local over=nil
+  for _,s in ipairs(list or {}) do
+    local n,o=lfo_.parse_shortcode(s)
+    if n~=nil then
+      over=over or {}
+      over[n]=over[n] or {}
+      for k,x in pairs(o) do
+        over[n][k]=x
+      end
+    end
+  end
+  local inst=instruments[self.loaded_inst]
+  if inst==nil or (over==nil and self.lfo_over==nil) then
+    return
+  end
+  self.lfo_over=over
+  self:apply_lfos(inst)
 end
 
 -- remember the note's shortcode values for the Instrument screen, for as long as the note lasts
@@ -649,6 +688,11 @@ function track:push_live(field)
 end
 
 function track:push_args(field)
+  local slot=self.lfo_slot_of[field]
+  if slot~=nil and lfo_.target(self.v_type,field)~=nil then
+    self:send_live(slot,{self:lfo_center(field)})
+    return
+  end
   if self.v_type==TYPE_MIDI then
     if field=="midi_cc" then
       self:send_midi_cc()
@@ -670,8 +714,20 @@ end
 
 -- one engine arg. A send that changes nothing is skipped; sends closer than LIVE_GAP wait, and the
 -- newest waiting value goes out with flush_live (called 15 times a second)
+local function same(a,b)
+  if type(a)=="table" and type(b)=="table" then
+    for i=1,#a do
+      if a[i]~=b[i] then
+        return false
+      end
+    end
+    return #a==#b
+  end
+  return a==b
+end
+
 function track:send_live(k,v)
-  if self.live_sent[k]==v then
+  if same(self.live_sent[k],v) then
     self.live_pending[k]=nil
     return
   end
@@ -683,7 +739,11 @@ function track:send_live(k,v)
   self.live_pending[k]=nil
   self.live_sent[k]=v
   self.live_time[k]=now
-  engine.track_set(self.id,k,v)
+  if type(k)=="number" then
+    engine.lfo_center(self.id,k,v[1],v[2],v[3],v[4])
+  else
+    engine.track_set(self.id,k,v)
+  end
 end
 
 function track:flush_live()
@@ -783,6 +843,8 @@ function track:apply_instrument(inst)
       self:apply_knob(k)
     end
   end
+  self.lfo_over=nil
+  self:apply_lfos(inst)
   for field,_ in pairs(LIVE[self.v_type] or {}) do
     self:push_args(field)
   end
@@ -820,6 +882,75 @@ function track:instrument_reloaded(type_changed)
     self.knob_touched={false,false,false,false}
   end
   self:apply_instrument(inst)
+end
+
+-- an LFO's centre, range and factor for a field: the field's live value and range, plus the track
+-- volume for volume (the engine's vol carries both)
+function track:lfo_center(field)
+  local tg=lfo_.target(self.v_type,field)
+  local f=schema.field(field)
+  local lo,hi=schema.range(f)
+  local center=self.v[field]
+  if center==nil then
+    center=schema.default(f)
+  end
+  if tg.track_db then
+    local d=params:get(self.id.."db")
+    center=center+d
+    lo=lo+d
+    hi=hi+d
+  end
+  local mul=type(tg.mul)=="function" and tg.mul(self) or tg.mul
+  return center,lo,hi,mul
+end
+
+-- send the instrument's LFOs to the engine (settings that didn't change aren't sent again). One
+-- LFO per field: a second one on the same field stays off.
+function track:apply_lfos(inst)
+  local old=self.lfo_slot_of
+  local new={}
+  local list=inst~=nil and inst.lfos or {}
+  for i=1,lfo_.COUNT do
+    local l=list[i]
+    local tg=l~=nil and lfo_.target(self.v_type,l.target) or nil
+    local msg
+    if tg~=nil and new[l.target]==nil then
+      new[l.target]=i
+      local c,lo,hi,mul=self:lfo_center(l.target)
+      -- the last note's m shortcode, over the instrument's settings
+      local o=self.lfo_over~=nil and self.lfo_over[i] or {}
+      local shape,rate,amount=o.shape or l.shape,o.rate or l.rate,o.amount or l.amount
+      msg={self.id,i,shape-1,rate,amount/100,l.dir-1,l.mode-1,c,lo,hi,tg.conv,mul,tg.arg}
+      self.live_sent[i]={c,lo,hi,mul}
+    else
+      msg={self.id,i,0,96,0,0,0,0,0,1,0,1,"-"}
+      self.live_sent[i]=nil
+    end
+    self.live_pending[i]=nil
+    local key=table.concat(msg," ")
+    if self.lfo_sent[i]~=key then
+      self.lfo_sent[i]=key
+      engine.lfo_set(table.unpack(msg))
+    end
+  end
+  self.lfo_slot_of=new
+  -- a field that lost its LFO: its voices got the plain value back, send it as a live value again
+  local map=LIVE[self.v_type] or {}
+  for field,_ in pairs(old) do
+    if new[field]==nil and map[field]~=nil and self.v[field]~=nil then
+      for _,kv in ipairs(map[field](self,self.v[field])) do
+        self.live_sent[kv[1]]=nil
+      end
+      self:push_args(field)
+    end
+  end
+end
+
+-- the tempo changed: the drum's rate LFO works in the engine's rate, which follows the tempo
+function track:lfo_tempo_changed()
+  if self.lfo_slot_of.rate~=nil then
+    self:push_args("rate")
+  end
 end
 
 -- release every note the old instrument is still holding
@@ -1161,7 +1292,14 @@ function track:emit()
       -- the note's shortcodes, by letter. They apply to this note only (track:begin_note).
       local mods={}
       for _,vvv in ipairs(d.mods or {}) do
-        mods[vvv[1]]=tli.numdashcomr(vvv[2]) or vvv[2]
+        if vvv[1]=="m" then
+          -- m<n>:<rate>:<shape>:<amount> (an LFO): here the colons aren't a random range.
+          -- A note can have several, as a list.
+          mods.m=mods.m or {}
+          table.insert(mods.m,tostring(vvv[2]))
+        else
+          mods[vvv[1]]=tli.numdashcomr(vvv[2]) or vvv[2]
+        end
       end
       if self.flag_parsed then
         self.flag_parsed=nil
@@ -1191,6 +1329,7 @@ function track:emit()
         -- for the Project screen's note column: drum and oilcan as numbers, the rest as note names
         self.note_shown=(self.v_type==TYPE_DRUM or self.v_type==TYPE_OILCAN) and tostring(note_to_emit) or string.lower(musicutil.note_num_to_name(note_to_emit))
         self.note_shown_time=util.time()
+        self.lfo_note_beat=clock.get_beats()
       end
     end
   end
