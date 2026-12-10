@@ -66,7 +66,6 @@ vterm_clipboard_all ={} --add clipboard for all of the text for a clade
 
 debounce_fn={}
 osc_fun={}
-dx7_names={}
 cpu_usage={}
 screen_fade_in=0
 norns_keyboard=0
@@ -121,9 +120,6 @@ function init2()
   os.execute(_path.code.."zyxdrasil/lib/oscnotify/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/oscconnect/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/osccpu/run.sh &")
-
-  -- load dx7 names
-  load_dx7()
 
   -- choose audiowaveform binary
   audiowaveform="audiowaveform"
@@ -319,22 +315,6 @@ if (test == 1) then
     os.execute('cp '.. _path.code .. 'zyxdrasil/lib/oilcan_presets/*.oilkit '.. _path.data .. 'zyxdrasil/oilcan/')
   end
   
-end
-
-function load_dx7()
-  filename=_path.code.."zyxdrasil/lib/dx7.json"
-  if not util.file_exists(filename) then
-    print("could not find "..filename)
-    do return end
-  end
-  local f=io.open(filename,"rb")
-  local content=f:read("*all")
-  f:close()
-  if content==nil then
-    print("no content in dx7")
-    do return end
-  end
-  dx7_names=json.decode(content)
 end
 
 function sma(period)

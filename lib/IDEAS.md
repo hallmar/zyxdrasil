@@ -24,3 +24,22 @@
     - CPU glitches get recorded; engine changes need SYSTEM > RESTART
   Files: in the project folder (roadmap step 8), e.g. <project>/render-<date>/T1-<instrument>.wav ... master.wav,
   so this fits after step 8.
+
+## ON ICE (2026-12-10): SH-101-style mono synth clade
+
+Only built-in SuperCollider UGens, no external libraries (mi-UGens/Braids was dropped as too complex).
+- VCO: band-limited Saw.ar + Pulse.ar (PWM: manual / LFO / env), sub as Pulse.ar at 1/2 or 1/4 pitch
+  (square -1 oct, square -2 oct, 25% pulse -2 oct), WhiteNoise, range 16'/8'/4'/2'
+- VCF: MoogFF (core 24 dB ladder) + a little tanh drive; env amount, LFO amount, keyboard follow
+- ENV: one ADSR (snappy curves); VCA from env or gate; trigger gate / gate+trig / LFO
+- LFO: tri, square, random (Latch on noise), noise; to pitch, PWM, filter
+- portamento off / on / auto (only when notes overlap), Lag on pitch
+- one persistent voice per track (notes set pitch/gate) for true legato, glide and env retrigger modes;
+  frees itself after a while of silence. Helps live params/LFOs too: one set per change.
+- type number 2 (old DX7 slot); neutral name in the script, not "SH-101" (Roland's name)
+- ~28 fields; knobs cutoff, resonance, env amount, decay; shortcodes i cutoff, j resonance, k attack,
+  l release, N glide, h gate. Script arps/chains replace the 101's arp/sequencer.
+- caveats: not an exact analogue match (tune by ear on norns); limiter/soft clip for high resonance;
+  monophonic (chords play one note); ~100 lines engine + ~60 Lua; engine change needs SYSTEM > RESTART.
+- open questions: persistent voice ok? name? all fields or a core set first? self-oscillating resonance
+  (with limiter) or capped?

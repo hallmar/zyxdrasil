@@ -5,7 +5,7 @@
 local Schema={}
 
 TYPE_MXSYNTHS=1
-TYPE_DX7=2
+TYPE_DX7=2 -- dropped, number kept so the others don't move
 TYPE_INFINITEPAD=3
 TYPE_ZASSERSBY=4
 TYPE_OILCAN=5
@@ -60,10 +60,6 @@ Schema.fields={
   mod4={label="mod 4",min=-1,max=1,step=0.01,default=0,fmt=num2},
   db_sub={label="sub volume",min=-48,max=12,step=0.1,default=-6,fmt=function(v) return string.format("%.1f dB",v) end},
   glide={label="glide",min=0,max=1000,step=1,default=0,fmt=ms},
-  dx7_preset={label="dx7 preset",min=1,max=12000,step=1,default=1108,fmt=function(v)
-    local name=dx7_names and dx7_names[math.floor(v)+1]
-    return name~=nil and string.format("%d %s",v,name) or tostring(math.floor(v))
-  end},
   envelope_type={label="envelope type",kind="option",options={"lpg","sustain"},default=1},
   wavefold={label="wavefold",min=0,max=3,step=0.01,default=0,fmt=num2},
   fm_low_ratio={label="fm low ratio",min=0.1,max=1,step=0.01,default=0.5,fmt=num2},
@@ -110,7 +106,6 @@ end
 -- types, in screen order. Every type starts with volume. knobs are the default knob fields 1-4.
 Schema.types={
   [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","mod1","mod2","release"}},
-  [TYPE_DX7]={name="dx7",fields={"volume","dx7_preset","filter","attack","release","monophonic_release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","attack","release","pan"}},
   [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"swell","filter","attack","release"}},
   [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","gate_note","monophonic_release","pan","send_reverb","send_delay"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
   [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay"},knobs={"oil_release","decimate","filter","pan"}},
@@ -122,7 +117,7 @@ Schema.types={
   [TYPE_JF]={name="jf",fields={"volume"},knobs={}},
   [TYPE_WSYN]={name="wsyn",fields={"volume"},knobs={}},
 }
-Schema.type_order={TYPE_MXSYNTHS,TYPE_DX7,TYPE_INFINITEPAD,TYPE_ZASSERSBY,TYPE_OILCAN,TYPE_MELODIC,TYPE_MXSAMPLES,TYPE_DRUM,TYPE_CROW,TYPE_MIDI,TYPE_JF,TYPE_WSYN}
+Schema.type_order={TYPE_MXSYNTHS,TYPE_INFINITEPAD,TYPE_ZASSERSBY,TYPE_OILCAN,TYPE_MELODIC,TYPE_MXSAMPLES,TYPE_DRUM,TYPE_CROW,TYPE_MIDI,TYPE_JF,TYPE_WSYN}
 
 function Schema.type_name(t)
   return Schema.types[t]~=nil and Schema.types[t].name or "?"
@@ -272,7 +267,6 @@ Schema.shortcodes={
   j={
     [TYPE_DRUM]=decimate,
     [TYPE_OILCAN]=decimate,
-    [TYPE_DX7]=function(x) return {{"dx7_preset",x}} end,
     [TYPE_INFINITEPAD]=function(x) return {{"swell",util.clamp(x,0,200)/100}} end,
     [TYPE_MXSYNTHS]=function(x)
       x=util.clamp(x,0,400)
@@ -305,7 +299,6 @@ Schema.shortcodes={
 -- Keep in step with Schema.shortcodes above. label replaces the field's label, note adds a line under it.
 Schema.shortcode_hints={
   ["j.decimate"]={range="0-100"},
-  ["j.dx7_preset"]={label="preset",range="1-12000"},
   ["j.swell"]={range="0-200"},
   ["j.mod1"]={label="mod 1-4",range="1-400"},
   ["j.midi_cc"]={label="cc value",range="0-127"},

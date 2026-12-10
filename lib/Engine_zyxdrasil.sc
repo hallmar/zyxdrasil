@@ -14,7 +14,6 @@ Engine_zyxdrasil : CroneEngine {
     var bufs;
     var oscs;
     var mx;
-    var dx7syn;
     var bufsDelay;
     // zyxdrasil ^
 
@@ -96,7 +95,6 @@ Engine_zyxdrasil : CroneEngine {
                 msg[21],msg[22]
         ); }, '/amplitude'));
 
-        dx7syn = ("/home/we/dust/code/zyxdrasil/lib/DX7.scd").load;
         context.server.sync;
 
         // mixer
@@ -2263,39 +2261,6 @@ Engine_zyxdrasil : CroneEngine {
         // ^ zyxdrasil specific
 
 
-        this.addCommand("dx7","sffffffffffffff", { arg msg;
-            var id=msg[1].asString;
-            var preset=msg[2];
-            var note=msg[3];
-            var db=msg[4];
-            var db_add=msg[5];
-            var pan=msg[6];
-            var attack=msg[7];
-            var release=msg[8];
-            var duration=msg[9];
-            var compressible=msg[10];
-            var compressing=msg[11];
-            var sendreverb=msg[12];
-            var sendtape=msg[13];
-            var senddelay=msg[14];
-            var filter=msg[15].midicps;
-            var out=buses.at("busCompressible");
-            var outsc=buses.at("busCompressing");
-            var outnsc=buses.at("busNotCompressible");
-            var outreverb=buses.at("busReverb");
-            var outtape=buses.at("busTape");
-            var outdelay=buses.at("busDelay");
-            var synBefore=syns.at("reverb");
-            var outtrack=buses.at("bus"++id);
-            var amp= (db+db_add).dbamp;
-            dx7syn.value(0,"",0,preset, note, 110, pan, attack, release, duration, compressible, compressing, sendreverb, sendtape, senddelay,
-                out, outsc, outnsc, outreverb, outtape, outdelay, synBefore, amp, filter, outtrack);
-        });
-
-        this.addCommand("dx7_set","sf", { arg msg;
-            dx7syn.value(1,msg[1],msg[2]);
-        });
-
         this.addCommand("reverb","f", { arg msg;
             this.reverbOn(msg[1]);
         });
@@ -2303,8 +2268,6 @@ Engine_zyxdrasil : CroneEngine {
 
     free {
         // zyxdrasil Specific v0.0.1
-        // free dx7
-        dx7syn.value(2);
         bufs.keysValuesDo({ arg buf, val;
             val.free;
         });
@@ -2317,7 +2280,6 @@ Engine_zyxdrasil : CroneEngine {
         oscs.keysValuesDo({ arg buf, val;
             val.free;
         });
-        dx7syn.free;
         bufsDelay.do(_.free);
         // ^ zyxdrasil specific
     }

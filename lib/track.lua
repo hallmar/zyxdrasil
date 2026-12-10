@@ -8,7 +8,7 @@ STATE_LOADSCREEN=3
 
 -- fields that change sounds already playing, pushed to the engine when they change
 local LIVE_FIELDS={volume=true,pan=true,filter=true,drive=true,compression=true,send_reverb=true,send_delay=true}
-local LIVE_TYPES={[TYPE_MXSYNTHS]=true,[TYPE_INFINITEPAD]=true,[TYPE_DRUM]=true,[TYPE_MELODIC]=true,[TYPE_DX7]=true}
+local LIVE_TYPES={[TYPE_MXSYNTHS]=true,[TYPE_INFINITEPAD]=true,[TYPE_DRUM]=true,[TYPE_MELODIC]=true}
 -- types whose notes are held in the engine and released with engine.note_off(track, note)
 local HELD_TYPES={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_OILCAN]=true}
 
@@ -166,11 +166,13 @@ function track:init()
   -- add playback functions for each kind of engine. They read only track.v and the track params.
   local V=function(field) return self:val(field) end
   self.play_fn={}
-  -- tonic was dropped; old saves can still name it, so it plays nothing
-  self.play_fn[TYPE_TONIC]={
-    note_on=function(d,mods) end,
-    preview=function(d) end,
-  }
+  -- tonic and dx7 were dropped; old saves can still name them, so they play nothing
+  for _,dropped in ipairs({TYPE_TONIC,TYPE_DX7}) do
+    self.play_fn[dropped]={
+      note_on=function(d,mods) end,
+      preview=function(d) end,
+    }
+  end
   -- spliced sample
   self.play_fn[TYPE_DRUM]={
     note_on=function(d,mods)
@@ -328,16 +330,6 @@ function track:init()
     end,
   }
 
-  -- DX7
-  self.play_fn[TYPE_DX7]={
-    note_on=function(d,mods)
-      local note=d.note_to_emit+params:get(self.id.."pitch")
-      local duration=V("gate_note")/24*clock.get_beat_sec()
-      duration=duration>0 and duration or d.duration_scaled
-      engine.dx7(self.id,V("dx7_preset"),note,self:db(),(mods.v or 0),V("pan"),V("attack")/1000,V("release")/1000,duration,
-      V("compressible"),V("compressing"),V("send_reverb"),0,V("send_delay"),V("filter"))
-    end,
-  }
   -- infinite pad
   self.play_fn[TYPE_INFINITEPAD]={
     note_on=function(d,mods)
@@ -533,11 +525,7 @@ function track:push_live(field)
     k="amp"
     val=util.dbamp(self:db())
   end
-  if self.v_type==TYPE_DX7 then
-    engine.dx7_set(k,val)
-  else
-    engine.synth_set(self.id,k,val)
-  end
+  engine.synth_set(self.id,k,val)
 end
 
 -- the sample of the loaded instrument (drum and melodic)
@@ -757,8 +745,6 @@ function track:description()
   local t=self.v_type
   if t==TYPE_MXSYNTHS then
     s=s..string.format(" (%s)",schema.mx_synths[self:val("mx_synths")] or "?")
-  elseif t==TYPE_DX7 then
-    s=s..string.format(" (#%d)",self:val("dx7_preset"))
   elseif t==TYPE_DRUM or t==TYPE_MELODIC then
     local smp=inst~=nil and inst.sample_obj or nil
     local fname=(smp~=nil and smp.loaded and smp.filename) or "not loaded"
