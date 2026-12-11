@@ -71,7 +71,7 @@ function Sample:load_sample(path,is_melodic,slices,ask)
 
   -- create dat file
   self.path_to_dat=_path.data.."zyxdrasil/dats/"..self.filename..".dat"
-  if not util.file_exists(self.path_to_dat) then
+  if audiowaveform~=nil and not util.file_exists(self.path_to_dat) then -- nil: no waveforms here
     local delete_temp=false
     local filename=self.path
     if self.ext=="aif" then 
@@ -222,6 +222,13 @@ function Sample:get_onsets()
         do return end
       end
     end
+  end
+
+  if not helpers.onsets then
+    -- no onset detection on this computer (lib/installer.lua): equal slices instead
+    self:grid()
+    show_message("no onset detection: equal slices",3)
+    return
   end
 
   -- gather the onsets
@@ -760,7 +767,7 @@ end
 
 function Sample:get_render()
   local rendered=string.format("%s%s_%3.3f_%3.3f_%d_%d.png",self.path_to_pngs,self.filename,self.view[1],self.view[2],self.width,self.height)
-  if not util.file_exists(rendered) then
+  if audiowaveform~=nil and not util.file_exists(rendered) then
     if self.view[1]>self.view[2] then
       self.view[1],self.view[2]=self.view[2],self.view[1]
     end

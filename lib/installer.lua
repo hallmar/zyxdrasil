@@ -1,4 +1,75 @@
+-- the start screen: checks that the helper programs are installed and, on a norns, installs them
+-- (K3 runs install.sh). On another computer (a desktop norns on a PC) install.sh can't work
+-- (apt-get, sudo, programs built for the norns' ARM chip), so it isn't asked for: find_helpers
+-- uses each helper that runs there and turns off the feature of each one that doesn't.
 local Installer={}
+
+-- which helpers run here (find_helpers): their features are off where they don't
+helpers={audiowaveform=true,onsets=true,osccpu=true,oscnotify=true,oscconnect=true}
+local FEATURES={{"audiowaveform","waveforms"},{"onsets","auto slices"},{"osccpu","cpu meter"}}
+Installer.HINTS="to turn them on: waveforms: install audiowaveform (github.com/bbc/audiowaveform). "..
+  "auto slices: sudo apt install aubio-tools, and build lib/aubiogo for this computer "..
+  "(cd lib/aubiogo && go build). cpu meter: build lib/osccpu the same way."
+
+-- a path in single quotes for the shell
+function Installer.q(s)
+  return "'"..(tostring(s):gsub("'","'\\''")).."'"
+end
+local q=Installer.q
+
+function Installer.lib()
+  return _path.code.."zyxdrasil/lib/"
+end
+
+-- a norns is a Raspberry Pi: ARM. The helpers in lib/ and install.sh are made for it.
+function Installer.on_norns()
+  if Installer.norns==nil then
+    local m=util.os_capture("uname -m") or ""
+    Installer.norns=m:match("^arm")~=nil or m:match("^aarch64")~=nil
+  end
+  return Installer.norns
+end
+
+-- sets the global audiowaveform (the program's command, nil when none runs) and helpers. On a
+-- norns all are there (installed before init2 starts). Returns the features that are off.
+function Installer.find_helpers()
+  local lib=Installer.lib()
+  if Installer.on_norns() then
+    audiowaveform="audiowaveform"
+    if not string.find(util.os_capture(audiowaveform.." --help"),"Options") then
+      audiowaveform=lib.."audiowaveform"
+    end
+    for k,_ in pairs(helpers) do
+      helpers[k]=true
+    end
+    return {}
+  end
+  local function out(cmd)
+    return util.os_capture(cmd.." 2>&1") or ""
+  end
+  -- the Go helpers print "Usage of ..." for -h; one built for another chip doesn't start
+  local function go_runs(name)
+    return string.find(out(q(lib..name.."/"..name).." -h"),"Usage",1,true)~=nil
+  end
+  audiowaveform=nil
+  if string.find(out("audiowaveform --help"),"Options",1,true) then
+    audiowaveform="audiowaveform"
+  elseif string.find(out(q(lib.."audiowaveform").." --help"),"Options",1,true) then
+    audiowaveform=q(lib.."audiowaveform")
+  end
+  helpers.audiowaveform=audiowaveform~=nil
+  helpers.onsets=string.find(out("aubioonset --help"),"minioi",1,true)~=nil and go_runs("aubiogo")
+  helpers.osccpu=go_runs("osccpu")
+  helpers.oscnotify=go_runs("oscnotify")
+  helpers.oscconnect=go_runs("oscconnect")
+  local off={}
+  for _,f in ipairs(FEATURES) do
+    if not helpers[f[1]] then
+      table.insert(off,f[2])
+    end
+  end
+  return off
+end
 
 function Installer:new(o)
   o=o or {}
@@ -34,15 +105,20 @@ function Installer:do_install()
 end
 
 function Installer:is_installed()
+  if not Installer.on_norns() then
+    -- not a norns: nothing to install, init2 uses what runs here (find_helpers)
+    self.ready_to_go=true
+    return true
+  end
   -- choose audiowaveform binary
   audiowaveform="audiowaveform"
   local foo=util.os_capture(audiowaveform.." --help")
   if not string.find(foo,"Options") then
-    audiowaveform="/home/we/dust/code/zyxdrasil/lib/audiowaveform"
+    audiowaveform=Installer.lib().."audiowaveform"
   end
   foo=util.os_capture(audiowaveform.." --help")
   if not string.find(foo,"Options") then
-    print("INSTALL NEEDED: libavcaudiowaveformodec")
+    print("INSTALL NEEDED: audiowaveform")
     do return false end
   end
 
