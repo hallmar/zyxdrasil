@@ -1637,12 +1637,15 @@ Engine_zyxdrasil : CroneEngine {
         SynthDef("slice0"++ch,{
             arg amp=0, buf=0, rate=1, pos=0, drive=1, compression=0, gate=1, duration=100000, pan=0, send_pos=0, filter=18000, attack=0.01,release=0.01;
             var snd,snd2;
-            var snd_pos = Phasor.ar(
-                trig: Impulse.kr(0),
+            // the read position starts at pos as an offset. A reset to pos (Impulse.kr(0) as Phasor's
+            // trigger) only happens on SuperCollider 3.12 (the norns): from 3.13 Impulse starts at 1,
+            // so Phasor sees no rise and every slice played from 0
+            var snd_pos = (Phasor.ar(
+                trig: 0,
                 rate: Lag.kr(rate,0.01) * BufRateScale.ir(buf), // live rate glides
-                resetPos: pos / BufDur.ir(buf) * BufFrames.ir(buf),
+                start: 0,
                 end: BufFrames.ir(buf),
-            );
+            ) + (pos / BufDur.ir(buf) * BufFrames.ir(buf))).wrap(0,BufFrames.ir(buf));
             pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05); // live values glide
             SendReply.kr(Impulse.kr(10)*send_pos,'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf)]);
             snd = BufRd.ar(ch,buf,snd_pos,interpolation:4);
@@ -1681,12 +1684,15 @@ Engine_zyxdrasil : CroneEngine {
         SynthDef("slice1"++ch,{
             arg amp=0, buf=0, rate=1, pos=0, drive=1, compression=0, gate=1, duration=100000, pan=0, send_pos=0, filter=18000, attack=0.01,release=0.01;
             var snd,snd2;
-            var snd_pos = Phasor.ar(
-                trig: Impulse.kr(0),
+            // the read position starts at pos as an offset. A reset to pos (Impulse.kr(0) as Phasor's
+            // trigger) only happens on SuperCollider 3.12 (the norns): from 3.13 Impulse starts at 1,
+            // so Phasor sees no rise and every slice played from 0
+            var snd_pos = (Phasor.ar(
+                trig: 0,
                 rate: Lag.kr(rate,0.01) * BufRateScale.ir(buf), // live rate glides
-                resetPos: pos / BufDur.ir(buf) * BufFrames.ir(buf),
+                start: 0,
                 end: BufFrames.ir(buf),
-            );
+            ) + (pos / BufDur.ir(buf) * BufFrames.ir(buf))).wrap(0,BufFrames.ir(buf));
             pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05); // live values glide
             SendReply.kr(Impulse.kr(10)*send_pos,'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf)]);
             snd = WarpZ.ar(ch,buf,snd_pos/BufFrames.ir(buf),windowSize:0.25,overlaps:8,interp:4);

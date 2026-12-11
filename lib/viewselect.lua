@@ -56,7 +56,7 @@ function ViewSelect:init()
   self.k3_hold_min=5
   self.debounce_regen=0
   self.path_to_pngs=_path.data.."zyxdrasil/pngs/"
-  self:regen("/home/we/dust/audio/")
+  self:regen(_path.audio)
 end
 
 function ViewSelect:regen(path)
@@ -170,6 +170,16 @@ function ViewSelect:list_all(path)
   return files
 end
 
+-- the selected entry {path, name[, kind]}, or nil when the folder lists nothing (no audio files
+-- and no folders with anything in them)
+function ViewSelect:entry()
+  return self.ls~=nil and self.ls[self.current] or nil
+end
+
+local function is_folder(e)
+  return e~=nil and string.sub(e[1],-1)=="/"
+end
+
 function ViewSelect:keyboard(code,value)
   dprint(code,value)
   if code=="DOWN" and value>0 then
@@ -179,9 +189,10 @@ function ViewSelect:keyboard(code,value)
   elseif code=="LEFT" and value==1 then
     self:go_up()
   elseif code=="RIGHT" and value==1 then
-    if string.sub(self.ls[self.current][1],-1)=="/" then
-      self:regen(self.ls[self.current][1])
-    else
+    local e=self:entry()
+    if is_folder(e) then
+      self:regen(e[1])
+    elseif e~=nil then
       self:audition(not self.is_playing)
     end
   elseif code=="ENTER" then
@@ -203,7 +214,7 @@ end
 
 function ViewSelect:enc(k,d)
   if k==2 then
-    if d==0 then
+    if d==0 or #self.ls==0 then
       do return end
     end
     local current=self.current+(d>0 and 1 or-1)
@@ -230,10 +241,11 @@ function ViewSelect:key(k,z)
       self.k3_held=1
     else
       if self.k3_held<self.k3_hold_min then
-        if string.sub(self.ls[self.current][1],-1)=="/" then
-          dprint(self.ls[self.current][1])
-          self:regen(self.ls[self.current][1])
-        else
+        local e=self:entry()
+        if is_folder(e) then
+          dprint(e[1])
+          self:regen(e[1])
+        elseif e~=nil then
           self:audition(not self.is_playing)
         end
       end
@@ -263,8 +275,14 @@ function ViewSelect:get_render()
   end
   local path=self.path_to_render
   self.path=path
-  if (self.path_to_dat==nil or not util.file_exists(self.path_to_dat)) and
-    self.attempting_render[self.path]==nil then
+  -- back on a file whose waveform data is still being made, or never got made (audiowaveform
+  -- couldn't read it, e.g. an .aif without sox): find its data file again
+  if self.path_to_dat==nil and self.attempting_render[path]==true then
+    self.pathname,self.filename,self.ext=self:split_path(path)
+    self.path_to_dat=_path.data.."zyxdrasil/dats/"..self.filename..".dat"
+  end
+  if audiowaveform~=nil and (self.path_to_dat==nil or not util.file_exists(self.path_to_dat)) and
+    self.attempting_render[self.path]==nil then -- audiowaveform nil: no waveforms here
     dprint("attemping render")
     self.attempting_render[self.path]=true
     self.attempting_render2[self.path]=nil
@@ -285,7 +303,7 @@ function ViewSelect:get_render()
 	      debounce_fn["rm_"..filename]={45,function() os.execute("rm "..filename) end}
       end
     end
-  elseif self.attempting_render[self.path]==true and util.file_exists(self.path_to_dat) and self.attempting_render2[self.path]==nil then
+  elseif self.attempting_render[self.path]==true and self.path_to_dat~=nil and util.file_exists(self.path_to_dat) and self.attempting_render2[self.path]==nil then
     self.attempting_render[self.path]=nil
     self.attempting_render2[self.path]=true
 
@@ -328,19 +346,19 @@ function ViewSelect:redraw()
     elseif self.k3_held>self.k3_hold_min then
       show_progress((self.k3_held-self.k3_hold_min)/(self.k3_hold_time-self.k3_hold_min)*100)
     end
+    local e=self:entry()
     if self.k3_held==self.k3_hold_time then
-      if string.sub(self.ls[self.current][1],-1)~="/" then
-        dprint(self.ls[self.current][1])
+      if e~=nil and not is_folder(e) then
+        dprint(e[1])
         self.k3_held=0
         self.doing_load=true
+        -- whoever opened the picker decides where the file goes (the Instrument screen loads it
+        -- into the shown instrument): the file selected now, even if the cursor moves meanwhile
+        local path=e[1]
         clock.run(function()
           show_message("loading...",2)
           show_progress(100)
-          clock.sleep(0.5)
-          -- whoever opened the picker decides where the file goes (the Instrument screen loads it
-          -- into the shown instrument)
-          local path=self.ls[self.current][1]
-          clock.sleep(0.5)
+          clock.sleep(1)
           if self.on_load~=nil then
             self.on_load(path)
           end
@@ -356,8 +374,14 @@ function ViewSelect:redraw()
         self.is_playing=false
       end
       dprint(json.encode(self.ls))
-      if string.sub(self.ls[self.current][1],-1)~="/" then
-        self.path_to_render=self.ls[self.current][1]
+      local e=self:entry()
+      if e==nil then
+        -- nothing here: no waveform of the last file, nothing to audition
+        self.path_to_render=nil
+        self.path=nil
+        self.path_to_dat=nil
+      elseif not is_folder(e) then
+        self.path_to_render=e[1]
         self.path_to_dat=nil
       end
     end
@@ -369,6 +393,11 @@ function ViewSelect:redraw()
     if self.ls[i]~=nil and self.ls[i][2]~=nil then
       screen.text(self.ls[i][2])
     end
+  end
+  if #self.ls==0 then
+    screen.level(5)
+    screen.move(8,21)
+    screen.text("no audio files here")
   end
   local render_f=self:get_render()
   if render_f~=nil then
@@ -399,7 +428,11 @@ function ViewSelect:redraw()
   screen.fill()
   screen.blend_mode(0)
 
-  return self.current_folder:gsub("/home/we/dust/","")
+  local dust=_path.dust or "/home/we/dust/"
+  if self.current_folder:sub(1,#dust)==dust then
+    return self.current_folder:sub(#dust+1)
+  end
+  return self.current_folder
 end
 
 return ViewSelect
