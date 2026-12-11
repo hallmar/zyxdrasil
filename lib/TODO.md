@@ -23,6 +23,8 @@
 
  - TODO: Add syncussion clone into TONIC slot.
 
+ - TODO: CTRL+R in DRUM or MELODIC clades opens up a recording menu. Cna record directly from input. ENTER enables recording, ENTER stops it again. After recording you can choose start and stop for trimming and then assign it to the clade.
+
 - DONE: add help screen that shows the shortcodes when user presses ctrl+H in the pattern screen.
 
 - DONE: MIDI device hot plugging not available, even if I plug in a midi device after starting script and adding it via Norns SYSTEM it doesn't show up as a device in the script. Check feasability but don't do any code changes. 
