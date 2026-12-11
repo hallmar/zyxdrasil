@@ -34,8 +34,7 @@
 
 - DONE: MIDI device hot plugging not available, even if I plug in a midi device after starting script and adding it via Norns SYSTEM it doesn't show up as a device in the script. Check feasability but don't do any code changes. 
 
-
-FOR LATER once the script has matured:
-TODO: For step 8 (project save and load) I need the basic project save and load to just keep the samples where they are located on norns. 
-
-TODO: For step 8 WHen I select ARCHIVE (rename it to BUNDLE) then it bundles the project, with samples and their .cursor files into a zip  that I can move between Norns devices and load into a project. When I load a Bundle it extracts it and moves the project, samples and cursors to the same location as it was on the Norns that did the bundle. 
+TODO: DJ style filter for each track
+TODO: DJ style filter for the master (or global control for all DJ filters of tracks)
+TODO: Add chorus or flanger as FX?
+TODO: 

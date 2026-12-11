@@ -82,7 +82,37 @@ function ViewSelect:regen(path)
     self.view={1,6}
     self.current=1
   end
+  self:project_entry()
   self.debounce_regen=2
+end
+
+-- a project that came from a bundle keeps its samples in its own folder: "project samples/"
+-- at the top of the audio folder opens it
+function ViewSelect:project_entry()
+  for i=#self.ls,1,-1 do
+    if self.ls[i][3]=="project" then
+      table.remove(self.ls,i)
+    end
+  end
+  local name=projectfile_~=nil and projectfile_.current or nil
+  if name==nil or self.normalize_path(self.current_folder)~=self.normalize_path(_path.audio) then
+    return
+  end
+  local dir=projectfile_.samples_dir(name)
+  if #(util.scandir(dir) or {})==0 then
+    return
+  end
+  table.insert(self.ls,1,{dir,"project samples/","project"})
+end
+
+-- up one folder; from the top of the project's samples, back to the audio folder
+function ViewSelect:go_up()
+  local name=projectfile_~=nil and projectfile_.current or nil
+  if name~=nil and self.normalize_path(self.current_folder)==self.normalize_path(projectfile_.samples_dir(name)) then
+    self:regen(_path.audio)
+  else
+    self:regen(self.current_folder.."/../")
+  end
 end
 
 function ViewSelect:split_path(path)
@@ -147,7 +177,7 @@ function ViewSelect:keyboard(code,value)
   elseif code=="UP" and value>0 then
     self:enc(2,-1)
   elseif code=="LEFT" and value==1 then
-    self:regen(self.current_folder.."/../")
+    self:go_up()
   elseif code=="RIGHT" and value==1 then
     if string.sub(self.ls[self.current][1],-1)=="/" then
       self:regen(self.ls[self.current][1])
@@ -210,7 +240,7 @@ function ViewSelect:key(k,z)
       self.k3_held=0
     end
   elseif k==2 and z==1 then
-    self:regen(self.current_folder.."/../")
+    self:go_up()
   end
 end
 

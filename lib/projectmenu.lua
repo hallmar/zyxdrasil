@@ -3,16 +3,16 @@
 --   ENTER, K3        do it
 --   ESC, K2          back (from the name or the list), or out of the menu
 -- Rows: quick save (the current project; the first time it asks for a name), save as, load,
--- make bundle and load bundle (not built yet: step 2).
--- Saving and loading are in lib/projectfile.lua.
+-- make bundle (saves, then zips the project with its samples) and load bundle.
+-- Saving and loading are in lib/projectfile.lua, bundles in lib/bundle.lua.
 local projectmenu={}
 
 local ROWS={
   {id="quick",label="quick save"},
   {id="save_as",label="save as"},
   {id="load",label="load"},
-  {id="make_bundle",label="make bundle",later=true},
-  {id="load_bundle",label="load bundle",later=true},
+  {id="make_bundle",label="make bundle"},
+  {id="load_bundle",label="load bundle"},
 }
 projectmenu.ROWS=ROWS
 local VISIBLE=6
@@ -27,7 +27,9 @@ function projectmenu:new(o)
 end
 
 function projectmenu:init()
-  self.mode="menu" -- menu, name (typing a name for save as) or list (picking a project to load)
+  self.mode="menu" -- menu, name (typing a name for save as) or list (picking a project or bundle)
+  self.list_kind="projects" -- what the list shows: "projects" or "bundles"
+  self.after_save=nil -- "bundle": the name typed is saved, then bundled
   self.row=1
   self.text=""
   self.names={}
@@ -38,6 +40,7 @@ end
 function projectmenu:open()
   self.mode="menu"
   self.confirm=nil
+  self.after_save=nil
 end
 
 -- the key's character for a name: letters (SHIFT: capitals), digits, - and _ (SPACE types _)
@@ -71,18 +74,67 @@ end
 
 function projectmenu:save(name)
   local ok,why=projectfile_.save(name)
+  if not ok then
+    show_message(why)
+    return
+  end
+  if self.after_save=="bundle" then
+    self.after_save=nil
+    self:bundle()
+    return
+  end
+  show_message("saved "..projectfile_.current)
+  back_to_project()
+end
+
+-- the saved project, zipped with its samples (in the background)
+function projectmenu:bundle()
+  local ok,why=bundle_.make(projectfile_.current)
   if ok then
-    show_message("saved "..projectfile_.current)
+    show_message("bundling "..projectfile_.current.."...",3)
     back_to_project()
   else
     show_message(why)
   end
 end
 
+function projectmenu:open_list(kind)
+  self.list_kind=kind
+  self.names=kind=="bundles" and bundle_.list() or projectfile_.list()
+  if #self.names==0 then
+    show_message(kind=="bundles" and "no bundles in data/zyxdrasil/bundles" or "no projects yet")
+    return
+  end
+  self.mode="list"
+  self.pick=1
+  for i,n in ipairs(self.names) do
+    if kind=="projects" and n==projectfile_.current then
+      self.pick=i
+    end
+  end
+  self.confirm=nil
+end
+
 function projectmenu:do_row()
   local r=ROWS[self.row]
-  if r.later then
-    show_message(r.label..": not yet")
+  if bundle_.busy() and r.id~="quick" and r.id~="save_as" then
+    show_message("busy: "..bundle_.status())
+  elseif r.id=="make_bundle" then
+    if projectfile_.current~=nil then
+      local ok,why=projectfile_.save(projectfile_.current)
+      if ok then
+        self:bundle()
+      else
+        show_message(why)
+      end
+    else
+      -- not saved yet: a name first
+      self.mode="name"
+      self.text=""
+      self.after_save="bundle"
+    end
+  elseif r.id=="load_bundle" then
+    self:open_list("bundles")
   elseif r.id=="quick" then
     if projectfile_.current~=nil then
       self:save(projectfile_.current)
@@ -94,20 +146,9 @@ function projectmenu:do_row()
     self.mode="name"
     self.text=projectfile_.current or ""
     self.confirm=nil
+    self.after_save=nil
   elseif r.id=="load" then
-    self.names=projectfile_.list()
-    if #self.names==0 then
-      show_message("no projects yet")
-      return
-    end
-    self.mode="list"
-    self.pick=1
-    for i,n in ipairs(self.names) do
-      if n==projectfile_.current then
-        self.pick=i
-      end
-    end
-    self.confirm=nil
+    self:open_list("projects")
   end
 end
 
@@ -126,6 +167,7 @@ function projectmenu:keyboard(k,v)
       end
     elseif k=="ESC" and v==1 then
       self.mode="menu"
+      self.after_save=nil
     elseif k=="BACKSPACE" then
       self.text=self.text:sub(1,-2)
       self.confirm=nil
@@ -146,12 +188,22 @@ function projectmenu:keyboard(k,v)
     elseif k=="ENTER" and v==1 then
       local name=self.names[self.pick]
       if name~=nil and self:confirmed("load",name,"ENTER again: load "..name) then
-        local ok,why=projectfile_.load(name)
-        if ok then
-          show_message("loaded "..name)
-          back_to_project()
+        if self.list_kind=="bundles" then
+          local ok,why=bundle_.open(name)
+          if ok then
+            show_message("opening "..name.."...",3)
+            self.mode="menu"
+          else
+            show_message(why)
+          end
         else
-          show_message(why)
+          local ok,why=projectfile_.load(name)
+          if ok then
+            show_message(why~=nil and ("loaded "..name..", "..why) or ("loaded "..name),why~=nil and 4 or nil)
+            back_to_project()
+          else
+            show_message(why)
+          end
         end
       end
     elseif (k=="ESC" or k=="BACKSPACE") and v==1 then
@@ -216,9 +268,15 @@ function projectmenu:redraw()
   screen.fill()
   screen.level(0)
   screen.move(1,6)
-  screen.text(self.mode=="name" and "SAVE AS" or (self.mode=="list" and "LOAD" or "PROJECT"))
+  local title="PROJECT"
+  if self.mode=="name" then
+    title=self.after_save=="bundle" and "BUNDLE: NAME" or "SAVE AS"
+  elseif self.mode=="list" then
+    title=self.list_kind=="bundles" and "LOAD BUNDLE" or "LOAD"
+  end
+  screen.text(title)
   screen.move(127,6)
-  screen.text_right(projectfile_.current or "not saved")
+  screen.text_right(bundle_.status() or projectfile_.current or "not saved")
 
   if self.mode=="name" then
     screen.level(5)
@@ -237,17 +295,19 @@ function projectmenu:redraw()
     local top=util.clamp(self.pick-math.floor(VISIBLE/2),1,math.max(1,#self.names-VISIBLE+1))
     for i=top,math.min(#self.names,top+VISIBLE-1) do
       local name=self.names[i]
-      draw_row(i,8*(i-top+1)+8,name,name==projectfile_.current and "current" or nil,i==self.pick,false)
+      local label=self.list_kind=="bundles" and name:gsub("%.zip$","") or name
+      local value=self.list_kind=="projects" and name==projectfile_.current and "current" or nil
+      draw_row(i,8*(i-top+1)+8,label,value,i==self.pick,false)
     end
   else
     for i,r in ipairs(ROWS) do
       local value=nil
-      if r.later then
-        value="soon"
-      elseif r.id=="quick" then
+      if r.id=="quick" then
         value=projectfile_.current or "asks a name"
+      elseif r.id=="make_bundle" and bundle_.busy() then
+        value=bundle_.status()
       end
-      draw_row(i,8*i+8,r.label,value,i==self.row,r.later)
+      draw_row(i,8*i+8,r.label,value,i==self.row,bundle_.busy() and (r.id=="make_bundle" or r.id=="load_bundle" or r.id=="load"))
     end
   end
 end
