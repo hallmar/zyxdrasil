@@ -162,6 +162,41 @@ function queue_marked()
   return n
 end
 
+-- queue/unqueue one slot (CTRL+SPACE with nothing marked, a grid slot). An empty slot queues a stop.
+function queue_slot(t,row)
+  tracks[t]:playPtn(row)
+  if track_patterns[t][row]~=0 then
+    show_message(" track "..t.." ptn "..string.format("%02X",track_patterns[t][row]).." queued")
+  elseif tracks[t].queuedRow~=nil then
+    show_message(" track "..t.." stop queued")
+  else
+    show_message(" dequeue "..t)
+  end
+end
+
+-- the grid (lib/ggrid.lua) shows the slot rows the screen shows: rows view_shift()+1 to +6
+function Project.view_shift()
+  return project_view_shift
+end
+
+-- a grid slot puts the cursor there (row: 1-6, as shown)
+function Project.grid_select(t,row)
+  TP_y=project_view_shift+row
+  TP_y_rect=row
+  if TP_x~=t then
+    params:set("track",t) -- sets TP_x, like LEFT/RIGHT
+  end
+  TP_x=t
+end
+
+-- the grid's UP/DOWN: the view scrolls one row (rows run 01-FF). The cursor stays on its slot,
+-- unless that leaves the view: then it moves along with the view's edge.
+function Project.grid_scroll(d)
+  project_view_shift=util.clamp(project_view_shift+d,0,255-6)
+  TP_y=util.clamp(TP_y,project_view_shift+1,project_view_shift+6)
+  TP_y_rect=TP_y-project_view_shift
+end
+
 -- Magic numbers list:
 -- 6 : this is the number of rows shown for the tracker in the display
 -- 8 : this is the number of tracks
@@ -288,13 +323,14 @@ function Project:keyboard_inner(k,v)
     end
     do return end
   elseif k=="DOWN" then
-    if v==1 then
+    if v>0 then -- held: the keyboard's repeats keep scrolling
       if(TP_y < 255) then -- rows run 01-FF (1-255)
         TP_y = TP_y + 1 --lower we go in tracker, higher the number.
+        -- the highlight moves down; the view scrolls only when it's already on the bottom row
+        -- (like UP, which scrolls only from the top row)
         if(TP_y_rect < 6) then
             TP_y_rect = TP_y_rect+1
-        end
-        if(TP_y > 6) then --once we get to 7 or any multiple of it then we increase shift by 1.
+        else
           project_view_shift = project_view_shift+1
         end
         -- print("TP_Y_rect: "..TP_y_rect)
@@ -303,7 +339,7 @@ function Project:keyboard_inner(k,v)
     end
     do return end
   elseif k=="UP" then
-    if v==1 then
+    if v>0 then -- held: the keyboard's repeats keep scrolling
 
       if(TP_y > 1) then
         TP_y = TP_y - 1 --this is the index for track_patterns, in other words the functional.

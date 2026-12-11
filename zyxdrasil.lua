@@ -49,6 +49,7 @@ sample_=include("lib/sample")
 viewselect_=include("lib/viewselect")
 installer_=include("lib/installer")
 project_=include("lib/project")
+ggrid_=include("lib/ggrid") -- the grid (16x8): pattern launching, mute, solo, retrig hold, transport
 help_=include("lib/help") -- the help page (hold CTRL+H) of the Pattern, Project and Mixer screens
 help_page=help_:new()
 tracker_=include("lib/tracker")
@@ -63,7 +64,7 @@ lattice=require("lattice")
 musicutil=require("musicutil")
 UI=require("ui")
 
-test = 1 --test flag
+test = 0 --test flag
 -- the debug switch (PARAMETERS > debug log): per-note and per-change messages in the log, Lua and engine
 DEBUG=false
 function dprint(...)
@@ -358,7 +359,7 @@ if (test == 1) then
   end
 
   -- setup grid
- -- g_=grid_:new()
+  g_=ggrid_:new()
 
   -- DEBUG DEBUG
   -- params:set("1play",1 )
@@ -560,14 +561,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       local n=queue_marked()
       show_message(" queued "..n.." track"..(n==1 and "" or "s"))
     elseif v==1 then
-      tracks[TP_x]:playPtn(TP_y)
-      if track_patterns[TP_x][TP_y]~=0 then
-        show_message(" track "..TP_x.." ptn "..string.format("%02X",track_patterns[TP_x][TP_y]).." queued")
-      elseif tracks[TP_x].queuedRow~=nil then
-        show_message(" track "..TP_x.." stop queued")
-      else
-        show_message(" dequeue "..TP_x)
-      end
+      queue_slot(TP_x,TP_y)
     end
     do return end
   elseif k=="CTRL+SHIFT+SPACE" then -- queue the whole row

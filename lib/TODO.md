@@ -16,8 +16,6 @@
 
 - DONE: FX settings with CTRL+K for second time 
 
-- maybe: Same logic with instruments, need to do ctlrshiftright to create new instrument??
-
 - DONE: add master out level in Mixer (OUTPUT level in the LEVELS menu that is default for Norns)
 - DONE: Add control for audio in AMPL/R for mixer view (found in params_audioin())
 
@@ -34,7 +32,4 @@
 
 - DONE: MIDI device hot plugging not available, even if I plug in a midi device after starting script and adding it via Norns SYSTEM it doesn't show up as a device in the script. Check feasability but don't do any code changes. 
 
-TODO: DJ style filter for each track
-TODO: DJ style filter for the master (or global control for all DJ filters of tracks)
-TODO: Add chorus or flanger as FX?
-TODO: 
+

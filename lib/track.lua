@@ -1271,6 +1271,18 @@ function track:slot_cleared(row)
   end
 end
 
+-- stop this track at the next launch (the grid's stop keys), like a queued empty slot.
+-- With the transport stopped, or the track idle: now.
+function track:queue_stop()
+  local playing=params:get("play")==1 and self.CurrentPtn~=nil and patterns[track_patterns[self.id][self.CurrentPtn]]~=nil
+  if playing then
+    self.queuedRow=0 -- row 0 holds no slot: launching it stops the track
+    self.queuedPtn=nil
+  else
+    self:stop_playing()
+  end
+end
+
 function track:stop_playing()
   self.pc_row=nil
   self.shortcode_reverb=false
