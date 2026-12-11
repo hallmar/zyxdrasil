@@ -189,6 +189,10 @@ function Sample:cursor_cache_path()
   if not self.is_melodic and self.inst~=nil then
     self.slice_num=util.clamp(math.floor(instrument_.value(self.inst,"slices") or CURSOR_MAX),2,CURSOR_MAX)
   end
+  -- a sample that came with a project from a bundle keeps its .cursors files next to it
+  if self.path~=nil and projectfile_~=nil and projectfile_.in_projects(self.path) then
+    return self.path.."_"..self.slice_num..".cursors"
+  end
   return _path.data.."zyxdrasil/cursors/"..self.filename.."_"..self.slice_num..".cursors"
 end
 

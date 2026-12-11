@@ -51,8 +51,8 @@ tracker_=include("lib/tracker")
 mixer_=include("lib/mixer")
 lseq_=include("lib/lseq")
 tli_=include("lib/tli")
-archive_=include("lib/archive")
-projectfile_=include("lib/projectfile") -- project save and load: data/zyxdrasil/projects/<name>/project.json
+projectfile_=include("lib/projectfile") -- project save and load: data/zyxdrasil/projects/<name>/
+bundle_=include("lib/bundle") -- a project zipped with its samples, to move it to another norns
 projectmenu_=include("lib/projectmenu") -- the project menu (CTRL+S on the Project screen)
 tli=tli_:new()
 lattice=require("lattice")
@@ -112,6 +112,7 @@ function init()
         t:flush_live() -- live values that waited for the rate cap
       end
       recorder:tick() -- the 60 s limit, previews, files being written
+      bundle_.tick() -- a bundle being zipped or unzipped
       clock.sleep(1/15)
       redraw()
     end
@@ -138,6 +139,7 @@ function init2()
   -- make the default pages
   os.execute("mkdir -p ".._path.data.."zyxdrasil/meta")
   os.execute("mkdir -p "..projectfile_.folder())
+  os.execute("mkdir -p "..bundle_.folder())
   os.execute("mkdir -p ".._path.data.."zyxdrasil/pages")
   os.execute(_path.code.."zyxdrasil/lib/oscnotify/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/oscconnect/run.sh &")
@@ -938,7 +940,7 @@ end
 
 function params_meta()
 
-  params:add_group("META",4) -- load default + archive_:new()'s 3. Must match exactly, or META swallows the MIDI group.
+  params:add_group("META",1) -- load default. Must match exactly, or META swallows the MIDI group.
   --params:add_option("norns_sync","norns sync",{"follower","follower+leader","leader"},2)
   params:add_option("load_default","load default on startup",{"n/a","no","yes"},1)
   params:set_action("load_default",function(x)
@@ -948,7 +950,6 @@ function params_meta()
       os.execute("touch ".._path.data.."zyxdrasil/meta/load_default")
     end
   end)
-  archive_:new()
 end
 
 function params_audioin()
