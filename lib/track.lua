@@ -59,6 +59,14 @@ local LIVE={
     ein_sub=arg_fn("sub"),ein_sub_type=arg_fn("subtype",function(v) return v-1 end),ein_noise=arg_fn("noise"),
     drive=arg_fn("drive"),bend=arg_fn("bend"),
   })),
+  [TYPE_TROM]=with_compression(with_common{
+    trom_mode=arg_fn("mode",function(v) return v-1 end),
+    trom_width=arg_fn("width"),trom_sweep=arg_fn("sweep"),
+    trom_sweep_dir=arg_fn("sweepdir",function(v) return v-1 end),
+    trom_lfo=arg_fn("lfodepth"),trom_lfo_speed=arg_fn("lfospeed"),
+    trom_lfo_shape=arg_fn("lfoshape",function(v) return v-1 end),
+    trom_sh=arg_fn("sh"),bend=arg_fn("bend"),
+  }), -- decay and sweep speed are read when the hit starts
   [TYPE_OILCAN]=with_common{
     filter=arg_fn("lpf",hz),
     decimate=arg_fn("decimate"),
@@ -223,13 +231,6 @@ function track:init()
   -- values on top) and the track params.
   local V=function(field) return self:val(field) end
   self.play_fn={}
-  -- tonic was dropped; old saves can still name it, so it plays nothing
-  for _,dropped in ipairs({TYPE_TONIC}) do
-    self.play_fn[dropped]={
-      note_on=function(d,mods) end,
-      preview=function(d) end,
-    }
-  end
   -- spliced sample
   self.play_fn[TYPE_DRUM]={
     note_on=function(d,mods)
@@ -383,6 +384,21 @@ function track:init()
         V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("monophonic_release")/1000,retrig,
         self:vol(),self.locked)
       self.last_note=note
+    end,
+  }
+
+  -- trom: one hit at the note's pitch. It ends by itself (decay), so it isn't a held note.
+  -- v (dB) is how hard the hit is: its level, and in mode D its pitch drop (v0 = 0.75, v6 = full).
+  self.play_fn[TYPE_TROM]={
+    note_on=function(d,mods)
+      local note=d.note_to_emit+self:pitch()
+      local db=mods.v or 0
+      local retrig=util.clamp((mods.x or 1)-1,0,30) or 0
+      engine.trom_note_on(self.id,note,db,util.clamp((db+18)/24,0,1),V("bend"),V("trom_mode")-1,V("trom_width"),
+        V("trom_sweep"),V("trom_sweep_dir")-1,V("trom_sweep_speed")/1000,V("trom_decay")/1000,
+        V("trom_lfo"),V("trom_lfo_speed"),V("trom_lfo_shape")-1,V("trom_sh"),V("pan"),
+        V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("monophonic_release")/1000,
+        retrig,d.duration_scaled,self:vol(),self.locked)
     end,
   }
 
@@ -1111,6 +1127,8 @@ function track:description()
     s=s..string.format(" (%s:%d)",(midi_device_list or {})[self:val("midi_dev")] or "none",self:val("midi_ch"))
   elseif t==TYPE_CROW then
     s=s..string.format(" (%s)",self:val("crow_type")==1 and "1+2" or "3+4")
+  elseif t==TYPE_TROM then
+    s=s..string.format(" (mode %s)",(schema.fields.trom_mode.options[self:val("trom_mode")] or "?"):sub(1,1))
   end
   return s
 end

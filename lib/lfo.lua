@@ -60,6 +60,11 @@ Lfo.targets={
     drive=lin("drive"),bend=lin("bend"),
     attack=ms("attack"),ein_decay=ms("decay"),release=ms("release"),glide=ms("glide"),
   },
+  -- decay and sweep speed are read when a hit starts: an LFO on them sets each hit's
+  [TYPE_TROM]=common{
+    trom_sweep=lin("sweep"),trom_width=lin("width"),trom_lfo=lin("lfodepth"),trom_lfo_speed=lin("lfospeed"),
+    bend=lin("bend"),trom_decay=ms("decay"),trom_sweep_speed=ms("sweepspeed"),
+  },
   [TYPE_OILCAN]=common{
     filter=note("lpf"),decimate=lin("decimate"),
   },

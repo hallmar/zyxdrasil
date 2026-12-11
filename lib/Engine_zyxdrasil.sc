@@ -1138,6 +1138,52 @@ Engine_zyxdrasil : CroneEngine {
         }).add;
 
 
+        // trom: one channel of a Syncussion-style drum (after the Michigan Synth Works SY0.5). Two
+        // triangle oscillators (the second at a fixed ratio of 2.76), noise, a 2-pole lowpass that
+        // follows the note and starts "width" above it, and a decay-only envelope.
+        // mode 0-5 = A-F: A one oscillator; B osc 2 modulates the frequency of osc 1 (metallic);
+        // C both mixed; D both mixed, dropping in pitch by how hard the note is (vel), not by the
+        // sweep; E B plus noise; F noise only.
+        // sweep: semitones from the struck pitch to the final pitch, reached in sweepspeed seconds;
+        // sweepdir 0 down, 1 up. lfo: lfodepth semitones at lfospeed Hz, lfoshape 0 triangle, 1 square.
+        // sh 1: a random pitch (+-12 semitones) on each hit, stepping at lfospeed. bend: semitones.
+        SynthDef("trom",{
+            arg hz=110,amp=1,vel=0.75,bend=0,mode=0,width=0.5,sweep=12,sweepdir=0,sweepspeed=0.25,
+                decay=0.4,lfodepth=0,lfospeed=6,lfoshape=0,sh=0,pan=0;
+            var m,isD,st,freq,o1,o2,fm,noise,snd,env,fenv,cut;
+            m=mode.round.clip(0,5);
+            isD=(m>2.5)*(m<3.5); // mode D: velocity sets the pitch drop, the sweep is off
+            // the pitch, in semitones on top of the note
+            st=Lag.kr(bend,0.01)
+                +(Select.kr(sweepdir.clip(0,1),[-1,1])*Lag.kr(sweep,0.01)*EnvGen.kr(Env([0,1],[sweepspeed],-4))*(1-isD))
+                +(Select.kr(lfoshape.clip(0,1),[LFTri.kr(Lag.kr(lfospeed,0.01)),LFPulse.kr(Lag.kr(lfospeed,0.01))*2-1])*Lag.kr(lfodepth,0.01))
+                +(Latch.kr(WhiteNoise.kr,Impulse.kr(Lag.kr(lfospeed,0.01)))*12*sh)
+                +(isD*vel*12*EnvGen.kr(Env([1,0],[decay*0.5],-4)));
+            freq=(hz*st.midiratio).clip(5,20000);
+            o1=LFTri.ar(freq);
+            o2=LFTri.ar(freq*2.76);
+            fm=LFTri.ar(freq*(1+(o2*1.5)));
+            noise=WhiteNoise.ar;
+            snd=Select.ar(m,[o1,fm,(o1+o2)*0.6,(o1+o2)*0.6,(fm*0.6)+(noise*0.8),noise*1.8]);
+            // the filter follows the note (not the sweep) and starts up to 7 octaves above it
+            fenv=EnvGen.kr(Env.perc(0.001,decay,1,-4));
+            cut=(hz*Lag.kr(bend,0.01).midiratio*2.5*(2**(Lag.kr(width,0.01)*7*fenv))).clip(20,18000);
+            snd=RLPF.ar(snd,cut,0.8);
+            env=EnvGen.ar(Env.perc(0.001,decay,1,-4),doneAction:2);
+            snd=snd*env*amp*0.5;
+            snd=snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(0.01)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
+            snd=Pan2.ar(snd,Lag.kr(pan,0.01));
+            snd=snd*EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd=snd*Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);
+            Out.ar(\out.kr(0),\compressible.kr(0,0.01)*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.01)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.01))*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.01)*snd);
+            Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.01)*snd);
+        }).add;
+
+
         SynthDef("oilcan",{
             arg lpf=18000, duration= 10, freq = 91, atk = 0, fb = 5, sweep_time = 1, sweep_ix = 0.05, mod_ratio = 1.1, 
             mod_rel = 70, mod_ix = 0.01, car_rel = 0.3, fold = 0, gain = 1, routing = 0, gate = 1,pan=0;
@@ -2304,6 +2350,66 @@ Engine_zyxdrasil : CroneEngine {
                         syn.set("gate_done",1);
                         this.lfoTrig(id);
                         syn=Synth.new("einradda",this.withLfo(id,this.withLive(id,args.value,locked),locked),syns.at("reverb"),\addBefore);
+                        NodeWatcher.register(syn);
+                        this.addVoice(id,syn,locked);
+                        if (monophonic_release>0,{
+                            syns.put(id,syn);
+                        });
+                        nons.put(id++note.floor,syn);
+                    };
+                }.play;
+            });
+            NodeWatcher.register(syn);
+            if (monophonic_release>0,{
+                syns.put(id,syn);
+            });
+            nons.put(id++note.floor,syn);
+        });
+
+        // trom: one hit. mono release > 0 cuts the hit before (the hardware is one voice).
+        // retrig: x on a note, the hits spread over the note's duration.
+        this.addCommand("trom_note_on","sfffffffffffffffffffffffs",{ arg msg;
+            var id=msg[1].asString;
+            var note=msg[2], db=msg[3], vel=msg[4], bend=msg[5], mode=msg[6], width=msg[7];
+            var sweep=msg[8], sweepdir=msg[9], sweepspeed=msg[10], decay=msg[11];
+            var lfodepth=msg[12], lfospeed=msg[13], lfoshape=msg[14], sh=msg[15], pan=msg[16];
+            var compressible=msg[17], compressing=msg[18], sendReverb=msg[19], sendDelay=msg[20];
+            var monophonic_release=msg[21], retrig=msg[22], duration=msg[23], vol=msg[24];
+            var locked=this.lockSet(msg[25]);
+            var hit=duration/(retrig+1);
+            var args={[
+                hz: note.midicps, amp: db.dbamp, vel: vel, bend: bend, mode: mode, width: width,
+                sweep: sweep, sweepdir: sweepdir, sweepspeed: sweepspeed, decay: decay,
+                lfodepth: lfodepth, lfospeed: lfospeed, lfoshape: lfoshape, sh: sh, pan: pan,
+                out: buses.at("busCompressible"), outsc: buses.at("busCompressing"),
+                outnsc: buses.at("busNotCompressible"), outreverb: buses.at("busReverb"),
+                outdelay: buses.at("busDelay"),
+                compressible: compressible, compressing: compressing,
+                sendreverb: sendReverb, senddelay: sendDelay,
+                outtrack: buses.at("bus"++id), vol: vol,
+            ]};
+            var syn;
+            if (monophonic_release>0,{
+                if (syns.at(id).notNil,{
+                    if (syns.at(id).isRunning,{
+                        syns.at(id).set("gate_release",monophonic_release);
+                        syns.at(id).set("gate_done",1);
+                    });
+                });
+            });
+            this.lfoTrig(id);
+            syn=Synth.new("trom",this.withLfo(id,args.value,locked),syns.at("reverb"),\addBefore);
+            this.addVoice(id,syn,locked);
+            if (retrig>0 and: { hit>0.01 },{
+                Routine {
+                    retrig.do{
+                        hit.wait;
+                        if (monophonic_release>0,{
+                            syn.set("gate_release",monophonic_release);
+                            syn.set("gate_done",1);
+                        });
+                        this.lfoTrig(id);
+                        syn=Synth.new("trom",this.withLfo(id,this.withLive(id,args.value,locked),locked),syns.at("reverb"),\addBefore);
                         NodeWatcher.register(syn);
                         this.addVoice(id,syn,locked);
                         if (monophonic_release>0,{
