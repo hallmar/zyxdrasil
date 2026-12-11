@@ -33,6 +33,7 @@ lfo_=include("lib/lfo") -- the 4 LFOs of an instrument: shapes, modes, what they
 lfopage_=include("lib/lfopage") -- the LFO page (CTRL+I on the Instrument screen)
 instrument_=include("lib/instrument") -- instruments table, get_instrument(n), load/save of one instrument
 kitlist_=include("lib/kitlist") -- the oilcan kit list of the Instrument screen
+recorder_=include("lib/recorder") -- the record page (CTRL+R on the Instrument screen): softcut takes into samples
 clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
 trackview_=include("lib/trackview") -- the Track screen (CTRL+J)
 track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
@@ -51,6 +52,8 @@ mixer_=include("lib/mixer")
 lseq_=include("lib/lseq")
 tli_=include("lib/tli")
 archive_=include("lib/archive")
+projectfile_=include("lib/projectfile") -- project save and load: data/zyxdrasil/projects/<name>/project.json
+projectmenu_=include("lib/projectmenu") -- the project menu (CTRL+S on the Project screen)
 tli=tli_:new()
 lattice=require("lattice")
 musicutil=require("musicutil")
@@ -84,6 +87,8 @@ function init()
   Needs_Restart=false
   -- rest of init()
   
+  recorder=recorder_:new() -- one, shared: a take carries on while you look at other screens
+
   -- setup screens
   screens={}
   screen_ind=1
@@ -95,6 +100,7 @@ function init()
   table.insert(screens,trackview_:new()) -- 6: Track screen
   table.insert(screens,patternview_:new()) -- 7: Pattern settings screen
   table.insert(screens,fxview_:new()) -- 8: FX screen
+  table.insert(screens,projectmenu_:new()) -- 9: project menu (save, load)
 
   -- startupclock
   clock.run(function()
@@ -105,6 +111,7 @@ function init()
       for _,t in ipairs(tracks or {}) do
         t:flush_live() -- live values that waited for the rate cap
       end
+      recorder:tick() -- the 60 s limit, previews, files being written
       clock.sleep(1/15)
       redraw()
     end
@@ -130,6 +137,7 @@ function init2()
   osc.event=osc_received
   -- make the default pages
   os.execute("mkdir -p ".._path.data.."zyxdrasil/meta")
+  os.execute("mkdir -p "..projectfile_.folder())
   os.execute("mkdir -p ".._path.data.."zyxdrasil/pages")
   os.execute(_path.code.."zyxdrasil/lib/oscnotify/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/oscconnect/run.sh &")
@@ -255,7 +263,17 @@ if (test == 1) then
   params:bang()
   zyx_ready=true
 
-  if util.file_exists(_path.data.."zyxdrasil/meta/load_default") then
+  local last_project=util.file_exists(_path.data.."zyxdrasil/meta/load_default") and projectfile_.last() or nil
+  if last_project~=nil then
+    -- the last project saved or loaded
+    print("zyxdrasil: loading project "..last_project)
+    local ok,why=projectfile_.load(last_project)
+    if not ok then
+      print("zyxdrasil: "..tostring(why))
+    end
+    params:set("load_default",3)
+  elseif util.file_exists(_path.data.."zyxdrasil/meta/load_default") then
+    -- no project yet: the last PSET, as before projects
     dprint(_path.data.."zyxdrasil/pset-last.txt")
     local f=io.open(_path.data.."zyxdrasil/pset-last.txt","rb")
     local content=f:read("*all")
@@ -281,6 +299,7 @@ if (test == 1) then
       for _,track in ipairs(tracks) do
         track:emit() --call the emit function that outputs notes for the tracks pattern that is playing.
       end
+      recorder:pulse() -- a take armed for the next launch starts (or stops) on the same pulse
       if params:get("play")==1 then
         transport_pulse=transport_pulse+1 -- the shared grid queued patterns launch on
       end
@@ -481,6 +500,14 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       screens[8]:open()
       goto_screen(8)
     elseif v==1 and screen_ind>=2 then
+      goto_screen(2)
+    end
+    do return end
+  elseif k=="CTRL+S" and (screen_ind==2 or screen_ind==9) then -- the project menu (save, load); again: back
+    if v==1 and screen_ind==2 then
+      screens[9]:open()
+      goto_screen(9)
+    elseif v==1 then
       goto_screen(2)
     end
     do return end
@@ -803,42 +830,22 @@ function redraw()
   screen.update()
 end
 
--- PSET save/load. Until project folders exist (step 8), patterns, track_patterns and instruments
--- ride along in the PSET's .json file.
+-- PSET save/load (PARAMETERS > PSET), kept so older saves still load. Projects (CTRL+S on the
+-- Project screen, lib/projectfile.lua) save the same data. Patterns, slots and instruments ride
+-- along in the PSET's .json file.
 function params_action()
   params.action_write=function(filename,name)
     print("write",filename,name)
-    local data={tracks={},track_patterns=track_patterns,patterns={},instruments={},
-      settings={show_follow_summary=show_follow_summary}}
-    for i,track in ipairs(tracks) do
-      data.tracks[i]=track:dumps()
+    local file=io.open(filename..".json","w+")
+    if file==nil then
+      return
     end
-    -- patterns and instruments are sparse (keyed by number), so save them as lists
-    for n,ptn in pairs(patterns) do
-      table.insert(data.patterns,{
-        id=n,
-        vterm=ptn.states[STATE_VTERM]:dumps(),
-        instrument=ptn.instrument or 0,
-        follow=ptn.follow,
-      })
-    end
-    -- only instruments that were edited, named or assigned
-    for _,inst in pairs(instruments) do
-      if instrument_.should_save(inst) then
-        table.insert(data.instruments,instrument_.dumps(inst))
-      end
-    end
-
-    filename=filename..".json"
-    local file=io.open(filename,"w+")
-    io.output(file)
-    io.write(json.encode(data))
-    io.close(file)
+    file:write(json.encode(projectfile_.data_dump()))
+    file:close()
   end
 
   params.action_read=function(filename,silent)
     print("read",filename,silent)
-    -- load all the patterns
     filename=filename..".json"
     if not util.file_exists(filename) then
       do return end
@@ -853,40 +860,7 @@ function params_action()
     if data==nil then
       do return end
     end
-    -- instruments first: patterns need their types to parse (drum and oilcan read hex)
-    instruments={}
-    for _,d in ipairs(data.instruments or {}) do
-      instrument_.loads(d)
-    end
-    if data.track_patterns~=nil then
-      for i=1,track_count do
-        for j=1,256 do
-          track_patterns[i][j]=(data.track_patterns[i] and data.track_patterns[i][j]) or 0
-        end
-      end
-    end
-    if data.patterns~=nil then
-      patterns={}
-      for _,p in ipairs(data.patterns) do
-        local follow=pattern_.default_follow()
-        for k,v in pairs(p.follow or {}) do
-          follow[k]=v
-        end
-        local ptn=pattern_:new{id=p.id,instrument=p.instrument or 0,follow=follow}
-        patterns[p.id]=ptn
-        ptn.states[STATE_VTERM]:loads(p.vterm)
-      end
-    end
-    for i,s in ipairs(data.tracks) do
-      tracks[i]:loads(s)
-    end
-    -- load the instruments' samples now, not at their first note
-    for _,inst in pairs(instruments) do
-      instrument_.sample(inst)
-    end
-    if data.settings~=nil and data.settings.show_follow_summary~=nil then
-      show_follow_summary=data.settings.show_follow_summary
-    end
+    projectfile_.data_apply(data)
   end
 end
 

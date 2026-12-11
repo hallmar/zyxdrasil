@@ -21,9 +21,14 @@
 - DONE: add master out level in Mixer (OUTPUT level in the LEVELS menu that is default for Norns)
 - DONE: Add control for audio in AMPL/R for mixer view (found in params_audioin())
 
- - TODO: Add syncussion clone into TONIC slot.
+ - DONE: Add syncussion clone into TONIC slot.
 
- - TODO: CTRL+R in DRUM or MELODIC clades opens up a recording menu. Cna record directly from input. ENTER enables recording, ENTER stops it again. After recording you can choose start and stop for trimming and then assign it to the clade.
+ - DONE: CTRL+R in DRUM or MELODIC clades opens up a recording menu. Can record directly from input, either mono or stereo. ENTER enables recording, ENTER stops it again. After recording you can choose start and stop for trimming and then assign it to the clade.
+
+ - DONE: unify control for melodic, drum and recording sample view and adjustment. NEW mapping:
+ CTRL+RIGHT/LEFT changes which cursor it is
+ SHIFT+RIGHT/LEFT changes the location in big steps
+ RIGHT/LEFT changes the location in small steps
 
 - DONE: add help screen that shows the shortcodes when user presses ctrl+H in the pattern screen.
 

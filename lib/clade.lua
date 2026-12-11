@@ -8,6 +8,7 @@
 --   CTRL+O               load a sample (drum, melodic), or the kit list (oilcan: load and save .oilkit)
 --   CTRL+M               mute the selected track
 --   CTRL+I               the instrument's LFO page (lib/lfopage.lua); CTRL+I again comes back
+--   CTRL+R               the record page (drum, melodic; lib/recorder.lua); CTRL+R again comes back
 local clade={}
 
 local VISIBLE_ROWS=6
@@ -46,7 +47,7 @@ function clade:init()
   self.row=1
   self.top=1 -- first visible row
   self.timbre=1 -- oilcan timbre shown
-  self.mode="fields" -- "fields", "sample", "files" (sample picker), "kits" (oilcan kit list) or "lfo"
+  self.mode="fields" -- "fields", "sample", "files" (sample picker), "kits" (oilcan kit list), "lfo" or "record"
   self.lfo=lfopage_:new()
   self.target=nil -- the pattern ENTER assigns to
   self.kits=kitlist_:new()
@@ -59,6 +60,12 @@ function clade:open()
     self.inst_n=self.target.instrument
   end
   get_instrument(self.inst_n)
+  if self.mode=="record" then
+    if recorder.state~="setup" then
+      return -- a take that is recording, waiting or being trimmed stays on screen
+    end
+    recorder:close()
+  end
   self.mode="fields"
 end
 
@@ -333,6 +340,34 @@ function clade:toggle_lfo()
   self.mode="lfo"
 end
 
+-- CTRL+R: the record page (drum, melodic), or back from it. Leaving throws away a take that
+-- wasn't saved. A saved take becomes the instrument's sample and the sample view opens.
+function clade:toggle_record()
+  if self.mode=="record" then
+    if recorder.state=="saving" then
+      show_message("saving...")
+      return
+    end
+    recorder:close()
+    self.mode="fields"
+    return
+  end
+  local inst=self:inst()
+  if not schema.types[inst.type].sample then
+    show_message("recording is for drum or melodic")
+    return
+  end
+  recorder.on_saved=function(target,path)
+    instrument_.load_sample(target,path,nil,true)
+    recorder:close()
+    self.inst_n=target.id
+    self.mode="sample"
+    show_message("recorded into I"..instrument_.hex(target.id))
+  end
+  recorder:open(inst)
+  self.mode="record"
+end
+
 function clade:open_loader()
   local inst=self:inst()
   if self.mode=="files" or self.mode=="kits" then
@@ -385,6 +420,8 @@ function clade:help_rows()
     return help_.kits_rows(),"HELP kits"
   elseif self.mode=="lfo" then
     return help_.lfo_rows(),"HELP lfo"
+  elseif self.mode=="record" then
+    return help_.record_rows(),"HELP record"
   end
   return help_.instrument_rows(inst),"HELP instrument"
 end
@@ -412,6 +449,16 @@ function clade:keyboard(k,v)
     if v==1 and (self.mode=="fields" or self.mode=="lfo") then
       self:clone()
     end
+    return
+  end
+  if k=="CTRL+R" then
+    if v==1 and (self.mode~="files" and self.mode~="kits") then
+      self:toggle_record()
+    end
+    return
+  end
+  if self.mode=="record" then
+    recorder:keyboard(k,v)
     return
   end
   if self.mode=="lfo" and k~="CTRL+M" then
@@ -497,6 +544,10 @@ end
 
 function clade:enc(k,d)
   local inst=self:inst()
+  if self.mode=="record" then
+    recorder:enc(k,d)
+    return
+  end
   if self.mode=="sample" then
     local smp=instrument_.sample(inst)
     if smp~=nil then
@@ -541,6 +592,10 @@ end
 
 function clade:redraw()
   local inst=self:inst()
+  if self.mode=="record" then
+    recorder:redraw(instruments[recorder.inst_id] or inst)
+    return
+  end
   if self.mode=="sample" then
     local smp=instrument_.sample(inst)
     if smp~=nil and smp.loaded then
