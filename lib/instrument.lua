@@ -126,15 +126,39 @@ function Instrument.set_knob(inst,k,knob)
   end
 end
 
--- changing the type keeps values whose names the new type shares, except the type's own defaults
--- and Schema.type_defaults; the rest take the new defaults
+-- changing the type: the instrument remembers its values, knobs and LFOs under the type it leaves
+-- (inst.by_type, until the script restarts: not saved, not cloned), and going back to a type it has
+-- had brings those back. A type it hasn't had keeps the values whose names it shares, except the
+-- type's own defaults and Schema.type_defaults; the rest take the new defaults.
 function Instrument.set_type(inst,t)
   if schema.types[t]==nil or t==inst.type then
     return
   end
-  local old=inst.values
+  inst.by_type=inst.by_type or {}
+  inst.by_type[inst.type]={values=copy(inst.values),knobs=copy(inst.knobs),lfos=copy(inst.lfos)}
   local was_melodic=inst.type==TYPE_MELODIC
   inst.type=t
+  local mem=inst.by_type[t]
+  if mem~=nil then
+    inst.values=Instrument.full_values({type=t,values=copy(mem.values)})
+    inst.knobs=copy(mem.knobs)
+    inst.lfos=lfo_.sanitize(copy(mem.lfos),t)
+  else
+    Instrument.take_type_defaults(inst,t)
+  end
+  inst.dirty=true
+  -- a drum <-> melodic change needs the sample loaded the other way
+  if inst.sample_obj~=nil and schema.types[t].sample and (t==TYPE_MELODIC)~=was_melodic and inst.sample~=nil and inst.sample.file~=nil then
+    Instrument.load_sample(inst,inst.sample.file,nil,true)
+  end
+  for _,tr in ipairs(loaded_tracks(inst)) do
+    tr:instrument_reloaded(true)
+  end
+end
+
+-- the first time an instrument becomes type t: shared values carried over, the rest the defaults
+function Instrument.take_type_defaults(inst,t)
+  local old=inst.values
   local nv=schema.defaults(t)
   local keep_default={}
   for _,k in ipairs(schema.type_defaults) do
@@ -152,14 +176,6 @@ function Instrument.set_type(inst,t)
   inst.values=nv
   inst.knobs=schema.default_knobs(t)
   inst.lfos=lfo_.sanitize(inst.lfos,t) -- an LFO whose target the new type lacks turns off
-  inst.dirty=true
-  -- a drum <-> melodic change needs the sample loaded the other way
-  if inst.sample_obj~=nil and schema.types[t].sample and (t==TYPE_MELODIC)~=was_melodic and inst.sample~=nil and inst.sample.file~=nil then
-    Instrument.load_sample(inst,inst.sample.file,nil,true)
-  end
-  for _,tr in ipairs(loaded_tracks(inst)) do
-    tr:instrument_reloaded(true)
-  end
 end
 
 -- the instrument's sample object (drum and melodic only), created and loaded when first needed

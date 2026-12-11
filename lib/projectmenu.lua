@@ -1,6 +1,6 @@
 -- the project menu: CTRL+S on the Project screen; CTRL+S (or ESC) again goes back.
 --   UP/DOWN, E2      pick a row
---   ENTER, K3        do it
+--   ENTER, K3        do it (RIGHT too, on the rows and in the lists)
 --   ESC, K2          back (from the name or the list), or out of the menu
 -- Rows: quick save (the current project; the first time it asks for a name), save as, load,
 -- make bundle (saves, then zips the project with its samples) and load bundle.
@@ -185,7 +185,7 @@ function projectmenu:keyboard(k,v)
     elseif k=="DOWN" then
       self.pick=util.clamp(self.pick+1,1,#self.names)
       self.confirm=nil
-    elseif k=="ENTER" and v==1 then
+    elseif (k=="ENTER" or k=="RIGHT") and v==1 then
       local name=self.names[self.pick]
       if name~=nil and self:confirmed("load",name,"ENTER again: load "..name) then
         if self.list_kind=="bundles" then
@@ -214,7 +214,7 @@ function projectmenu:keyboard(k,v)
       self.row=util.clamp(self.row-1,1,#ROWS)
     elseif k=="DOWN" then
       self.row=util.clamp(self.row+1,1,#ROWS)
-    elseif k=="ENTER" and v==1 then
+    elseif (k=="ENTER" or k=="RIGHT") and v==1 then
       self:do_row()
     elseif k=="ESC" and v==1 then
       back_to_project()
