@@ -46,6 +46,7 @@ Schema.fields={
   compressible={label="compressible",kind="toggle",default=0},
   send_reverb={label="reverb send",min=0,max=1,step=0.01,default=0,fmt=pct},
   send_delay={label="delay send",min=0,max=1,step=0.01,default=0,fmt=pct},
+  send_flanger={label="flanger send",min=0,max=1,step=0.01,default=0,fmt=pct},
   decimate={label="decimate",min=0,max=1,step=0.01,default=0,fmt=pct},
   rate={label="rate",min=-2,max=2,step=0.01,default=1,fmt=function(v) return string.format("%s%2.0f%%",v>-0.001 and "+" or "",v*100) end},
   stretch={label="stretch",min=0,max=5,step=0.01,default=0,fmt=pct},
@@ -133,17 +134,17 @@ end
 
 -- types, in screen order. Every type starts with volume. knobs are the default knob fields 1-4.
 Schema.types={
-  [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","bend","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","mod1","mod2","release"}},
+  [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","bend","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","mod1","mod2","release"}},
   -- defaults: this type's own defaults where they differ from the field's (pads were always compressed)
-  [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"swell","filter","attack","release"},defaults={compressible=1}},
-  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","send_reverb","send_delay"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
+  [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"swell","filter","attack","release"},defaults={compressible=1}},
+  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","send_reverb","send_delay","send_flanger"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
   -- mono out of the box (mono release); mono release 0 lets notes overlap, so chords play
-  [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
-  [TYPE_TROM]={name="trom",fields={"volume","trom_mode","trom_sweep","trom_sweep_dir","trom_sweep_speed","trom_decay","trom_width","trom_lfo","trom_lfo_speed","trom_lfo_shape","trom_sh","bend","monophonic_release","pan","compressing","compressible","send_reverb","send_delay"},knobs={"trom_sweep","trom_sweep_speed","trom_decay","trom_width"},defaults={monophonic_release=10}},
-  [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay"},knobs={"oil_release","decimate","filter","pan"}},
-  [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","filter","drive","attack","release","monophonic_release","gate_note","gate","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","drive","attack","release"}},
-  [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"attack","release","pan","send_reverb"}},
-  [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","filter","decimate","drive","compression","attack","release","pan","compressing","compressible","send_reverb","send_delay"},knobs={"stretch","decimate","gate","filter"}},
+  [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
+  [TYPE_TROM]={name="trom",fields={"volume","trom_mode","trom_sweep","trom_sweep_dir","trom_sweep_speed","trom_decay","trom_width","trom_lfo","trom_lfo_speed","trom_lfo_shape","trom_sh","bend","monophonic_release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"trom_sweep","trom_sweep_speed","trom_decay","trom_width"},defaults={monophonic_release=10}},
+  [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay","send_flanger"},knobs={"oil_release","decimate","filter","pan"}},
+  [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","filter","drive","attack","release","monophonic_release","gate_note","gate","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","drive","attack","release"}},
+  [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"attack","release","pan","send_reverb"}},
+  [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","filter","decimate","drive","compression","attack","release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","filter"}},
   [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
   [TYPE_MIDI]={name="midi",fields={"volume","midi_dev","midi_ch","gate_note","midi_cc_enable","midi_cc_number","midi_cc"},knobs={"midi_cc"}},
   [TYPE_JF]={name="jf",fields={"volume"},knobs={}},

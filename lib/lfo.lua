@@ -34,6 +34,7 @@ local function common(m)
   m.pan=lin("pan")
   m.send_reverb=lin("sendreverb")
   m.send_delay=lin("senddelay")
+  m.send_flanger=lin("sendflanger")
   return m
 end
 -- the drum's playback rate, as the engine gets it (same as its live value in track.lua)

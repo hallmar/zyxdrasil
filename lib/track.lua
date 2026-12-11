@@ -20,6 +20,7 @@ local function with_common(m)
   m.pan=arg_fn("pan")
   m.send_reverb=arg_fn("sendreverb")
   m.send_delay=arg_fn("senddelay")
+  m.send_flanger=arg_fn("sendflanger")
   return m
 end
 local function with_compression(m)
@@ -305,7 +306,7 @@ function track:init()
       local duration=V("gate_note")/24*clock.get_beat_sec()
       duration=duration>0 and duration or d.duration_scaled
       engine.mx(folder,note,velocity,amp,V("pan"),V("attack")/1000,V("release")/1000,duration,
-        V("compressible"),V("compressing"),V("send_reverb"),0,V("send_delay"),tostring(self.id),self:vol(),self.locked)
+        V("compressible"),V("compressing"),V("send_reverb"),V("send_flanger"),V("send_delay"),tostring(self.id),self:vol(),self.locked)
     end,
   }
   -- mx.synths
@@ -448,7 +449,7 @@ function track:init()
         V("release")/1000,
         duration,
         V("swell"),V("send_reverb"),
-      V("pan"),V("filter"),0,self.id,V("send_delay"),
+      V("pan"),V("filter"),V("send_flanger"),self.id,V("send_delay"),
       V("compressible"),V("compressing"),self:vol(),self.locked)
     end,
   }
@@ -736,6 +737,8 @@ function track:push_live(field)
   end
   if field=="send_reverb" then
     check_reverb()
+  elseif field=="send_flanger" then
+    check_flanger()
   end
   self:push_args(field)
 end
@@ -882,6 +885,7 @@ end
 function track:apply_instrument(inst)
   local old_type=self.v_type
   local old_reverb=self.v.send_reverb
+  local old_flanger=self.v.send_flanger
   self.v=instrument_.full_values(inst)
   self.v_type=inst.type
   if self.v_type~=old_type then
@@ -903,6 +907,9 @@ function track:apply_instrument(inst)
   end
   if self.v.send_reverb~=old_reverb then
     check_reverb()
+  end
+  if self.v.send_flanger~=old_flanger then
+    check_flanger()
   end
   -- make sure a drum/melodic sample is loaded before its first note
   self:sample()

@@ -1,6 +1,7 @@
 -- the FX screen: CTRL+K on the Project screen; CTRL+K again goes back to the project.
--- Edits the shared reverb and the tape delay. The rows are params (PARAMETERS > ZYXVERB and
--- AUDIO OUT), so they're saved with the project like before.
+-- The MASTER FX screen (lib/masterfx.lua) is this one with its own rows, title and help.
+-- Edits the shared reverb, the tape delay and the flanger. The rows are params (PARAMETERS > ZYXVERB,
+-- AUDIO OUT and FLANGER), so they're saved with the project like before.
 --   UP/DOWN, E2          select a row
 --   LEFT/RIGHT, E3       change the value by one step (SHIFT: ten steps)
 --   + / _                add / take off one step
@@ -51,8 +52,18 @@ local ROWS={
   {heading="delay"},
   {id="delay_time",label="time",fmt=delay_time},
   {id="delay_feedback",label="feedback time",fmt=function(v) return string.format("%.1f s",v) end},
+  {heading="flanger"},
+  {id="flanger_rate",label="rate"},
+  {id="flanger_depth",label="depth"},
+  {id="flanger_delay",label="delay"},
+  {id="flanger_feedback",label="feedback"},
+  {id="flanger_width",label="stereo width"},
+  {id="flanger_level",label="level"},
 }
+-- the effects that idle until a track sends to them: the header shows whether they run
+local RUNS={reverb="reverb_on",flanger="flanger_on"}
 fxview.ROWS=ROWS
+fxview.TITLE="FX"
 
 function fxview:new(o)
   o=o or {}
@@ -72,19 +83,19 @@ function fxview:open()
 end
 
 function fxview:select_row(d)
-  local n=util.clamp(self.row,1,#ROWS)
+  local n=util.clamp(self.row,1,#self.ROWS)
   local step=d~=0 and d or 1 -- d=0 only moves off a heading
-  if d~=0 or ROWS[n].heading~=nil then
+  if d~=0 or self.ROWS[n].heading~=nil then
     repeat
       n=n+step
-    until n<1 or n>#ROWS or ROWS[n].heading==nil
+    until n<1 or n>#self.ROWS or self.ROWS[n].heading==nil
   end
-  if n>=1 and n<=#ROWS then
+  if n>=1 and n<=#self.ROWS then
     self.row=n
   end
   -- keep the selected row, and its heading where it fits, on screen
   local first=self.row
-  if first>1 and ROWS[first-1].heading~=nil then
+  if first>1 and self.ROWS[first-1].heading~=nil then
     first=first-1
   end
   if first<self.top then
@@ -115,6 +126,8 @@ function fxview:reset(r)
   local p=params:lookup_param(r.id)
   if p.controlspec~=nil and p.controlspec.default~=nil then
     params:set(r.id,p.controlspec.default)
+  elseif p.default~=nil then
+    params:set(r.id,p.default) -- an option
   end
 end
 
@@ -122,7 +135,10 @@ function fxview:keyboard(k,v)
   if v==0 then
     return
   end
-  local r=ROWS[self.row]
+  local r=self.ROWS[self.row]
+  if self.keys~=nil and r~=nil and r.heading==nil and self.keys(r,k,v) then
+    return -- a key of this screen's own (MASTER FX: cutoff jumps)
+  end
   if k=="UP" then
     self:select_row(-1)
   elseif k=="DOWN" then
@@ -144,31 +160,64 @@ function fxview:enc(k,d)
   if k==2 then
     self:select_row(d>0 and 1 or -1)
   elseif k==3 then
-    self:change(ROWS[self.row],d)
+    self:change(self.ROWS[self.row],d)
   end
 end
 
 function fxview:key(k,z)
 end
 
+-- the heading the row is under
+function fxview:section(n)
+  for i=n,1,-1 do
+    if self.ROWS[i].heading~=nil then
+      return self.ROWS[i].heading
+    end
+  end
+end
+
 function fxview:help_rows()
+  if self.help~=nil then
+    return self.help()
+  end
   return help_.fx_rows(),"HELP fx"
 end
 
+-- a row's value as a small bar from the middle (bar="center": the param's range is centred on 0)
+function fxview:center_bar(r,y)
+  local p=params:lookup_param(r.id)
+  local v=params:get(r.id)
+  local half=math.max(math.abs(p.controlspec.minval),math.abs(p.controlspec.maxval))
+  local mid,w=68,14
+  screen.level(3)
+  screen.rect(mid,y-5,1,5)
+  screen.fill()
+  local x=util.round(util.clamp(v/half,-1,1)*w)
+  if x~=0 then
+    screen.level(r==self.ROWS[self.row] and 15 or 7)
+    screen.rect(math.min(mid,mid+x),y-3,math.abs(x),2)
+    screen.fill()
+  end
+end
+
 function fxview:redraw()
-  -- header: the screen's name, and whether the reverb runs (it starts when a track sends to it)
+  -- header: the screen's name, and whether the selected row's effect runs (the reverb and the
+  -- flanger start when a track sends to them)
   screen.level(5)
   screen.rect(0,0,128,7)
   screen.fill()
   screen.level(0)
   screen.move(1,6)
-  screen.text("FX")
+  screen.text(self.TITLE)
   screen.move(127,6)
-  screen.text_right(params:get("reverb_on")==1 and "reverb on" or "reverb idle")
+  self.row=util.clamp(self.row,1,#self.ROWS)
+  local sec=self:section(self.row)
+  if RUNS[sec]~=nil then
+    screen.text_right(sec..(params:get(RUNS[sec])==1 and " on" or " idle"))
+  end
 
-  self.row=util.clamp(self.row,1,#ROWS)
-  for i=self.top,math.min(#ROWS,self.top+VISIBLE_ROWS-1) do
-    local r=ROWS[i]
+  for i=self.top,math.min(#self.ROWS,self.top+VISIBLE_ROWS-1) do
+    local r=self.ROWS[i]
     local y=8*(i-self.top+1)+7
     if r.heading~=nil then
       screen.level(3)
@@ -187,6 +236,9 @@ function fxview:redraw()
       screen.level(selected and 15 or 5)
       screen.move(4,y)
       screen.text(r.label)
+      if r.bar=="center" then
+        self:center_bar(r,y)
+      end
       screen.move(127,y)
       screen.text_right(self:value(r))
     end

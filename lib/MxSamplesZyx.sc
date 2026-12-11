@@ -11,25 +11,25 @@ MxSamplesZyx {
 	var busNotCompressible;
 	var busCompressing;
 	var busReverb;
-	var busTape;
+	var busFlanger;
 	var busDelay;
 
 	var garbageCollector;
 
 	*new {
-		arg serverName,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusTape,argBusDelay;
-		^super.new.init(serverName,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusTape,argBusDelay);
+		arg serverName,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusFlanger,argBusDelay;
+		^super.new.init(serverName,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusFlanger,argBusDelay);
 	}
 
 	init {
-		arg serverName,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusTape,argBusDelay;
+		arg serverName,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusFlanger,argBusDelay;
 		server=serverName;
 		maxSamples=numberMaxSamples;
 		busCompressible=argBusCompressible;
 		busNotCompressible=argBusNotCompressible;
 		busCompressing=argBusCompressing;
 		busReverb=argBusReverb;
-		busTape=argBusTape;
+		busFlanger=argBusFlanger;
 		busDelay=argBusDelay;
 
 		ins=Dictionary.new();
@@ -57,11 +57,11 @@ MxSamplesZyx {
 	}
 
 	note {
-		arg folder,note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice;
+		arg folder,note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendFlanger,sendDelay,extraArgs,onVoice;
 		if (ins.at(folder).isNil,{
-			ins.put(folder,MxSamplesZyxclades(server,folder,maxSamples,busCompressible,busNotCompressible,busCompressing,busReverb,busTape,busDelay));
+			ins.put(folder,MxSamplesZyxclades(server,folder,maxSamples,busCompressible,busNotCompressible,busCompressing,busReverb,busFlanger,busDelay));
 		});
-		ins.at(folder).noteOn(note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice);
+		ins.at(folder).noteOn(note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendFlanger,sendDelay,extraArgs,onVoice);
 	}
 
 	free {

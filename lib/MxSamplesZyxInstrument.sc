@@ -18,15 +18,15 @@ MxSamplesZyxclades {
     var busCompressing;
     var busReverb;
     var busDelay;
-    var busTape;
+    var busFlanger;
 
     *new {
-        arg serverName,folderToSamples,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusTape,argBusDelay;
-        ^super.new.init(serverName,folderToSamples,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusTape,argBusDelay);
+        arg serverName,folderToSamples,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusFlanger,argBusDelay;
+        ^super.new.init(serverName,folderToSamples,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusFlanger,argBusDelay);
     }
 
     init {
-        arg serverName,folderToSamples,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusTape,argBusDelay;
+        arg serverName,folderToSamples,numberMaxSamples,argBusCompressible,argBusNotCompressible,argBusCompressing,argBusReverb,argBusFlanger,argBusDelay;
 
         server=serverName;
         folder=folderToSamples;
@@ -35,7 +35,7 @@ MxSamplesZyxclades {
         busNotCompressible=argBusNotCompressible;
         busCompressing=argBusCompressing;
         busReverb=argBusReverb;
-        busTape=argBusTape;
+        busFlanger=argBusFlanger;
         busDelay=argBusDelay;
 
         buf=Dictionary.new();
@@ -81,14 +81,14 @@ MxSamplesZyxclades {
             t_trig=1,rate=1,
             attack=0.01,decay=0.1,sustain=1.0,release=0.2,gate=1,duration=30,
             compressingBus=0,compressibleBus=0,notCompressibleBus=0,reverbBus=0,
-            compressible=0,compressing=0,sendreverb=0,tapeBus,sendtape=0,delayBus,senddelay=0,
+            compressible=0,compressing=0,sendreverb=0,flangerBus,sendflanger=0,delayBus,senddelay=0,
             startPos=0,outtrack=0;
             var snd,snd2;
             var frames1=BufFrames.ir(buf1);
             var frames2=BufFrames.ir(buf2);
             // live values glide (the engine's track_set uses the same names for every voice)
             pan=Lag.kr(pan,0.05);compressible=Lag.kr(compressible,0.05);compressing=Lag.kr(compressing,0.05);
-            sendreverb=Lag.kr(sendreverb,0.05);sendtape=Lag.kr(sendtape,0.05);senddelay=Lag.kr(senddelay,0.05);
+            sendreverb=Lag.kr(sendreverb,0.05);sendflanger=Lag.kr(sendflanger,0.05);senddelay=Lag.kr(senddelay,0.05);
             rate=rate*BufRateScale.ir(buf1);
             snd=PlayBuf.ar(2,buf1,rate,t_trig,startPos:startPos*frames1,doneAction:Select.kr(frames1>frames2,[0,2]));
             snd2=PlayBuf.ar(2,buf2,rate,t_trig,startPos:startPos*frames2,doneAction:Select.kr(frames2>frames1,[0,2]));
@@ -103,7 +103,7 @@ MxSamplesZyxclades {
             Out.ar(compressingBus,compressing*snd);
             Out.ar(notCompressibleBus,(1-compressible)*snd*(1-sendreverb));
             Out.ar(reverbBus,sendreverb*snd);
-            Out.ar(tapeBus,sendtape*snd);
+            Out.ar(flangerBus,sendflanger*snd);
             Out.ar(delayBus,senddelay*snd);
         }).send(server);
 
@@ -113,14 +113,14 @@ MxSamplesZyxclades {
             t_trig=1,rate=1,
             attack=0.01,decay=0.1,sustain=1.0,release=0.2,gate=1,duration=30,
             compressingBus=0,compressibleBus=0,notCompressibleBus=0,reverbBus=0,
-            compressible=0,compressing=0,sendreverb=0,tapeBus,sendtape=0,delayBus,senddelay=0,
+            compressible=0,compressing=0,sendreverb=0,flangerBus,sendflanger=0,delayBus,senddelay=0,
             startPos=0,outtrack=0;
             var snd,snd2;
             var frames1=BufFrames.ir(buf1);
             var frames2=BufFrames.ir(buf2);
             // live values glide (the engine's track_set uses the same names for every voice)
             pan=Lag.kr(pan,0.05);compressible=Lag.kr(compressible,0.05);compressing=Lag.kr(compressing,0.05);
-            sendreverb=Lag.kr(sendreverb,0.05);sendtape=Lag.kr(sendtape,0.05);senddelay=Lag.kr(senddelay,0.05);
+            sendreverb=Lag.kr(sendreverb,0.05);sendflanger=Lag.kr(sendflanger,0.05);senddelay=Lag.kr(senddelay,0.05);
             rate=rate*BufRateScale.ir(buf1);
             snd=PlayBuf.ar(1,buf1,rate,t_trig,startPos:startPos*frames1,doneAction:Select.kr(frames1>frames2,[0,2]));
             snd2=PlayBuf.ar(1,buf2,rate,t_trig,startPos:startPos*frames2,doneAction:Select.kr(frames2>frames1,[0,2]));
@@ -135,7 +135,7 @@ MxSamplesZyxclades {
             Out.ar(compressingBus,compressing*snd);
             Out.ar(notCompressibleBus,(1-compressible)*snd*(1-sendreverb));
             Out.ar(reverbBus,sendreverb*snd);
-            Out.ar(tapeBus,sendtape*snd);
+            Out.ar(flangerBus,sendflanger*snd);
             Out.ar(delayBus,senddelay*snd);
         }).send(server);
 
@@ -177,7 +177,7 @@ MxSamplesZyxclades {
     }
 
     noteOn {
-        arg note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice;
+        arg note,velocity,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendFlanger,sendDelay,extraArgs,onVoice;
         var noteOriginal=note;
         var noteLoaded=note;
         var noteClosest=noteNumbers[noteNumbers.indexIn(note)];
@@ -284,7 +284,7 @@ MxSamplesZyxclades {
                 if (fileLoaded.notNil,{
                     if (MxSamplesZyx.debug,{ "playing without 1+2".postln; });
                     this.doPlay(noteOriginal,fileLoaded,fileLoaded,buf1mix,rateLoaded,
-                        amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice);
+                        amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendFlanger,sendDelay,extraArgs,onVoice);
                 });
                 Buffer.read(server,PathName(folder+/+file2).fullPath,action:{ arg b1;
                     if (MxSamplesZyx.debug,{ b1.postln; });
@@ -296,7 +296,7 @@ MxSamplesZyxclades {
                 if (MxSamplesZyx.debug,{ "playing without 1".postln; });
                 if (file2.notNil,{
                     this.doPlay(noteOriginal,file2,file2,buf1mix,rate,
-                        amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice);
+                        amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendFlanger,sendDelay,extraArgs,onVoice);
                 });
             });
             Buffer.read(server,PathName(folder+/+file1).fullPath,action:{ arg b1;
@@ -309,7 +309,7 @@ MxSamplesZyxclades {
                 // only have buf1
                 if (MxSamplesZyx.debug,{ "playing without 2".postln; });
                 this.doPlay(noteOriginal,file1,file1,buf1mix,rate, 
-                    amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice);
+                    amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendFlanger,sendDelay,extraArgs,onVoice);
                 Buffer.read(server,PathName(folder+/+file2).fullPath,action:{ arg b1;
                     if (MxSamplesZyx.debug,{ b1.postln; });
                     buf.put(file2,b1);
@@ -319,7 +319,7 @@ MxSamplesZyxclades {
                 // play original files!
                 if (MxSamplesZyx.debug,{ "playing without NONE!".postln; });
                 this.doPlay(noteOriginal,file1,file2,buf1mix,rate, 
-                    amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice);
+                    amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendFlanger,sendDelay,extraArgs,onVoice);
             });
         });
 
@@ -327,7 +327,7 @@ MxSamplesZyxclades {
 
 
     doPlay {
-        arg note,file1,file2,buf1mix,rate,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendTape,sendDelay,extraArgs,onVoice;
+        arg note,file1,file2,buf1mix,rate,amp,pan,attack,release,duration,sendCompressible,sendCompressing,sendReverb,sendFlanger,sendDelay,extraArgs,onVoice;
         var notename=1000000.rand;
         var node;
         if (MxSamplesZyx.debug,{ [notename,note,amp,file1,file2,buf1mix,rate].postln; });
@@ -342,12 +342,12 @@ MxSamplesZyxclades {
             \compressingBus,busCompressing,
             \compressibleBus,busCompressible,
             \notCompressibleBus,busNotCompressible,
-            \tapeBus,busTape,
+            \flangerBus,busFlanger,
             \delayBus,busDelay,
             \compressible,sendCompressible,
             \compressing,sendCompressing,
             \sendreverb,sendReverb,
-            \sendtape,sendTape,
+            \sendflanger,sendFlanger,
             \senddelay,sendDelay,
             \reverbBus,busReverb,
             \amp,amp,

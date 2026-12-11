@@ -34,7 +34,7 @@ Take the next free number. Never renumber or reuse a number, because saved instr
 
 Fields live in `Schema.fields` in `lib/instrument_schema.lua`.
 
-Reuse an existing field when it means the same thing: `volume`, `filter`, `glide`, `gate_note`, `attack`, `release`, `pan`, `compressing`, `compressible`, `send_reverb`, `send_delay` and others.
+Reuse an existing field when it means the same thing: `volume`, `filter`, `glide`, `gate_note`, `attack`, `release`, `pan`, `compressing`, `compressible`, `send_reverb`, `send_delay`, `send_flanger` and others.
 
 Field names are shared by every type, so give new ones a prefix:
 
@@ -66,7 +66,7 @@ Add the type to `Schema.types` in `lib/instrument_schema.lua`:
 [TYPE_ACID]={name="acid",
   fields={"volume","acid_wave","filter","acid_res","acid_envmod","acid_decay",
     "acid_accent","glide","gate_note","pan","compressing","compressible",
-    "send_reverb","send_delay"},
+    "send_reverb","send_delay","send_flanger"},
   knobs={"filter","acid_res","acid_envmod","acid_decay"}},
 ```
 
@@ -143,12 +143,13 @@ SynthDef("acid",{
     Out.ar(\outsc.kr(0),\compressing.kr(0)*snd);
     Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*(1-\sendreverb.kr(0))*snd);
     Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
+    Out.ar(\outflanger.kr(0),\sendflanger.kr(0,0.05)*snd);
 }).add;
 ```
 
 Keep the `kill` and `vol` lines before the outputs: the engine steals voices with `kill` and sends the track's volume as `vol`. For live edits (step 7), the engine sets SynthDef arguments by name; use a short `Lag` (10 ms at most, so live changes stay quick) on any that change while a note sounds.
 
-The older voices also write to a "tape" bus (`outtape` / `sendtape`). That was the loop recorder's input, and the recorder has been removed, so a new voice doesn't need it.
+The flanger send (`outflanger` / `sendflanger`) needs no note argument: `withLfo` gives each new voice the track's live `sendflanger` value, and `track_set` changes it on sounding voices. Pass `outflanger: buses.at("busFlanger")` with the other outputs (step 6); a voice that leaves it out writes its flanger send to the hardware output.
 
 **Percussion:** a Syncussion-style voice has the same shape, minus glide and hold. A pitch sweep plus a noise layer takes the place of the filter envelope, for example:
 
@@ -192,7 +193,7 @@ this.addCommand("acid_note_on","sfffffffffffffffffs",{ arg msg;
         // the standard routing: copy unchanged
         out: buses.at("busCompressible"), outsc: buses.at("busCompressing"),
         outnsc: buses.at("busNotCompressible"), outreverb: buses.at("busReverb"),
-        outdelay: buses.at("busDelay"),
+        outflanger: buses.at("busFlanger"), outdelay: buses.at("busDelay"),
         compressible: compressible, compressing: compressing,
         sendreverb: sendReverb, senddelay: sendDelay,
         outtrack: buses.at("bus"++id), vol: vol,
@@ -223,7 +224,7 @@ Add an entry for the type: each live field maps to the SynthDef arguments it set
 }),
 ```
 
-`with_common` adds volume (`vol`), pan and the reverb and delay sends; `with_compression` adds the two compression toggles, for types that have them; `with_release` adds `release` (in seconds), for types whose envelope releases at note off, since an envelope reads its release time when the note lets go. A shortcode on a note locks that note's args, so live changes leave it alone.
+`with_common` adds volume (`vol`), pan and the reverb, delay and flanger sends; `with_compression` adds the two compression toggles, for types that have them; `with_release` adds `release` (in seconds), for types whose envelope releases at note off, since an envelope reads its release time when the note lets go. A shortcode on a note locks that note's args, so live changes leave it alone.
 
 ### LFOs
 

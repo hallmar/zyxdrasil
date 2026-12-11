@@ -310,6 +310,7 @@ function Sample:play(d)
   d.release=d.release or V("release")/1000
   d.reverb=d.reverb or V("send_reverb")
   d.delay=d.delay or V("send_delay")
+  d.flanger=d.flanger or V("send_flanger")
   d.drive=d.drive or V("drive")
   d.compression=d.compression or V("compression")
   d.stretch=d.stretch or V("stretch")
@@ -341,7 +342,7 @@ function Sample:play(d)
         d.compressible,
         d.compressing,
         d.reverb,
-      d.watch,d.attack,d.release,d.monophonic_release,d.drive,0,d.delay,d.vol,d.locked)
+      d.watch,d.attack,d.release,d.monophonic_release,d.drive,d.flanger,d.delay,d.vol,d.locked)
     end
   else
     if d.on and self.cursors~=nil and #self.cursors>0 then
@@ -384,7 +385,7 @@ function Sample:play(d)
         d.compressible,
         d.compressing,
         d.reverb,d.drive,d.compression,
-      d.watch,d.attack,d.release,d.stretch,0,d.delay,d.vol,d.locked)
+      d.watch,d.attack,d.release,d.stretch,d.flanger,d.delay,d.vol,d.locked)
       if (self.kick[d.ci] or -48)>-48 then
         engine.kick(
           musicutil.note_num_to_freq(params:get("kick_basenote")),
@@ -398,7 +399,7 @@ function Sample:play(d)
           params:get("kick_clicky")/1000,
           params:get("kick_compressing"),
           params:get("kick_compressible"),
-          d.reverb,0,d.send_delay
+          d.reverb,d.flanger,d.send_delay
         )
       end
     elseif not d.on then

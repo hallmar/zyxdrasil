@@ -8,6 +8,8 @@
 --   1-8 / Q-I            quick keys: raise / lower track 1-8 (SHIFT: big steps)
 --   9 / O, 0 / P         quick keys: raise / lower in, out
 --   ALT+digit            mute groups (handled in zyxdrasil.lua)
+--   CTRL+L               the MASTER FX screen (lib/masterfx.lua); CTRL+L there comes back here
+--   ESC                  back to the screen the Mixer was opened from (CTRL+L and ESC: zyxdrasil.lua)
 -- in sets the audio in amp (audioinampL; R follows in stereo, and is set too in mono+mono).
 -- out is the system param output_level, the same as SYSTEM > LEVELS > output; it is not saved with the project.
 local Mixer={}

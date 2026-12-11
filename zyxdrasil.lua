@@ -38,7 +38,8 @@ clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
 trackview_=include("lib/trackview") -- the Track screen (CTRL+J)
 track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
 pattern_= include("lib/pattern") -- this is the new pattern file, this contains a link to what vterm is used and what clade is used. They can be changed individually per pattern.
-fxview_=include("lib/fxview") -- the FX screen (CTRL+K on the Project screen): reverb and delay
+fxview_=include("lib/fxview") -- the FX screen (CTRL+K on the Project screen): reverb, delay and flanger
+masterfx_=include("lib/masterfx") -- the MASTER FX screen (CTRL+L on the Mixer): the DJ filter
 patternview_=include("lib/patternview") -- the Pattern settings screen (CTRL+P on the Pattern screen); after pattern: uses FOLLOW_ACTIONS
 vterm_=include("lib/vterm")
 sample_=include("lib/sample")
@@ -101,6 +102,7 @@ function init()
   table.insert(screens,patternview_:new()) -- 7: Pattern settings screen
   table.insert(screens,fxview_:new()) -- 8: FX screen
   table.insert(screens,projectmenu_:new()) -- 9: project menu (save, load)
+  table.insert(screens,masterfx_.new()) -- 10: MASTER FX screen (CTRL+L on the Mixer)
 
   -- startupclock
   clock.run(function()
@@ -183,6 +185,7 @@ function init2()
       end
     end
     check_reverb()
+    check_flanger()
   end} 
   params:add_option("launch_quant","launch quantize",LAUNCH_QUANT_OPTIONS,LAUNCH_QUANT_DEFAULT)
   params:add_binary("debug_log","debug log","toggle",0)
@@ -197,6 +200,8 @@ function init2()
   params_audioin()
   params_sidechain()
   params_reverb()
+  params_flanger()
+  params_djfilter()
   params_kick()
   params_mixer()
 
@@ -571,14 +576,21 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       end
     end
     do return end
-  elseif k=="CTRL+L" then -- mixer; CTRL+L again returns
+  elseif k=="CTRL+L" then -- mixer; on it, CTRL+L toggles the MASTER FX screen
     if v==1 then
       if screen_ind==4 then
-        goto_screen(mixer_came_from or 2)
+        goto_screen(10)
+      elseif screen_ind==10 then
+        goto_screen(4)
       elseif screen_ind>=2 then
         mixer_came_from=screen_ind
         goto_screen(4)
       end
+    end
+    do return end
+  elseif k=="ESC" and (screen_ind==4 or screen_ind==10) then -- Mixer, MASTER FX: back to where the Mixer was opened from
+    if v==1 then
+      goto_screen(mixer_came_from or 2)
     end
     do return end
   end
@@ -1010,6 +1022,87 @@ function check_reverb()
     dprint("check_reverb off")
     params:set("reverb_on",0)
   end
+end
+
+-- the flanger runs while the transport plays and a track's instrument sends to it
+function check_flanger()
+  if tracks==nil or params.lookup["play"]==nil or params.lookup["flanger_on"]==nil then
+    return
+  end
+  local on=false
+  for i=1,8 do
+    if params:get("play")==1 and tracks[i]~=nil and tracks[i].v~=nil and (tracks[i].v.send_flanger or 0)>0 then
+      on=true
+      break
+    end
+  end
+  if params:get("flanger_on")~=(on and 1 or 0) then
+    dprint("check_flanger",on)
+    params:set("flanger_on",on and 1 or 0)
+  end
+end
+
+-- the flanger: a send effect (each instrument's "flanger send"). Its rows are on the FX screen.
+function params_flanger()
+  local function pct(param) return string.format("%d%%",math.floor(param:get()+0.5)) end
+  local function div100(v) return v/100 end
+  local params_menu={
+    {id="flanger_rate",key="rate",name="rate",spec=controlspec.new(0.01,10,"exp",0,0.25,"Hz",0.01),
+      formatter=function(param) return string.format("%.2f Hz",param:get()) end},
+    {id="flanger_depth",key="depth",name="depth",spec=controlspec.new(0,100,"lin",1,70,"%",0.01),formatter=pct,conv=div100},
+    {id="flanger_delay",key="delay",name="delay",spec=controlspec.new(0.1,12,"lin",0.1,3,"ms",0.1/11.9),
+      formatter=function(param) return string.format("%.1f ms",param:get()) end},
+    {id="flanger_feedback",key="feedback",name="feedback",spec=controlspec.new(-95,95,"lin",1,50,"%",1/190),
+      formatter=function(param) return string.format("%+d%%",math.floor(param:get()+0.5)) end,conv=div100},
+    {id="flanger_width",key="width",name="stereo width",spec=controlspec.new(0,100,"lin",1,50,"%",0.01),formatter=pct,conv=div100},
+    {id="flanger_level",key="level",name="level",spec=controlspec.new(0,200,"lin",1,100,"%",1/200),formatter=pct,conv=div100},
+  }
+  params:add_group("FLANGER",#params_menu+1)
+  -- on while a track sends to it (check_flanger); not saved with a project
+  params:add{type="control",id="flanger_on",name="flanger",controlspec=controlspec.new(0,1,"lin",1,0,"",1),
+    formatter=function(param) return param:get()==1 and "ON" or "OFF" end}
+  if params.set_save~=nil then
+    params:set_save("flanger_on",false)
+  end
+  local function send(pram,v)
+    engine.flanger_set(pram.key,pram.conv~=nil and pram.conv(v) or v)
+  end
+  params:set_action("flanger_on",function(v)
+    engine.flanger(v)
+    if v==1 then
+      for _,pram in ipairs(params_menu) do
+        send(pram,params:get(pram.id))
+      end
+    end
+  end)
+  for _,pram in ipairs(params_menu) do
+    params:add{type="control",id=pram.id,name=pram.name,controlspec=pram.spec,formatter=pram.formatter}
+    params:set_action(pram.id,function(v) send(pram,v) end)
+  end
+end
+
+-- the master DJ filter, as on the M8: one knob from low-pass (below 0) through off (0) to high-pass
+-- (above 0). Last in the main chain, so the reverb, delay and flanger go through it. On the MASTER FX
+-- screen (CTRL+L on the Mixer).
+DJ_TYPES={"lp/hp","lp/notch","notch/hp"}
+function dj_filter_text(v,t)
+  v=math.floor(v+0.5)
+  if v==0 then
+    return "off"
+  end
+  local names=({{"LP","HP"},{"LP","NOTCH"},{"NOTCH","HP"}})[t or 1]
+  return string.format("%s %d",v<0 and names[1] or names[2],math.abs(v))
+end
+function params_djfilter()
+  params:add_group("DJ FILTER",3)
+  params:add{type="control",id="djf",name="dj filter",controlspec=controlspec.new(-100,100,"lin",1,0,"",1/200),
+    formatter=function(param) return dj_filter_text(param:get(),params:get("djtype")) end}
+  params:set_action("djf",function(v) engine.main_set("djf",v/100) end)
+  params:add{type="control",id="djres",name="dj resonance",controlspec=controlspec.new(0,100,"lin",1,0,"%",0.01),
+    formatter=function(param) return string.format("%d%%",math.floor(param:get()+0.5)) end}
+  params:set_action("djres",function(v) engine.main_set("djres",v/100) end)
+  params:add_option("djtype","dj filter type",DJ_TYPES,1)
+  params:set_action("djtype",function(v) engine.main_set("djtype",v-1) end)
 end
 
 function params_reverb()
