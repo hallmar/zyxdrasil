@@ -11,7 +11,7 @@ TYPE_ZASSERSBY=4
 TYPE_OILCAN=5
 TYPE_MELODIC=6
 TYPE_MXSAMPLES=7
-TYPE_TONIC=8 -- dropped, number kept so the others don't move
+TYPE_TROM=8 -- one channel of a Syncussion-style drum (was tonic, dropped; old tonic saves load as it)
 TYPE_DRUM=9
 TYPE_CROW=10
 TYPE_MIDI=11
@@ -89,6 +89,17 @@ Schema.fields={
   ein_keyfollow={label="key follow",min=0,max=1,step=0.01,default=0.5,fmt=pct},
   ein_decay={label="decay",min=5,max=4000,step=5,default=300,exp=true,fmt=ms},
   ein_sustain={label="sustain",min=0,max=1,step=0.01,default=0.4,fmt=pct},
+  -- trom (after the SY0.5): the note sets the pitch, and the filter follows it
+  trom_mode={label="mode",kind="option",options={"A 1 osc","B fm","C mix","D hit sweep","E fm+noise","F noise"},default=1},
+  trom_sweep={label="sweep",min=0,max=48,step=0.5,default=12,fmt=function(v) return v==0 and "off" or string.format("%.1f st",v) end},
+  trom_sweep_dir={label="sweep dir",kind="option",options={"down","up"},default=1},
+  trom_sweep_speed={label="sweep speed",min=5,max=4000,step=5,default=250,exp=true,fmt=ms},
+  trom_decay={label="decay",min=6,max=2500,step=2,default=400,exp=true,fmt=ms},
+  trom_width={label="width",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  trom_lfo={label="lfo depth",min=0,max=12,step=0.05,default=0,fmt=function(v) return v==0 and "off" or string.format("%.2f st",v) end},
+  trom_lfo_speed={label="lfo speed",min=0.4,max=50,step=0.1,default=6,exp=true,fmt=function(v) return string.format("%.1f Hz",v) end},
+  trom_lfo_shape={label="lfo shape",kind="option",options={"triangle","square"},default=1},
+  trom_sh={label="s/h",kind="toggle",default=0},
   crow_type={label="outputs",kind="option",options={"1+2","3+4"},default=1},
   crow_gate={label="2nd output",kind="option",options={"envelope","gate"},default=2},
   crow_sustain={label="sustain",min=0,max=10,step=0.1,default=10,fmt=function(v) return string.format("%.1f V",v) end},
@@ -128,6 +139,7 @@ Schema.types={
   [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","send_reverb","send_delay"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
   -- mono out of the box (mono release); mono release 0 lets notes overlap, so chords play
   [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
+  [TYPE_TROM]={name="trom",fields={"volume","trom_mode","trom_sweep","trom_sweep_dir","trom_sweep_speed","trom_decay","trom_width","trom_lfo","trom_lfo_speed","trom_lfo_shape","trom_sh","bend","monophonic_release","pan","compressing","compressible","send_reverb","send_delay"},knobs={"trom_sweep","trom_sweep_speed","trom_decay","trom_width"},defaults={monophonic_release=10}},
   [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay"},knobs={"oil_release","decimate","filter","pan"}},
   [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","filter","drive","attack","release","monophonic_release","gate_note","gate","pan","compressing","compressible","send_reverb","send_delay"},knobs={"filter","drive","attack","release"}},
   [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay"},knobs={"attack","release","pan","send_reverb"}},
@@ -137,7 +149,7 @@ Schema.types={
   [TYPE_JF]={name="jf",fields={"volume"},knobs={}},
   [TYPE_WSYN]={name="wsyn",fields={"volume"},knobs={}},
 }
-Schema.type_order={TYPE_MXSYNTHS,TYPE_INFINITEPAD,TYPE_ZASSERSBY,TYPE_EINRADDA,TYPE_OILCAN,TYPE_MELODIC,TYPE_MXSAMPLES,TYPE_DRUM,TYPE_CROW,TYPE_MIDI,TYPE_JF,TYPE_WSYN}
+Schema.type_order={TYPE_MXSYNTHS,TYPE_INFINITEPAD,TYPE_ZASSERSBY,TYPE_EINRADDA,TYPE_TROM,TYPE_OILCAN,TYPE_MELODIC,TYPE_MXSAMPLES,TYPE_DRUM,TYPE_CROW,TYPE_MIDI,TYPE_JF,TYPE_WSYN}
 
 -- what mod 1-4 do in each mx.synths synth (the Instrument screen, knobs, LFO page and help show these
 -- names); false: the synth doesn't use it
@@ -379,17 +391,22 @@ Schema.shortcodes={
     [TYPE_MIDI]=function(x) return {{"midi_cc",util.clamp(x,0,127)}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"wavefold",util.clamp(x,0,300)/100}} end,
     [TYPE_EINRADDA]=function(x) return {{"ein_res",util.clamp(x,0,100)/100}} end,
+    [TYPE_TROM]=function(x) return {{"trom_sweep",util.clamp(x,0,48)}} end,
   },
   i={
     default=function(x) return {{"filter",x+30}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"fm_low",util.clamp(x,0,100)/100}} end,
+    [TYPE_TROM]=function(x) return {{"trom_width",util.clamp(x,0,100)/100}} end,
   },
   h={default=function(x) return {{"gate",x},{"gate_note",x}} end},
   k={
     default=function(x) return {{"attack",x}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"fm_high",util.clamp(x,0,100)/100}} end,
   },
-  l={default=function(x) return {{"release",x},{"oil_release",util.clamp(x,0,500)/100}} end},
+  l={
+    default=function(x) return {{"release",x},{"oil_release",util.clamp(x,0,500)/100}} end,
+    [TYPE_TROM]=function(x) return {{"trom_decay",util.clamp(x,6,2500)}} end,
+  },
   w={default=function(x) return {{"pan",x/100}} end},
   u={default=function(x) return {{"rate",x/100}} end},
   z={default=function(x) return {{"send_reverb",x/100}} end},
@@ -400,6 +417,11 @@ Schema.shortcodes={
     [TYPE_MXSYNTHS]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_EINRADDA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [TYPE_TROM]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+  },
+  -- M: trom's mode, 1-6 = A-F
+  M={
+    [TYPE_TROM]=function(x) return {{"trom_mode",util.clamp(math.floor(x),1,6)}} end,
   },
 }
 
@@ -411,24 +433,28 @@ Schema.shortcode_hints={
   ["j.midi_cc"]={label="cc value",range="0-127"},
   ["j.wavefold"]={range="0-300"},
   ["j.ein_res"]={range="0-100"},
+  ["j.trom_sweep"]={range="0-48",note="semitones"},
   ["i.filter"]={range="0-105",note="cutoff note = i+30"},
   ["i.fm_low"]={range="0-100"},
+  ["i.trom_width"]={range="0-100"},
   ["h.gate"]={range="0-100 %"},
   ["h.gate_note"]={label="hold",range="0-384",note="pls, 0 = full note"},
   ["k.attack"]={range="5-2000 ms"},
   ["k.fm_high"]={range="0-100"},
   ["l.release"]={range="5-2000 ms"},
   ["l.oil_release"]={label="release",range="0-500"},
+  ["l.trom_decay"]={range="6-2500 ms"},
   ["w.pan"]={range="-100..100"},
   ["u.rate"]={range="-200..200 %"},
   ["z.send_reverb"]={label="reverb",range="0-100"},
   ["Z.send_delay"]={label="delay",range="0-100"},
   ["N.glide"]={range="0-1000 ms"},
   ["T.bend"]={label="tune",range="-200..200",note="cents"},
+  ["M.trom_mode"]={range="1-6",note="A-F"},
 }
 
 -- the instrument shortcodes in the order the help page and the Instrument screen list them
-Schema.shortcode_order={"j","i","k","l","h","w","u","z","Z","N","T"}
+Schema.shortcode_order={"j","i","k","l","h","w","u","z","Z","N","T","M"}
 
 -- the shortcode letters that set a field for a type, e.g. "j" for mod 2 on mx.synths, "h" for hold.
 -- Found by trying each code with a few values (j picks mod 1-4 by range). volume: the track's v.
