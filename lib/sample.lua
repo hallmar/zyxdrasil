@@ -1,5 +1,8 @@
 local Sample={}
 
+-- keys (the same on the record page's trim): CTRL+LEFT/RIGHT which cursor, LEFT/RIGHT move it
+-- one pixel of the current zoom, SHIFT+LEFT/RIGHT ten; UP/DOWN zoom.
+
 -- drum samples: cursors are slice starts, kept in time order, 1 to CURSOR_MAX of them.
 -- Note 01 plays the first slice from the left. Melodic samples have 4 fixed points instead.
 local CURSOR_MAX=16
@@ -634,10 +637,14 @@ function Sample:keyboard(k,v)
     self:do_zoom(1)
   elseif k=="DOWN" and v>0 then
     self:do_zoom(-1)
-  elseif k=="SHIFT+LEFT" and v==1 then
-    self:delta_cursor(-1)
-  elseif k=="SHIFT+RIGHT" and v==1 then
+  elseif k=="CTRL+LEFT" and v==1 then
+    self:delta_cursor(-1) -- which cursor
+  elseif k=="CTRL+RIGHT" and v==1 then
     self:delta_cursor(1)
+  elseif k=="SHIFT+LEFT" and v>0 then
+    self:do_move(-10) -- big steps: ten pixels
+  elseif k=="SHIFT+RIGHT" and v>0 then
+    self:do_move(10)
   elseif k=="CTRL+D" and v==1 then
     self:get_onsets()
   elseif k=="CTRL+G" and v==1 then

@@ -247,6 +247,21 @@ function Instrument.dumps(inst)
     knobs=inst.knobs,
     lfos=inst.lfos,
   }
+  -- option fields also by their text: lists that change (mx.samples sets, MIDI devices) still
+  -- find the same choice on load
+  local names={}
+  for k,v in pairs(inst.values or {}) do
+    local f=schema.field(k)
+    if f~=nil and f.kind=="option" and type(v)=="number" then
+      local o=schema.options(f)[v]
+      if o~=nil then
+        names[k]=tostring(o)
+      end
+    end
+  end
+  if next(names)~=nil then
+    data.option_names=names
+  end
   if inst.sample~=nil and inst.sample.file~=nil then
     data.sample={file=inst.sample.file}
     if inst.sample_obj~=nil and inst.sample_obj.loaded then
@@ -268,6 +283,19 @@ function Instrument.loads(data)
     inst.type=data.type
   end
   inst.values=Instrument.full_values({type=inst.type,values=data.values or {}})
+  if type(data.option_names)=="table" then
+    for k,name in pairs(data.option_names) do
+      local f=schema.field(k)
+      if f~=nil and f.kind=="option" and inst.values[k]~=nil then
+        for i,o in ipairs(schema.options(f)) do
+          if tostring(o)==name then
+            inst.values[k]=i
+            break
+          end
+        end
+      end
+    end
+  end
   inst.knobs=schema.default_knobs(inst.type)
   if type(data.knobs)=="table" then
     for k=1,4 do
