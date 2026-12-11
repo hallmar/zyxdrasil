@@ -86,10 +86,10 @@ function Tracker:redraw()
     self.mode="vterm"
     tracks[TP_x]:redraw() -- the pattern text (vterm)
   end
-  screen.level(5)
+  screen.level(look.bar) -- the side strip, like a title bar
   screen.rect(0,8,6,66)
   screen.fill()
-  screen.level(params:get("play")==0 and 5 or 12)
+  screen.level(params:get("play")==0 and look.bar or 12) -- 12: playing
   screen.rect(0,0,6,7)
   screen.fill()
   screen.level(params:get("play")==0 and 1 or 0)
@@ -109,7 +109,7 @@ function Tracker:redraw()
   local t=tracks[TP_x]
   local ptn=self:pattern()
   if ptn~=nil and params:get("play")==1 and t.CurrentPtn==TP_y then
-    screen.level(15)
+    screen.level(look.content)
     screen.rect(1,34,4,math.floor(29*(ptn.play_percent or 0)+0.5))
     screen.fill()
   end

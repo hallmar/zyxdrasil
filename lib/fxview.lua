@@ -189,12 +189,12 @@ function fxview:center_bar(r,y)
   local v=params:get(r.id)
   local half=math.max(math.abs(p.controlspec.minval),math.abs(p.controlspec.maxval))
   local mid,w=68,14
-  screen.level(3)
+  screen.level(look.label)
   screen.rect(mid,y-5,1,5)
   screen.fill()
   local x=util.round(util.clamp(v/half,-1,1)*w)
   if x~=0 then
-    screen.level(r==self.ROWS[self.row] and 15 or 7)
+    screen.level(r==self.ROWS[self.row] and look.selected or look.graph)
     screen.rect(math.min(mid,mid+x),y-3,math.abs(x),2)
     screen.fill()
   end
@@ -203,10 +203,10 @@ end
 function fxview:redraw()
   -- header: the screen's name, and whether the selected row's effect runs (the reverb and the
   -- flanger start when a track sends to them)
-  screen.level(5)
+  screen.level(look.bar)
   screen.rect(0,0,128,7)
   screen.fill()
-  screen.level(0)
+  screen.level(look.bar_text)
   screen.move(1,6)
   screen.text(self.TITLE)
   screen.move(127,6)
@@ -220,7 +220,7 @@ function fxview:redraw()
     local r=self.ROWS[i]
     local y=8*(i-self.top+1)+7
     if r.heading~=nil then
-      screen.level(3)
+      screen.level(look.label)
       screen.move(1,y)
       screen.text(r.heading)
       local x=screen.text_extents(r.heading)+4
@@ -229,11 +229,11 @@ function fxview:redraw()
     else
       local selected=i==self.row
       if selected then
-        screen.level(2)
+        screen.level(look.row_bg)
         screen.rect(0,y-6,128,8)
         screen.fill()
       end
-      screen.level(selected and 15 or 5)
+      screen.level(selected and look.selected or look.text)
       screen.move(4,y)
       screen.text(r.label)
       if r.bar=="center" then

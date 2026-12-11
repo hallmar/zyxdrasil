@@ -399,7 +399,6 @@ function Project:key(k,z)
 end
 
 function Project:redraw() --TODO: make a sick UI
-  screen.level(12)
   -- draw tracker columns (redraw() in zyxdrasil.lua clears the screen before every frame)
   -- to get the current status of how far the pattern has played I need to call
   -- tracks[TP_x].cfgPtn.track[i] where i is the note number. Figure out what how many indices are in the table.
@@ -412,13 +411,13 @@ function Project:redraw() --TODO: make a sick UI
       screen.fill()
     end
   end
-  screen.level(12)
   for i=1,track_count do
+    screen.level(look.header) -- every track's number (the slots below leave the level at 15)
     screen.move(gridmatrix_x[i]+5,7)
     screen.text_center(i)
     screen.stroke()
     for j=1,6 do
-      screen.level(15)
+      screen.level(look.content)
       screen.move(gridmatrix_x[i]+5,gridmatrix_y[j]+6) --adding 5 and 6 to center with rect
       if track_patterns[i][j+project_view_shift] ~= 0 then -- if current pattern slot isn't a 0 (no pattern assigned)
         screen.text_center(string.format("%02X", track_patterns[i][j+project_view_shift])) --convert id to hex
@@ -430,7 +429,7 @@ function Project:redraw() --TODO: make a sick UI
     
   end
   -- the row numbers, once (drawn once per track before, the same text 8 times over itself)
-  screen.level(15)
+  screen.level(look.content)
   for j=1,6 do
     screen.move(0,gridmatrix_y[j]+6)
     screen.text(string.format("%02X", j+project_view_shift))

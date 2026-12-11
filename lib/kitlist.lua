@@ -152,10 +152,10 @@ function Kitlist:key(inst,k,z)
 end
 
 function Kitlist:redraw(inst)
-  screen.level(5)
+  screen.level(look.bar)
   screen.rect(0,0,128,7)
   screen.fill()
-  screen.level(0)
+  screen.level(look.bar_text)
   screen.move(1,6)
   screen.text("KITS")
   screen.move(127,6)
@@ -165,27 +165,27 @@ function Kitlist:redraw(inst)
     local y=8*(i-self.top+1)+7
     local selected=i==self.row
     if selected then
-      screen.level(2)
+      screen.level(look.row_bg)
       screen.rect(0,y-6,128,8)
       screen.fill()
     end
     screen.move(2,y)
     if i==1 then
-      screen.level(selected and 15 or 4)
+      screen.level(selected and look.selected or look.text)
       screen.text("+ save as new kit")
     else
       local name=self.kits[i-1]
-      screen.level(selected and 15 or 5)
+      screen.level(selected and look.selected or look.text)
       screen.text(name)
       if name==self.marked then
         screen.move(127,y)
-        screen.level(selected and 10 or 3)
+        screen.level(selected and look.selected or look.label)
         screen.text_right("current")
       end
     end
   end
   if #self.kits==0 then
-    screen.level(3)
+    screen.level(look.label)
     screen.move(2,31)
     screen.text("no kits in data/zyxdrasil/oilcan")
   end

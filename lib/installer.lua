@@ -8,8 +8,8 @@ local Installer={}
 helpers={audiowaveform=true,onsets=true,osccpu=true,oscnotify=true,oscconnect=true}
 local FEATURES={{"audiowaveform","waveforms"},{"onsets","auto slices"},{"osccpu","cpu meter"}}
 Installer.HINTS="to turn them on: waveforms: install audiowaveform (github.com/bbc/audiowaveform). "..
-  "auto slices: sudo apt install aubio-tools, and build lib/aubiogo for this computer "..
-  "(cd lib/aubiogo && go build). cpu meter: build lib/osccpu the same way."
+  "auto slices: sudo apt install aubio-tools. auto slices and cpu meter on a computer that isn't "..
+  "an x86_64 PC: build the helpers for it with lib/build-pc.sh (needs Go)."
 
 -- a path in single quotes for the shell
 function Installer.q(s)
@@ -28,6 +28,21 @@ function Installer.on_norns()
     Installer.norns=m:match("^arm")~=nil or m:match("^aarch64")~=nil
   end
   return Installer.norns
+end
+
+-- a Go helper's program: lib/<name>/<name> is built for the norns; lib/<name>/<name>.<uname -m>
+-- (lib/build-pc.sh) for another computer, such as lib/osccpu/osccpu.x86_64 for a PC
+function Installer.bin(name)
+  local lib=Installer.lib()..name.."/"..name
+  if not Installer.on_norns() then
+    if Installer.arch==nil then
+      Installer.arch=(util.os_capture("uname -m") or ""):gsub("%s","")
+    end
+    if Installer.arch~="" and util.file_exists(lib.."."..Installer.arch) then
+      return lib.."."..Installer.arch
+    end
+  end
+  return lib
 end
 
 -- sets the global audiowaveform (the program's command, nil when none runs) and helpers. On a
@@ -49,7 +64,7 @@ function Installer.find_helpers()
   end
   -- the Go helpers print "Usage of ..." for -h; one built for another chip doesn't start
   local function go_runs(name)
-    return string.find(out(q(lib..name.."/"..name).." -h"),"Usage",1,true)~=nil
+    return string.find(out(q(Installer.bin(name)).." -h"),"Usage",1,true)~=nil
   end
   audiowaveform=nil
   if string.find(out("audiowaveform --help"),"Options",1,true) then

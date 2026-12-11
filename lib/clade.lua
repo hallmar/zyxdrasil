@@ -622,10 +622,10 @@ function clade:redraw()
   end
 
   -- header: number and name, then which pattern uses it
-  screen.level(5)
+  screen.level(look.bar)
   screen.rect(0,0,128,7)
   screen.fill()
-  screen.level(0)
+  screen.level(look.bar_text)
   screen.move(1,6)
   local title="I"..instrument_.hex(inst.id)
   if inst.name~="" then
@@ -651,11 +651,11 @@ function clade:redraw()
     local y=8*(i-self.top+1)+7
     local selected=i==self.row
     if selected then
-      screen.level(2)
+      screen.level(look.row_bg)
       screen.rect(0,y-6,128,8)
       screen.fill()
     end
-    screen.level(selected and 15 or 5)
+    screen.level(selected and look.selected or look.text)
     screen.move(2,y)
     local label=self:row_label(r)
     screen.text(label)

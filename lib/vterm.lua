@@ -598,14 +598,14 @@ function VTerm:header()
 end
 
 function VTerm:redraw()
-  screen.level(15)
+  screen.level(look.content)
   local x_offset=7
   local y_offset=6
   local last_row=self:summary_shown() and self.view.row+5 or math.huge
   local playing=self:playing_elements()
   for i,line in ipairs(self.lines) do
     if i>=self.view.row and i<=last_row then
-      screen.level(15)
+      screen.level(look.content)
       screen.move(1+x_offset,8*(i-self.view.row+1)+y_offset)
       -- if i==4 then
       --   print(i,self.view.col,line:sub(self.view.col))
@@ -618,7 +618,7 @@ function VTerm:redraw()
           if a~=nil and a>=self.view.col then
             local x1=screen.text_extents(line:sub(self.view.col,b))
             local x0=x1-screen.text_extents(line:sub(a,b))
-            screen.level(15)
+            screen.level(look.content)
             screen.rect(1+x_offset+x0,8*(i-self.view.row+1)+y_offset+1,math.max(x1-x0,2),1)
             screen.fill()
           end
@@ -639,15 +639,15 @@ function VTerm:redraw()
     end
   end
 
-  screen.level(7)
+  screen.level(look.bar)
   screen.rect(7,0,128,7)
   screen.fill()
-  screen.level(params:get(TP_x.."mute")==1 and 3 or 0)
+  screen.level(params:get(TP_x.."mute")==1 and look.bar_text_muted or look.bar_text)
   screen.move(8,6)
   screen.text(self:header())
 
   if self:summary_shown() then
-    screen.level(4)
+    screen.level(look.label)
     screen.move(1+x_offset,62)
     screen.text(patterns[self.id]:follow_summary())
   end

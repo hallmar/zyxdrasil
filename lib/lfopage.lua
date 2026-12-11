@@ -182,10 +182,10 @@ end
 function LfoPage:redraw(inst)
   local l=inst.lfos[self.slot]
   -- header: instrument, then which LFO
-  screen.level(5)
+  screen.level(look.bar)
   screen.rect(0,0,128,7)
   screen.fill()
-  screen.level(0)
+  screen.level(look.bar_text)
   screen.move(1,6)
   screen.text("I"..instrument_.hex(inst.id).." LFO "..self.slot)
   screen.move(127,6)
@@ -199,11 +199,11 @@ function LfoPage:redraw(inst)
     local y=8*row+7
     local selected=row==self.row
     if selected then
-      screen.level(2)
+      screen.level(look.row_bg)
       screen.rect(0,y-6,SX-3,8)
       screen.fill()
     end
-    screen.level(selected and 15 or 5)
+    screen.level(selected and look.selected or look.text)
     screen.move(2,y)
     screen.text(ROWS[row])
     screen.move(31,y)
@@ -212,10 +212,10 @@ function LfoPage:redraw(inst)
 
   -- the shape over one cycle, dimmed while the LFO has no target
   local on=l.target~=""
-  screen.level(1)
+  screen.level(look.off)
   screen.rect(SX,SY,SW,SH)
   screen.stroke()
-  screen.level(on and 6 or 2)
+  screen.level(on and look.graph or look.off)
   for x=0,SW-1 do
     local y=shape_y(l,x/SW)
     if x==0 then
@@ -232,7 +232,7 @@ function LfoPage:redraw(inst)
     screen.rect(SX+ph*SW-1,shape_y(l,ph)-1,3,3)
     screen.fill()
   end
-  screen.level(on and 10 or 3)
+  screen.level(on and look.text or look.label)
   screen.move(127,SY+SH+7)
   screen.text_right(lfo_.speed_text(l.rate))
 end

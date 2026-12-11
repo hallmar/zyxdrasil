@@ -212,10 +212,10 @@ function Mixer:redraw()
   self:vu_on()
   local sel=self:selected()
   -- header: page (or IN / OUT), selected track, its exact value
-  screen.level(5)
+  screen.level(look.bar)
   screen.rect(0,0,128,7)
   screen.fill()
-  screen.level(0)
+  screen.level(look.bar_text)
   screen.move(1,6)
   if type(sel)=="number" then
     screen.text(PAGE_NAMES[params:get("mixer_param")].."  T"..sel)
@@ -236,7 +236,7 @@ function Mixer:redraw()
     local muted=which==nil and params:get(n.."mute")==1
     local selected=(which or n)==sel
     if selected then
-      screen.level(1)
+      screen.level(look.row_bg)
       screen.rect(left,8,STRIP_W,56)
       screen.fill()
     end
@@ -247,7 +247,7 @@ function Mixer:redraw()
     else
       raw=params:get_raw(self:param_id(n))
     end
-    screen.level(muted and 2 or (selected and 15 or 9))
+    screen.level(muted and look.off or (selected and look.selected or look.graph))
     local y=bottom-raw*h
     screen.rect(x,y,2,bottom-y)
     screen.fill()
@@ -268,18 +268,18 @@ function Mixer:redraw()
     end
     -- label: soloed track boxed, muted dim
     if which==nil and solo_track==n then
-      screen.level(15)
+      screen.level(look.selected)
       screen.rect(x-1,57,9,7)
       screen.fill()
       screen.level(0)
     else
-      screen.level(muted and 2 or (selected and 15 or 5))
+      screen.level(muted and look.off or (selected and look.selected or look.text))
     end
     screen.move(left+STRIP_W/2,63)
     screen.text_center(which or n)
   end
   -- a dim line between the tracks and in/out
-  screen.level(2)
+  screen.level(look.off)
   screen.rect(strip_left(9)-GAP/2,9,1,47)
   screen.fill()
 end

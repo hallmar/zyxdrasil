@@ -236,7 +236,7 @@ function Sample:get_onsets()
   
   -- the id comes back with the result: the instrument number, plus 1000 times the request number
   local request_id=self.id+1000*self.onset_request
-  os.execute(_path.code.."zyxdrasil/lib/aubiogo/aubiogo --id "..request_id.." --filename '"..self.path.."' --num "..self.slice_num.." &")
+  os.execute(installer_.q(installer_.bin("aubiogo")).." --id "..request_id.." --filename '"..self.path.."' --num "..self.slice_num.." &")
   dprint("executed")
 end
 
@@ -818,7 +818,7 @@ function Sample:redraw()
   for i,cursor in ipairs(self.cursors) do
     if cursor>=self.view[1] and cursor<=self.view[2] then
       local pos=util.linlin(self.view[1],self.view[2],1,self.width,cursor)
-      local level=i==self.ci and sel_level or 5
+      local level=i==self.ci and sel_level or look.text
       screen.level(level)
       screen.move(pos+x,64-self.height)
       screen.line(pos+x,64)
@@ -846,7 +846,7 @@ function Sample:redraw()
         screen.level(0)
         screen.rect(bx,57,w+2,7)
         screen.fill()
-        screen.level(i==self.ci and 15 or 5)
+        screen.level(i==self.ci and look.selected or look.text)
         screen.move(bx+1,63)
         screen.text(letter)
       end
@@ -877,10 +877,10 @@ function Sample:redraw()
   if #title>18 then
     title=title:sub(1,17).."~"
   end
-  screen.level(5)
+  screen.level(look.bar)
   screen.rect(7,0,128,7)
   screen.fill()
-  screen.level(params:get(TP_x.."mute")==1 and 3 or 0)
+  screen.level(params:get(TP_x.."mute")==1 and look.bar_text_muted or look.bar_text)
   screen.move(8+x,6)
   screen.text(title)
   if self.is_melodic then
@@ -914,12 +914,12 @@ function Sample:redraw()
     for i,a in ipairs({"auto","manual"}) do
       local cx=i==1 and 50 or 88
       if self.choosing==a then
-        screen.level(15)
+        screen.level(look.selected)
         screen.rect(cx-17,36,34,9)
         screen.fill()
         screen.level(0)
       else
-        screen.level(5)
+        screen.level(look.text)
       end
       screen.move(cx,43)
       screen.text_center(a)

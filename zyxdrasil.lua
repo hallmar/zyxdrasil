@@ -30,6 +30,7 @@ if not string.find(package.cpath,_path.code.."zyxdrasil/lib/",1,true) then
 end
 local cjson_ok,cjson_module=pcall(require,"cjson")
 json=cjson_ok and cjson_module or include("lib/json")
+look=include("lib/look") -- the screen levels every page shares
 parse_chain=include("lib/parse_chain")
 schema=include("lib/instrument_schema") -- instrument types, fields, defaults, shortcodes, default knobs
 lfo_=include("lib/lfo") -- the 4 LFOs of an instrument: shapes, modes, what they can move
@@ -155,15 +156,20 @@ function init2()
   os.execute("mkdir -p "..projectfile_.folder())
   os.execute("mkdir -p "..bundle_.folder())
   os.execute("mkdir -p ".._path.data.."zyxdrasil/pages")
+  -- waveform data and pictures, and the slices: the file browser makes waveforms before any
+  -- sample is loaded (which made these too)
+  for _,d in ipairs({"dats","cursors","pngs"}) do
+    os.execute("mkdir -p ".._path.data.."zyxdrasil/"..d)
+  end
   local q,lib=installer_.q,installer_.lib()
   if helpers.oscnotify then
-    os.execute(q(lib.."oscnotify/run.sh").." "..q(_path.code.."zyxdrasil/").." "..q(_path.data.."zyxdrasil/pages/").." &")
+    os.execute("bash "..q(lib.."oscnotify/run.sh").." "..q(_path.code.."zyxdrasil/").." "..q(_path.data.."zyxdrasil/pages/").." &")
   end
   if helpers.oscconnect then
-    os.execute(q(lib.."oscconnect/run.sh").." &")
+    os.execute("bash "..q(lib.."oscconnect/run.sh").." &")
   end
   if helpers.osccpu then
-    os.execute(q(lib.."osccpu/run.sh").." &")
+    os.execute("bash "..q(lib.."osccpu/run.sh").." &")
   end
 
   -- get the mx.samples availability

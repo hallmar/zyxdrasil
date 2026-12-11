@@ -249,11 +249,11 @@ end
 
 local function draw_row(i,y,label,value,selected,dim)
   if selected then
-    screen.level(2)
+    screen.level(look.row_bg)
     screen.rect(0,y-6,128,8)
     screen.fill()
   end
-  screen.level(dim and (selected and 6 or 2) or (selected and 15 or 5))
+  screen.level(dim and (selected and look.off_selected or look.off) or (selected and look.selected or look.text))
   screen.move(4,y)
   screen.text(label)
   if value~=nil then
@@ -263,10 +263,10 @@ local function draw_row(i,y,label,value,selected,dim)
 end
 
 function projectmenu:redraw()
-  screen.level(5)
+  screen.level(look.bar)
   screen.rect(0,0,128,7)
   screen.fill()
-  screen.level(0)
+  screen.level(look.bar_text)
   screen.move(1,6)
   local title="PROJECT"
   if self.mode=="name" then
@@ -279,14 +279,14 @@ function projectmenu:redraw()
   screen.text_right(bundle_.status() or projectfile_.current or "not saved")
 
   if self.mode=="name" then
-    screen.level(5)
+    screen.level(look.text)
     screen.move(4,20)
     screen.text("name")
-    screen.level(15)
+    screen.level(look.selected)
     screen.move(4,32)
     local blink=math.floor(util.time()*2)%2==0
     screen.text(self.text..(blink and "_" or ""))
-    screen.level(5)
+    screen.level(look.text)
     screen.move(64,50)
     screen.text_center("letters, 0-9, - and _")
     screen.move(64,60)

@@ -388,14 +388,14 @@ function ViewSelect:redraw()
   end
   for i=self.view[1],self.view[2] do
     local j=i-self.view[1]+1
-    screen.level(self.current==i and 15 or 2)
+    screen.level(self.current==i and look.selected or look.text)
     screen.move(1+7,j*7+7)
     if self.ls[i]~=nil and self.ls[i][2]~=nil then
       screen.text(self.ls[i][2])
     end
   end
   if #self.ls==0 then
-    screen.level(5)
+    screen.level(look.text)
     screen.move(8,21)
     screen.text("no audio files here")
   end
@@ -419,11 +419,11 @@ function ViewSelect:redraw()
     end
   end
 
-  screen.level(5)
+  screen.level(look.bar)
   screen.move(8,6)
   screen.text("load sample")
-  screen.blend_mode(1)
-  screen.level(5)
+  screen.blend_mode(1) -- XOR: the title's letters come out black on the bar
+  screen.level(look.bar)
   screen.rect(7,0,128,7)
   screen.fill()
   screen.blend_mode(0)
