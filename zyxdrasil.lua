@@ -49,6 +49,7 @@ viewselect_=include("lib/viewselect")
 installer_=include("lib/installer")
 project_=include("lib/project")
 ggrid_=include("lib/ggrid") -- the grid (16x8): pattern launching, mute, solo, retrig hold, transport
+garc_=include("lib/garc") -- the arc: rings 1-4 are the selected track's knobs 1-4; a press names it
 help_=include("lib/help") -- the help page (hold CTRL+H) of the Pattern, Project and Mixer screens
 help_page=help_:new()
 tracker_=include("lib/tracker")
@@ -361,6 +362,8 @@ if (test == 1) then
 
   -- setup grid
   g_=ggrid_:new()
+  -- setup arc
+  a_=garc_:new()
 
   -- DEBUG DEBUG
   -- params:set("1play",1 )

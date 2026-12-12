@@ -64,3 +64,8 @@
                  The repeat pads stay while one is held, so letting go of SHIFT doesn't end it.
                  Two pads on one track: the last pressed plays.
                  Lit: dim while the track plays, off when idle, bright while held.
+
+- DONE: arc: rings 1-4 = knobs 1-4 of the selected track (lib/garc.lua). Turn moves the knob
+  (one turn = whole range, from the live value). Press shows what it controls ("T3 K2 cutoff: 1.2 kHz");
+  held, it follows the turning. Ring = live value, 7 to 5 o'clock; dotted ring = the knob does nothing.
+  Check on hardware: TURN (deltas per turn) and whether the arc has push buttons.
