@@ -21,11 +21,15 @@ function Installer.lib()
   return _path.code.."zyxdrasil/lib/"
 end
 
--- a norns is a Raspberry Pi: ARM. The helpers in lib/ and install.sh are made for it.
+-- a norns is Linux on a Raspberry Pi (ARM). The helpers in lib/ and install.sh are made for it.
+-- Not a norns: a desktop norns, whose launcher sets NORNS_PLATFORM (Skuld, also on a Pi), and a
+-- Mac (arm64 on Apple Silicon). HOME and /home/we can't tell: a desktop norns shows Lua /home/we.
 function Installer.on_norns()
   if Installer.norns==nil then
+    local s=util.os_capture("uname -s") or ""
     local m=util.os_capture("uname -m") or ""
-    Installer.norns=m:match("^arm")~=nil or m:match("^aarch64")~=nil
+    Installer.norns=os.getenv("NORNS_PLATFORM")==nil and s:match("^Linux")~=nil
+      and (m:match("^arm")~=nil or m:match("^aarch64")~=nil)
   end
   return Installer.norns
 end
