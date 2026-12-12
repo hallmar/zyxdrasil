@@ -1,5 +1,5 @@
 -- the Instrument screen (CTRL+I). Edits one instrument at a time; instruments are created as you browse.
---   UP/DOWN, E2          select a row
+--   UP/DOWN, E2          select a row (PAGE UP/DOWN: PAGE_ROWS at a time)
 --   LEFT/RIGHT, E3       change the value by one step (SHIFT: coarse)
 --   CTRL+LEFT/RIGHT      previous / next instrument number
 --   ENTER                assign the shown instrument to the pattern you came from
@@ -543,6 +543,10 @@ function clade:keyboard(k,v)
     self:select_row(-1)
   elseif k=="DOWN" then
     self:select_row(1)
+  elseif k=="PAGEUP" or k=="PAGEDOWN" then
+    if v==1 then
+      for i=1,PAGE_ROWS do self:select_row(k=="PAGEUP" and -1 or 1) end
+    end
   elseif k=="LEFT" then
     self:change(r,-1,false)
   elseif k=="RIGHT" then

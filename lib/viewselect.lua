@@ -186,6 +186,12 @@ function ViewSelect:keyboard(code,value)
     self:enc(2,1)
   elseif code=="UP" and value>0 then
     self:enc(2,-1)
+  elseif (code=="PAGEUP" or code=="PAGEDOWN") and value==1 then
+    -- PAGE_ROWS at a time, stopping at the first and last entry (UP/DOWN wrap around)
+    local n=code=="PAGEUP" and math.min(PAGE_ROWS,self.current-1) or math.min(PAGE_ROWS,#self.ls-self.current)
+    for i=1,n do
+      self:enc(2,code=="PAGEUP" and -1 or 1)
+    end
   elseif code=="LEFT" and value==1 then
     self:go_up()
   elseif code=="RIGHT" and value==1 then

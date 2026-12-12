@@ -1,7 +1,7 @@
 -- the Pattern settings screen: CTRL+P on the Pattern screen; CTRL+P again goes back to the pattern.
 -- Shows the settings of the pattern in the highlighted slot, stored in the pattern itself
 -- (pattern.follow, pattern.tempo, and pattern.midi_pc for patterns with their own MIDI instrument).
---   UP/DOWN, E2          select a row
+--   UP/DOWN, E2          select a row (PAGE UP/DOWN: PAGE_ROWS at a time)
 --   LEFT/RIGHT, E3       change the value by one step (SHIFT: coarse)
 --   + / _                add / take off one step
 local patternview={}
@@ -217,6 +217,10 @@ function patternview:keyboard(k,v)
     self:select_row(-1)
   elseif k=="DOWN" then
     self:select_row(1)
+  elseif k=="PAGEUP" or k=="PAGEDOWN" then
+    if v==1 then
+      for i=1,PAGE_ROWS do self:select_row(k=="PAGEUP" and -1 or 1) end
+    end
   elseif k=="LEFT" then
     self:change(r,-1,false)
   elseif k=="RIGHT" then

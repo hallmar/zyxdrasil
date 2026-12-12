@@ -132,6 +132,10 @@ function Kitlist:keyboard(inst,k,v)
     self:select(-1)
   elseif k=="DOWN" then
     self:select(1)
+  elseif k=="PAGEUP" or k=="PAGEDOWN" then
+    if v==1 then
+      for i=1,PAGE_ROWS do self:select(k=="PAGEUP" and -1 or 1) end
+    end
   elseif k=="ENTER" and v==1 then
     self:choose(inst)
   elseif k=="CTRL+S" and v==1 then

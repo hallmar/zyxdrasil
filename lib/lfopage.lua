@@ -1,6 +1,6 @@
 -- the LFO page: CTRL+I on the Instrument screen (CTRL+I again goes back). One LFO at a time, its
 -- 6 settings on the left, its shape and where it is on the right, with its speed under it.
---   UP/DOWN, E2          select a setting
+--   UP/DOWN, E2          select a setting (PAGE UP/DOWN: PAGE_ROWS at a time)
 --   LEFT/RIGHT, E3       change it (SHIFT: coarse)
 --   CTRL+LEFT/RIGHT, 1-4 the LFO shown
 local LfoPage={}
@@ -122,6 +122,10 @@ function LfoPage:keyboard(inst,k,v)
     self.row=util.clamp(self.row-1,1,#ROWS)
   elseif k=="DOWN" then
     self.row=util.clamp(self.row+1,1,#ROWS)
+  elseif k=="PAGEUP" or k=="PAGEDOWN" then
+    if v==1 then
+      self.row=util.clamp(self.row+(k=="PAGEUP" and -PAGE_ROWS or PAGE_ROWS),1,#ROWS)
+    end
   elseif k=="LEFT" then
     self:change(inst,-1,false)
   elseif k=="RIGHT" then

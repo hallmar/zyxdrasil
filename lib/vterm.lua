@@ -421,11 +421,11 @@ function VTerm:keyboard(k,v)
     end
   elseif k=="PAGEUP" then
     if v==1 then
-      self:move_cursor(-4,0)
+      self:move_cursor(-PAGE_ROWS,0)
     end
   elseif k=="PAGEDOWN" then
     if v==1 then
-      self:move_cursor(4,0)
+      self:move_cursor(PAGE_ROWS,0)
     end
   elseif v==1 then
     local unknown=false

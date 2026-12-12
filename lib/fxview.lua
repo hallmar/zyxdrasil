@@ -2,7 +2,7 @@
 -- The MASTER FX screen (lib/masterfx.lua) is this one with its own rows, title and help.
 -- Edits the shared reverb, the tape delay and the flanger. The rows are params (PARAMETERS > ZYXVERB,
 -- AUDIO OUT and FLANGER), so they're saved with the project like before.
---   UP/DOWN, E2          select a row
+--   UP/DOWN, E2          select a row (PAGE UP/DOWN: PAGE_ROWS at a time)
 --   LEFT/RIGHT, E3       change the value by one step (SHIFT: ten steps)
 --   + / _                add / take off one step
 --   BACKSPACE            back to the default
@@ -143,6 +143,10 @@ function fxview:keyboard(k,v)
     self:select_row(-1)
   elseif k=="DOWN" then
     self:select_row(1)
+  elseif k=="PAGEUP" or k=="PAGEDOWN" then
+    if v==1 then
+      for i=1,PAGE_ROWS do self:select_row(k=="PAGEUP" and -1 or 1) end
+    end
   elseif k=="LEFT" or k=="SHIFT+MINUS" or k=="KPMINUS" then
     self:change(r,-1)
   elseif k=="RIGHT" or k=="SHIFT+EQUAL" or k=="KPPLUS" then

@@ -1,6 +1,6 @@
 -- the Project settings page: CTRL+U from any screen; again does nothing (CTRL+K etc. leave it).
 -- CTRL+S on the Project screen quick-saves (the first time, this page asks for a name).
---   UP/DOWN, E2      pick a row
+--   UP/DOWN, E2      pick a row (PAGE UP/DOWN: PAGE_ROWS at a time, in the lists too)
 --   ENTER, K3        do it (RIGHT too, on the rows and in the lists)
 --   LEFT/RIGHT, E3   change a setting (launch quantize, swing)
 --   ESC, K2          back from the name or the list
@@ -226,7 +226,12 @@ function projectmenu:keyboard(k,v)
       end
     end
   elseif self.mode=="list" then
-    if k=="UP" then
+    if k=="PAGEUP" or k=="PAGEDOWN" then
+      if v==1 then
+        self.pick=util.clamp(self.pick+(k=="PAGEUP" and -PAGE_ROWS or PAGE_ROWS),1,#self.names)
+        self.confirm=nil
+      end
+    elseif k=="UP" then
       self.pick=util.clamp(self.pick-1,1,#self.names)
       self.confirm=nil
     elseif k=="DOWN" then
@@ -262,6 +267,10 @@ function projectmenu:keyboard(k,v)
       self:select_row(-1)
     elseif k=="DOWN" then
       self:select_row(1)
+    elseif k=="PAGEUP" or k=="PAGEDOWN" then
+      if v==1 then
+        for i=1,PAGE_ROWS do self:select_row(k=="PAGEUP" and -1 or 1) end
+      end
     elseif r.param~=nil and (k=="LEFT" or k=="RIGHT") then
       self:change(r,k=="RIGHT" and 1 or -1)
     elseif r.id~=nil and (k=="ENTER" or k=="RIGHT") and v==1 then

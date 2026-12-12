@@ -31,6 +31,7 @@ end
 local cjson_ok,cjson_module=pcall(require,"cjson")
 json=cjson_ok and cjson_module or include("lib/json")
 look=include("lib/look") -- the screen levels every page shares
+PAGE_ROWS=4 -- PAGE UP/DOWN: rows per press, on the Pattern screen and in the menus (once per press, no repeat)
 parse_chain=include("lib/parse_chain")
 schema=include("lib/instrument_schema") -- instrument types, fields, defaults, shortcodes, default knobs
 lfo_=include("lib/lfo") -- the 4 LFOs of an instrument: shapes, modes, what they can move

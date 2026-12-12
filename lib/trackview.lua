@@ -1,6 +1,6 @@
 -- the Track screen (CTRL+J). Shows the track params of the track the cursor is on.
 -- The same params stay in PARAMETERS > EDIT > TRACK n, where they can be MIDI-mapped.
---   UP/DOWN, E2          select a row
+--   UP/DOWN, E2          select a row (PAGE UP/DOWN: PAGE_ROWS at a time)
 --   LEFT/RIGHT, E3       change the value by one step (SHIFT: coarse)
 --   + / _                add / take off one step
 --   CTRL+LEFT/RIGHT      previous / next track
@@ -124,6 +124,11 @@ function trackview:keyboard(k,v)
     self:browse(-1)
   elseif k=="CTRL+RIGHT" then
     self:browse(1)
+  elseif k=="PAGEUP" or k=="PAGEDOWN" then
+    if v==1 then
+      self:release_hold()
+      for i=1,PAGE_ROWS do self:select_row(k=="PAGEUP" and -1 or 1) end
+    end
   elseif k=="UP" then
     self:release_hold()
     self:select_row(-1)
