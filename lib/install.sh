@@ -1,35 +1,27 @@
 #!/bin/bash
+# installs what zyxdrasil needs on a norns (the start screen's K3 runs it from lib/).
+# The helper programs are in lib/ already (built for the norns); aubio (onset detection for
+# the auto slices) is in lib/aubio/ and goes to /usr/local. The demo samples are downloaded
+# into ~/dust/audio/Zyxdrasil.
+cd "$(dirname "$0")"
 
 sudo apt update
 sudo apt-get install -y --no-install-recommends zip unzip libavcodec-dev libavformat-dev
-wget -q https://github.com/schollz/zyxdrasil/releases/download/assets/release.tar.gz
-tar -xzf release.tar.gz
-rm -f release.tar.gz
-chmod +x aubiogo/aubiogo
-chmod +x oscconnect/oscconnect
-chmod +x oscnotify/oscnotify
-chmod +x acrostic/acrostic
 
-## install audiowaveform
-wget https://github.com/schollz/zyxdrasil/releases/download/assets/audiowaveform.tar.gz
-tar -xvzf audiowaveform.tar.gz 
-rm audiowaveform.tar.gz
+# the helper programs and their start scripts
+chmod +x aubiogo/aubiogo oscconnect/oscconnect oscnotify/oscnotify osccpu/osccpu acrostic/acrostic audiowaveform
+chmod +x oscconnect/run.sh oscnotify/run.sh osccpu/run.sh
 
 ## install aubio
-wget https://github.com/schollz/zyxdrasil/releases/download/assets/aubio.tar.gz
-tar -xvzf aubio.tar.gz
-sudo cp aubio/libaubio.a /usr/local/lib/
 sudo cp aubio/libaubio.so /usr/local/lib/
-sudo ln -s /usr/local/lib/libaubio.so /usr/local/lib/libaubio.so.5
-sudo ln -s /usr/local/lib/libaubio.so /usr/local/lib/libaubio.so.5.4.8
+sudo ln -sf /usr/local/lib/libaubio.so /usr/local/lib/libaubio.so.5
+sudo ln -sf /usr/local/lib/libaubio.so /usr/local/lib/libaubio.so.5.4.8
 sudo cp aubio/aubioonset /usr/local/bin/
+sudo chmod +x /usr/local/bin/aubioonset
 sudo ldconfig
-rm -rf aubio
-rm -rf aubio.tar.gz
 
-# install first data folder
-cd ~/dust/data/
-wget https://github.com/schollz/zyxdrasil/releases/download/assets/zyxdrasil_v2.tar.gz
-tar -xvzf zyxdrasil_v2.tar.gz
-rm zyxdrasil_v2.tar.gz
-
+## demo samples (from zxcvbn's data pack), into ~/dust/audio/Zyxdrasil. Files already there are kept.
+mkdir -p ~/dust/audio/Zyxdrasil
+wget -q -O /tmp/zyxdrasil_samples.tar.gz https://github.com/schollz/zxcvbn/releases/download/assets/zxcvbn_v2.tar.gz
+tar -xzf /tmp/zyxdrasil_samples.tar.gz --skip-old-files --strip-components=2 -C ~/dust/audio/Zyxdrasil zxcvbn/samples
+rm -f /tmp/zyxdrasil_samples.tar.gz
