@@ -11,6 +11,10 @@ STATE_CLADE=4
 
 FOLLOW_ACTIONS={"next","prev","first","last","again","any","other","jump","stop","none"}
 
+-- the tempo a pattern sets when it starts playing (Pattern settings): 0 = off
+PATTERN_TEMPO_MIN=20
+PATTERN_TEMPO_MAX=300
+
 function pattern.default_follow()
   return {a="next",a_row=1,b="none",b_row=1,chance=100,after=1}
 end
@@ -34,6 +38,7 @@ function pattern:init()
   self.instrument=self.instrument or 0 -- 0 = none: the track keeps whatever it has loaded
   self.follow=self.follow or pattern.default_follow()
   self.midi_pc=self.midi_pc or pattern.default_midi_pc()
+  self.tempo=self.tempo or 0 -- BPM set when the pattern starts playing; 0 = off (track:apply_tempo)
   self.state=STATE_VTERM
   self.states={}
   table.insert(self.states,vterm_:new{id=self.id,on_save=function(x)
@@ -123,6 +128,7 @@ function pattern:clone(n)
   c.instrument=self.instrument or 0
   c.follow=copy_table(self.follow)
   c.midi_pc=copy_table(self.midi_pc)
+  c.tempo=self.tempo or 0
   local vt=c.states[STATE_VTERM]
   vt.history={}
   vt:load_text(self.states[STATE_VTERM]:get_text())

@@ -838,7 +838,7 @@ Engine_zyxdrasil : CroneEngine {
         }).add;
 
         SynthDef("aaaaaa",{
-            arg out=0,hz=220,amp=1.0,pan=0,gate=1,
+            arg hz=220,amp=1.0,pan=0,gate=1,
             sub=0,glide=1,bend=0,
             attack=0.01,decay=0.2,sustain=0.9,release=5,
             mod1=0,mod2=0,mod3=0,mod4=0,lpf=18000,duration=600,lasthz=220;
@@ -914,7 +914,7 @@ Engine_zyxdrasil : CroneEngine {
         }).add;
 
         SynthDef("triangles",{
-            arg out=0,hz=220,amp=1.0,gate=1,sub=0,glide=1,bend=0,
+            arg hz=220,amp=1.0,gate=1,sub=0,glide=1,bend=0,
             attack=0.01,decay=0.2,sustain=0.9,release=5,
             mod1=0,mod2=0,mod3=0,mod4=0,lpf=18000,pan=0,duration=600,lasthz=220;
             var snd,env,bellow_env,bellow,
@@ -1310,7 +1310,7 @@ Engine_zyxdrasil : CroneEngine {
 
         (1..2).do({arg ch;
         SynthDef("playerInOut"++ch,{
-            arg out=0, buf, id=0,amp=1.0, pan=0, filter=18000, rate=1.0,pitch=0,sampleStart=0.0,sampleEnd=1.0,sampleIn=0.0,sampleOut=1.0, watch=0, gate=1, xfade=0.1,
+            arg buf, id=0,amp=1.0, pan=0, filter=18000, rate=1.0,pitch=0,sampleStart=0.0,sampleEnd=1.0,sampleIn=0.0,sampleOut=1.0, watch=0, gate=1, xfade=0.1,
             duration=10000,attack=0.001,decay=0.3,sustain=1.0,release=2.0,drive=0;
 
             // vars

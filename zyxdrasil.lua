@@ -206,6 +206,10 @@ function init2()
     check_flanger()
   end} 
   params:add_option("launch_quant","launch quantize",LAUNCH_QUANT_OPTIONS,LAUNCH_QUANT_DEFAULT)
+  params:add_option("swing","swing",SWING_OPTIONS,1)
+  -- on the Project settings page (CTRL+U) only; still saved with the project and PSETs
+  params:hide("launch_quant")
+  params:hide("swing")
   params:add_binary("debug_log","debug log","toggle",0)
   params:set_action("debug_log",function(v)
     DEBUG=v==1
@@ -321,6 +325,7 @@ if (test == 1) then
   clock_pulse_sync=math.random(24*12,24*48)
   clock.run(function()
     while true do
+      pattern_tempo_set=nil -- one pattern tempo per pulse: the lowest track's (track:apply_tempo)
       for _,track in ipairs(tracks) do
         track:emit() --call the emit function that outputs notes for the tracks pattern that is playing.
       end
@@ -528,12 +533,15 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       goto_screen(2)
     end
     do return end
-  elseif k=="CTRL+S" and (screen_ind==2 or screen_ind==9) then -- the project menu (save, load); again: back
-    if v==1 and screen_ind==2 then
+  elseif k=="CTRL+S" and screen_ind==2 then -- quick save (the first time: a name, on the Project settings page)
+    if v==1 then
+      screens[9]:quick_save()
+    end
+    do return end
+  elseif k=="CTRL+U" then -- the Project settings page (save, load, launch quantize, swing); again: nothing
+    if v==1 and screen_ind>=2 and screen_ind~=9 then
       screens[9]:open()
       goto_screen(9)
-    elseif v==1 then
-      goto_screen(2)
     end
     do return end
   elseif k=="CTRL+I" then -- Instrument screen, showing the highlighted pattern's instrument; on it, CTRL+I toggles the LFO page

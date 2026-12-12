@@ -1,6 +1,6 @@
 -- the Pattern settings screen: CTRL+P on the Pattern screen; CTRL+P again goes back to the pattern.
 -- Shows the settings of the pattern in the highlighted slot, stored in the pattern itself
--- (pattern.follow, and pattern.midi_pc for patterns with their own MIDI instrument).
+-- (pattern.follow, pattern.tempo, and pattern.midi_pc for patterns with their own MIDI instrument).
 --   UP/DOWN, E2          select a row
 --   LEFT/RIGHT, E3       change the value by one step (SHIFT: coarse)
 --   + / _                add / take off one step
@@ -13,6 +13,7 @@ local function hex(n)
 end
 
 -- headings are drawn but never selected. key: the pattern.follow field; midi: the pattern.midi_pc field;
+-- ptn: a field of the pattern itself;
 -- global: a setting for all patterns.
 -- show(f,ptn): the row only appears when this is true for the pattern's follow table and the pattern.
 local function off_or(v,off)
@@ -30,6 +31,9 @@ local ROWS={
   {key="b_row",label="  B: jump to row",min=1,max=255,coarse=16,format=hex,show=function(f) return f.b=="jump" end},
   {key="chance",label="chance of A",min=0,max=100,coarse=10,format=function(v) return v.."%" end},
   {key="after",label="plays before acting",min=1,coarse=4,format=function(v) return "x"..v end}, -- max: FOLLOW_AFTER_MAX
+  {heading="tempo"},
+  -- off, or the BPM set when the pattern starts playing. From off, the first step up takes the tempo now.
+  {ptn="tempo",label="tempo at start",min=PATTERN_TEMPO_MIN,max=PATTERN_TEMPO_MAX,coarse=10,format=function(v) return v==0 and "off" or v.." bpm" end},
   {heading="midi",show=midi_only},
   {midi="program",label="program",min=0,max=128,coarse=10,format=function(v) return off_or(v,0) end,show=midi_only},
   {midi="msb",label="bank msb (cc 0)",min=-1,max=127,coarse=10,format=function(v) return off_or(v,-1) end,show=midi_only},
@@ -128,6 +132,10 @@ function patternview:value(r)
   if r.global=="show_follow_summary" then
     return show_follow_summary and "on" or "off"
   end
+  if r.ptn~=nil then
+    local ptn=self:pattern()
+    return ptn~=nil and r.format(ptn[r.ptn] or 0) or ""
+  end
   if r.midi~=nil then
     local pc=self:midi_pc()
     return pc~=nil and r.format(pc[r.midi] or pattern_.default_midi_pc()[r.midi]) or ""
@@ -153,6 +161,24 @@ function patternview:change(r,d,coarse)
   end
   if r.global=="show_follow_summary" then
     show_follow_summary=d>0
+    return
+  end
+  if r.ptn~=nil then
+    local ptn=self:pattern()
+    if ptn==nil then
+      show_message("no pattern here")
+      return
+    end
+    local v=ptn[r.ptn] or 0
+    if v==0 then
+      if d>0 then
+        v=util.clamp(math.floor(clock.get_tempo()+0.5),r.min,r.max) -- off: start from the tempo now
+      end
+    else
+      v=v+d*(coarse and r.coarse or 1)
+      v=v<r.min and 0 or math.min(v,r.max) -- below the lowest: off
+    end
+    ptn[r.ptn]=v
     return
   end
   if r.midi~=nil then

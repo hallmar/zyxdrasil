@@ -179,6 +179,8 @@ function Projectfile.data_dump()
       vterm=ptn.states[STATE_VTERM]:dumps(),
       instrument=ptn.instrument or 0,
       follow=ptn.follow,
+      midi_pc=ptn.midi_pc,
+      tempo=ptn.tempo or 0,
     })
   end
   -- only instruments that were edited, named or assigned
@@ -210,7 +212,18 @@ function Projectfile.data_apply(data)
       for k,v in pairs(p.follow or {}) do
         follow[k]=v
       end
-      local ptn=pattern_:new{id=p.id,instrument=p.instrument or 0,follow=follow}
+      local tempo=tonumber(p.tempo) or 0
+      if tempo~=0 then
+        tempo=util.clamp(math.floor(tempo+0.5),PATTERN_TEMPO_MIN,PATTERN_TEMPO_MAX)
+      end
+      -- MIDI program change: saved from here on; older saves have none (off)
+      local midi_pc=pattern_.default_midi_pc()
+      for k,v in pairs(type(p.midi_pc)=="table" and p.midi_pc or {}) do
+        if midi_pc[k]~=nil and tonumber(v)~=nil then
+          midi_pc[k]=tonumber(v)
+        end
+      end
+      local ptn=pattern_:new{id=p.id,instrument=p.instrument or 0,follow=follow,midi_pc=midi_pc,tempo=tempo}
       patterns[p.id]=ptn
       ptn.states[STATE_VTERM]:loads(p.vterm)
     end
@@ -317,6 +330,8 @@ function Projectfile.pattern_dump(n,ptn)
     vterm=ptn.states[STATE_VTERM]:dumps(),
     instrument=ptn.instrument or 0,
     follow=ptn.follow,
+    midi_pc=ptn.midi_pc,
+    tempo=ptn.tempo or 0,
   }
 end
 

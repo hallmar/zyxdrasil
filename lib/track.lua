@@ -129,6 +129,9 @@ function track:init()
   self.queuedRow=nil -- row queued with CTRL+SPACE, plays next instead of the follow action
   self.play_count=0 -- how many times the current pattern has played (for follow "after")
   self.pc_row=nil -- the row whose MIDI program change was sent; nil = send at the next pattern start
+  self.tempo_row=nil -- the row whose pattern tempo was set; nil = set it at the next pattern start
+  self.swing_wait={} -- steps held back by swing: {left=pulses to go, t=the step's notes}
+  self.br=nil -- beat repeat while on: {len=,start=,phase=,ptn=,missed_start=} (track:beat_repeat)
   self.PlayIndex=0 --keeps track of how much is done of the pattern.
   self.last_note=0
   -- live values sent to the engine: the last per arg (sends that change nothing are skipped),
@@ -167,7 +170,7 @@ function track:init()
   self.midi_notes={}
 
   -- track params: the only per-track params. Everything else lives in the instrument.
-  params:add_group("TRACK "..self.id,14)
+  params:add_group("TRACK "..self.id,14+BEAT_REPEAT_COUNT)
   params:add{type="control",id=self.id.."db",name="track volume (v)",
     controlspec=controlspec.new(-48,12,"lin",0.1,-6,"dB",0.1/60),
     action=function(v) self:push_live("volume") end}
@@ -204,6 +207,12 @@ function track:init()
   -- The id stays activate_dnr so existing MIDI mappings keep working.
   params:add_number(self.id.."retrig_add","activated retrig",0,32,0)
   params:add{type="binary",name="retrig hold",id=self.id.."activate_dnr",behavior="momentary"}
+
+  -- beat repeat lengths (the grid's SHIFT layer: row r of this track's column), in pulses
+  for r=1,BEAT_REPEAT_COUNT do
+    params:add{type="number",id=self.id.."repeat"..r,name="repeat "..r,min=1,max=BEAT_REPEAT_MAX,
+      default=BEAT_REPEAT_DEFAULTS[r],formatter=function(param) return beat_repeat_name(param:get()) end}
+  end
 
   -- macro knobs: MIDI-mappable, each instrument says which field each knob controls
   for k=1,KNOB_COUNT do
@@ -838,8 +847,26 @@ end
 
 -- instrument loading ---------------------------------------------------------
 
+-- the pattern's tempo (Pattern settings, CTRL+P), set when the pattern starts playing: launched
+-- or reached by a follow action, not again at each repeat. A tempo set by hand stays until the
+-- next such start. Two tracks starting patterns on one pulse: the lower track's tempo wins.
+function track:apply_tempo(ptn)
+  local bpm=ptn.tempo or 0
+  if bpm<=0 or pattern_tempo_set then
+    return
+  end
+  pattern_tempo_set=true -- cleared each pulse by the clock loop
+  if math.abs(clock.get_tempo()-bpm)>0.001 then
+    params:set("clock_tempo",bpm)
+  end
+end
+
 -- called at pulse 1 of every pattern
 function track:pattern_start(ptn)
+  if self.tempo_row~=self.CurrentPtn then
+    self.tempo_row=self.CurrentPtn
+    self:apply_tempo(ptn)
+  end
   local n=ptn.instrument or 0
   if n<1 then
     -- no instrument: keep whatever the track has loaded
@@ -1240,6 +1267,7 @@ end
 function track:launch_queued()
   local row=self.queuedRow
   self.pc_row=nil
+  self.tempo_row=nil
   if slot_filled(self.id,row) then
     self.CurrentPtn=row
     self.PtnStart=row
@@ -1261,6 +1289,7 @@ function track:slot_cleared(row)
     self.PlayIndex=0
     self.play_count=0
     self.pc_row=nil
+    self.tempo_row=nil
   end
   if self.queuedRow==row then
     self.queuedRow=nil
@@ -1284,7 +1313,10 @@ function track:queue_stop()
 end
 
 function track:stop_playing()
+  self.swing_wait={}
+  self.br=nil
   self.pc_row=nil
+  self.tempo_row=nil
   self.shortcode_reverb=false
   self.PtnStart=nil
   self.CurrentPtn=nil
@@ -1295,6 +1327,42 @@ function track:stop_playing()
 end
 
 --parse tli was here
+
+-- beat repeat: while on, the track plays the slice of len pulses its playhead is in, over and over;
+-- pressed mid-slice, the slice plays to its end first. The pattern keeps going underneath (its
+-- position, follow actions, launches), so turning it off picks up exactly where the track would
+-- have been. The repeat keeps the pattern and sound it started with: a pattern that started
+-- meanwhile gets its instrument (and tempo) when the repeat ends. len nil: off.
+function track:beat_repeat(len)
+  if len==nil then
+    local br=self.br
+    self.br=nil
+    if br~=nil and br.missed_start and params:get("play")==1 and self.CurrentPtn~=nil then
+      local ptn=patterns[track_patterns[self.id][self.CurrentPtn]]
+      if ptn~=nil then
+        self:pattern_start(ptn)
+      end
+    end
+    return
+  end
+  local ptn=self.CurrentPtn~=nil and patterns[track_patterns[self.id][self.CurrentPtn]] or nil
+  if params:get("play")==0 or ptn==nil or ptn.tli==nil or ptn.track==nil or ptn.tli.pulses<=0 then
+    return -- nothing playing: nothing to repeat
+  end
+  local nxt=self.PlayIndex%ptn.tli.pulses+1 -- the pulse it plays next
+  local start=math.floor((nxt-1)/len)*len+1
+  local missed=self.br~=nil and self.br.missed_start or false
+  self.br={len=len,start=start,phase=nxt-start,ptn=ptn,missed_start=missed}
+end
+
+-- swing: how many pulses the notes on pulse i of a pattern (from 1) wait
+function swing_delay(i)
+  local s=SWING_STEPS[params:get("swing")] or SWING_STEPS[1]
+  if s[2]==0 then
+    return 0
+  end
+  return (i-1)%s[1]==s[1]/2 and s[2] or 0
+end
 
 function track:emit()
   -- turn off any midi notes
@@ -1321,16 +1389,36 @@ function track:emit()
     self.PlayIndex=0
     if params:get("play")==0 then
       self.pc_row=nil -- transport stopped: send again when it starts
+      self.tempo_row=nil
     end
+    self.swing_wait={}
+    self.br=nil
     do return end
+  end
+  -- steps held back by swing whose wait is over
+  local waiting=self.swing_wait
+  if #waiting>0 then
+    self.swing_wait={}
+    for _,w in ipairs(waiting) do
+      w.left=w.left-1
+      if w.left<=0 then
+        self:play_step(w.t)
+      else
+        table.insert(self.swing_wait,w)
+      end
+    end
   end
   self.PlayIndex=self.PlayIndex+1
   local ptn=patterns[track_patterns[self.id][self.CurrentPtn]]
   if ptn.tli~=nil and ptn.track~=nil and ptn.tli.pulses>0 then
     local i=(self.PlayIndex-1)%ptn.tli.pulses+1
     if i==1 then
-      -- pattern start: apply its instrument before its first notes
-      self:pattern_start(ptn)
+      if self.br~=nil then
+        self.br.missed_start=true -- beat repeat: the repeat keeps its sound; applied when it ends
+      else
+        -- pattern start: apply its instrument before its first notes
+        self:pattern_start(ptn)
+      end
     end
     local t=ptn.track[i]
 
@@ -1358,53 +1446,70 @@ function track:emit()
     else
       ptn.play_percent=self.PlayIndex/ptn.tli.pulses
     end
+    -- beat repeat: the slice plays instead of the pattern, which goes on silently
+    local at=i
+    local br=self.br
+    if br~=nil then
+      at=br.start+br.phase%br.len
+      br.phase=br.phase+1
+      t=(br.ptn.track~=nil and br.ptn.tli~=nil and at<=br.ptn.tli.pulses) and br.ptn.track[at] or nil
+    end
     if t==nil then
       do return end
     end
+    local wait=swing_delay(at)
+    if wait>0 then
+      table.insert(self.swing_wait,{left=wait,t=t})
+    else
+      self:play_step(t)
+    end
+  end
+end
 
-    for _,d in ipairs(t) do
-      -- the note's shortcodes, by letter. They apply to this note only (track:begin_note).
-      local mods={}
-      for _,vvv in ipairs(d.mods or {}) do
-        if vvv[1]=="m" then
-          -- m<n>:<rate>:<shape>:<amount> (an LFO): here the colons aren't a random range.
-          -- A note can have several, as a list.
-          mods.m=mods.m or {}
-          table.insert(mods.m,tostring(vvv[2]))
-        else
-          mods[vvv[1]]=tli.numdashcomr(vvv[2]) or vvv[2]
+-- the notes of one step of a pattern (ptn.track[i]): shortcodes, scale, mute, probability
+function track:play_step(t)
+  for _,d in ipairs(t) do
+    -- the note's shortcodes, by letter. They apply to this note only (track:begin_note).
+    local mods={}
+    for _,vvv in ipairs(d.mods or {}) do
+      if vvv[1]=="m" then
+        -- m<n>:<rate>:<shape>:<amount> (an LFO): here the colons aren't a random range.
+        -- A note can have several, as a list.
+        mods.m=mods.m or {}
+        table.insert(mods.m,tostring(vvv[2]))
+      else
+        mods[vvv[1]]=tli.numdashcomr(vvv[2]) or vvv[2]
+      end
+    end
+    if self.flag_parsed then
+      self.flag_parsed=nil
+    end
+    d.duration_scaled=d.duration*(clock.get_beat_sec()/24)
+    local note_to_emit=d.m
+    if note_to_emit~=nil then
+      -- add transposition to note before getting scale (y: this note's transpose)
+      note_to_emit=self:note_in_scale(note_to_emit+(tonumber(mods.y) or params:get(self.id.."transpose")))
+    end
+    if note_to_emit==nil or params:get(self.id.."mute")==1 then
+      do return end
+    end
+    -- q: this note's probability
+    if math.random(0,100)<=(tonumber(mods.q) or params:get(self.id.."probability")) then
+      d.note_to_emit=note_to_emit
+      local fn=self.play_fn[self.v_type]
+      if fn~=nil then
+        self:begin_note(mods)
+        self:show_note(d,mods)
+        local ok,err=pcall(fn.note_on,d,mods)
+        self:end_note()
+        if not ok then
+          print("track "..self.id..": note: "..tostring(err))
         end
       end
-      if self.flag_parsed then
-        self.flag_parsed=nil
-      end
-      d.duration_scaled=d.duration*(clock.get_beat_sec()/24)
-      local note_to_emit=d.m
-      if note_to_emit~=nil then
-        -- add transposition to note before getting scale (y: this note's transpose)
-        note_to_emit=self:note_in_scale(note_to_emit+(tonumber(mods.y) or params:get(self.id.."transpose")))
-      end
-      if note_to_emit==nil or params:get(self.id.."mute")==1 then
-        do return end
-      end
-      -- q: this note's probability
-      if math.random(0,100)<=(tonumber(mods.q) or params:get(self.id.."probability")) then
-        d.note_to_emit=note_to_emit
-        local fn=self.play_fn[self.v_type]
-        if fn~=nil then
-          self:begin_note(mods)
-          self:show_note(d,mods)
-          local ok,err=pcall(fn.note_on,d,mods)
-          self:end_note()
-          if not ok then
-            print("track "..self.id..": note: "..tostring(err))
-          end
-        end
-        -- for the Project screen's note column: drum and oilcan as numbers, the rest as note names
-        self.note_shown=(self.v_type==TYPE_DRUM or self.v_type==TYPE_OILCAN) and tostring(note_to_emit) or string.lower(musicutil.note_num_to_name(note_to_emit))
-        self.note_shown_time=util.time()
-        self.lfo_note_beat=clock.get_beats()
-      end
+      -- for the Project screen's note column: drum and oilcan as numbers, the rest as note names
+      self.note_shown=(self.v_type==TYPE_DRUM or self.v_type==TYPE_OILCAN) and tostring(note_to_emit) or string.lower(musicutil.note_num_to_name(note_to_emit))
+      self.note_shown_time=util.time()
+      self.lfo_note_beat=clock.get_beats()
     end
   end
 end
@@ -1444,6 +1549,7 @@ function track:playPtn(y) --this queues a pattern. An empty slot queues a stop.
     self.queuedPtn=nil
     self.PlayIndex=0 --reset playindex to 0
     self.pc_row=nil
+    self.tempo_row=nil
     self.PtnStart=y
     self.CurrentPtn=y
     self.queuedRow=nil

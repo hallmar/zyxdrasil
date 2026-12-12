@@ -9,7 +9,10 @@
 --   CTRL+M               mute the selected track
 --   CTRL+I               the instrument's LFO page (lib/lfopage.lua); CTRL+I again comes back
 --   CTRL+R               the record page (drum, melodic; lib/recorder.lua); CTRL+R again comes back
+--   CTRL+C, CTRL+V       oilcan: copy the shown timbre, paste into the shown timbre (any instrument)
 local clade={}
+
+local timbre_clipboard=nil -- CTRL+C on an oilcan instrument: {values=,from=} (until restart)
 
 local VISIBLE_ROWS=6
 local ROW_WIDTH=121 -- label (from x=2) and value (to x=127) together, leaving a gap between them
@@ -442,6 +445,26 @@ function clade:clone()
   show_message(string.format("cloned I%s > I%s",instrument_.hex(inst.id),instrument_.hex(n)))
 end
 
+-- CTRL+C / CTRL+V on an oilcan instrument: copy the shown timbre, paste into the shown timbre.
+-- The copy can go into another instrument (CTRL+LEFT/RIGHT to it, choose the timbre, CTRL+V).
+function clade:copy_paste_timbre(copy)
+  local inst=self:inst()
+  if not schema.types[inst.type].timbres then
+    show_message("copy, paste: oilcan timbres")
+    return
+  end
+  if copy then
+    timbre_clipboard={values=instrument_.copy_timbre(inst,self.timbre),
+      from=string.format("I%s timbre %d",instrument_.hex(inst.id),self.timbre)}
+    show_message("copied "..timbre_clipboard.from)
+  elseif timbre_clipboard==nil then
+    show_message("nothing copied: CTRL+C")
+  else
+    instrument_.paste_timbre(inst,self.timbre,timbre_clipboard.values)
+    show_message("pasted to timbre "..self.timbre)
+  end
+end
+
 function clade:keyboard(k,v)
   local inst=self:inst()
   if k=="CTRL+SHIFT+C" then
@@ -512,6 +535,10 @@ function clade:keyboard(k,v)
     self:browse(-1)
   elseif k=="CTRL+RIGHT" then
     self:browse(1)
+  elseif k=="CTRL+C" or k=="CTRL+V" then
+    if v==1 then
+      self:copy_paste_timbre(k=="CTRL+C")
+    end
   elseif k=="UP" then
     self:select_row(-1)
   elseif k=="DOWN" then

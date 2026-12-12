@@ -2,7 +2,7 @@
 - FIXED: Oilcan load kit doesnt work
 - FIXED: If i touch E2 then it flashes the Oilkit selection screen if I have one instrument with oilcan selected and have pressed CTRL+O in the instrument screen
 
-- TODO: I need a "copy timbre" and "paste timbre" function for oilcan, like was avaialble previously.
+- DONE: I need a "copy timbre" and "paste timbre" function for oilcan, like was avaialble previously. (Instrument screen: CTRL+C, CTRL+V)
 
 - DONE: I need to be able to clone a pattern
 
@@ -33,3 +33,34 @@
 - DONE: MIDI device hot plugging not available, even if I plug in a midi device after starting script and adding it via Norns SYSTEM it doesn't show up as a device in the script. Check feasability but don't do any code changes. 
 
 
+
+
+- DONE: grid layout (16x8)
+
+          1  2  3  4  5  6  7  8 | 9    10-14 15     16
+   1      slots, tracks 1-8      | row    .   .      UP
+   2      slots                  | row    .   .      DOWN
+   3      slots                  | row    .   SHIFT  PLAY
+   4      slots                  | row    .   MARK   GO
+   5-6    slots                  | row    .   .      .
+   7      mute T1-T8             | stop T1-T8
+   8      solo T1-T8             | retrig hold T1-T8
+
+   slot          tap: queue it (an empty slot queues a stop); the screen cursor goes there.
+                 Hold MARK + tap: mark/unmark. Lit: playing 15, queued blinks, marked 8, holds a pattern 3.
+   row launch    column 9: queue that row on all 8 tracks.
+   mute          lit = playing (not muted), off = muted.
+   solo          lit = soloed.
+   stop          stop the track at the next launch. Dim while it plays, blinks while queued.
+   retrig hold   held = the drum track's retrig hold.
+   UP/DOWN       scroll one row, held keeps scrolling.
+   PLAY          start/stop, only with SHIFT held (PLAY alone shows "hold SHIFT + PLAY").
+   GO            queue the marked slots.
+   hold SHIFT    the slot pads (columns 1-8, rows 1-6) become beat repeats:
+                 column = track, row = that track's repeat 1-6 (Track screen, CTRL+J, in pulses;
+                 defaults 24 12 8 6 4 3 = 1, 1/2, 1/3, 1/4, 1/6, 1/8 beat).
+                 Hold a pad: the track repeats the slice its playhead is in. The pattern keeps
+                 running underneath, so letting go picks up exactly where it would have been.
+                 The repeat pads stay while one is held, so letting go of SHIFT doesn't end it.
+                 Two pads on one track: the last pressed plays.
+                 Lit: dim while the track plays, off when idle, bright while held.

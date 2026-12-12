@@ -133,6 +133,27 @@ LAUNCH_QUANT_PULSES={96,1,6,12,24,48,96,192,384,768}
 LAUNCH_QUANT_DEFAULT=7 -- 96
 transport_pulse=0 -- pulses since play was pressed
 
+-- swing (PARAMS, global): the notes on the second 16th (or 8th) of each pair play late by whole
+-- pulses. {pair length, delay} in pulses: the swung note lands at (pair/2+delay)/pair of the pair.
+SWING_OPTIONS={"off","16th 58%","16th 67%","16th 75%","8th 54%","8th 58%","8th 63%","8th 67%","8th 71%","8th 75%"}
+-- beat repeat (the grid: hold SHIFT and the slot pads become 6 repeats per track, track:beat_repeat).
+-- Each track's repeat 1-6 in pulses (Track screen). Defaults: 1, 1/2, 1/3, 1/4, 1/6, 1/8 beat.
+BEAT_REPEAT_COUNT=6
+BEAT_REPEAT_DEFAULTS={24,12,8,6,4,3}
+BEAT_REPEAT_MAX=96
+
+-- a repeat length as shown: "6p 1/4", "48p 2 beats", "7p"
+function beat_repeat_name(p)
+  if 24%p==0 then
+    return p.."p "..(p==24 and "1 beat" or "1/"..(24//p))
+  elseif p%24==0 then
+    return p.."p "..(p//24).." beats"
+  end
+  return p.."p"
+end
+
+SWING_STEPS={{12,0},{12,1},{12,2},{12,3},{24,1},{24,2},{24,3},{24,4},{24,5},{24,6}}
+
 -- mark the slot for its track (one per track), or unmark it if it's already marked.
 -- An empty slot marks a stop for that track.
 function toggle_queue_mark(t,row)

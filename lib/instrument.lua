@@ -241,6 +241,24 @@ function Instrument.import_oilkit(inst,path)
   return true
 end
 
+-- one oilcan timbre's values, by field id (the Instrument screen's CTRL+C)
+function Instrument.copy_timbre(inst,j)
+  local t={}
+  for _,f in ipairs(schema.oilcan_fields) do
+    t[f.id]=Instrument.value(inst,f.id.."_"..j)
+  end
+  return t
+end
+
+-- put copied values into timbre j (CTRL+V): tracks playing the instrument hear it right away
+function Instrument.paste_timbre(inst,j,t)
+  for _,f in ipairs(schema.oilcan_fields) do
+    if t[f.id]~=nil then
+      Instrument.set_value(inst,f.id.."_"..j,t[f.id])
+    end
+  end
+end
+
 -- save the 7 timbres to an .oilkit file (same format as import_oilkit reads)
 function Instrument.save_oilkit(inst,path)
   local r={}

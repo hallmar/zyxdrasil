@@ -25,6 +25,13 @@ local ROWS={
   {heading="drum"},
   {param="retrig_add",label="activated retrig",coarse=4},
   {param="activate_dnr",label="retrig hold",hold=true},
+  {heading="beat repeat"}, -- the grid: hold SHIFT, then a pad in this track's column
+  {param="repeat1",label="repeat 1",coarse=6},
+  {param="repeat2",label="repeat 2",coarse=6},
+  {param="repeat3",label="repeat 3",coarse=6},
+  {param="repeat4",label="repeat 4",coarse=6},
+  {param="repeat5",label="repeat 5",coarse=6},
+  {param="repeat6",label="repeat 6",coarse=6},
 }
 
 function trackview:new(o)

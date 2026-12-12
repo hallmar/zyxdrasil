@@ -406,7 +406,7 @@ function Sample:play(d)
           params:get("kick_clicky")/1000,
           params:get("kick_compressing"),
           params:get("kick_compressible"),
-          d.reverb,d.flanger,d.send_delay
+          d.reverb,d.flanger,d.delay
         )
       end
     elseif not d.on then
