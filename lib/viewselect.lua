@@ -287,8 +287,8 @@ function ViewSelect:get_render()
     self.pathname,self.filename,self.ext=self:split_path(path)
     self.path_to_dat=_path.data.."zyxdrasil/dats/"..self.filename..".dat"
   end
-  if audiowaveform~=nil and (self.path_to_dat==nil or not util.file_exists(self.path_to_dat)) and
-    self.attempting_render[self.path]==nil then -- audiowaveform nil: no waveforms here
+  if (self.path_to_dat==nil or not util.file_exists(self.path_to_dat)) and
+    self.attempting_render[self.path]==nil then
     dprint("attemping render")
     self.attempting_render[self.path]=true
     self.attempting_render2[self.path]=nil

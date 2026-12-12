@@ -23,13 +23,10 @@
 -- see zyxdrasil.norns.online
 --    for further help.
 --
--- json: the norns' cjson, else the cjson.so in lib/ (built for the norns), else lib/json.lua (pure
--- Lua, the same encode/decode) on a computer where neither loads (a desktop norns)
-if not string.find(package.cpath,_path.code.."zyxdrasil/lib/",1,true) then
-  package.cpath=package.cpath..";".._path.code.."zyxdrasil/lib/?.so"
+if not string.find(package.cpath,"/home/we/dust/code/zyxdrasil/lib/") then
+  package.cpath=package.cpath..";/home/we/dust/code/zyxdrasil/lib/?.so"
 end
-local cjson_ok,cjson_module=pcall(require,"cjson")
-json=cjson_ok and cjson_module or include("lib/json")
+json=require("cjson")
 look=include("lib/look") -- the screen levels every page shares
 PAGE_ROWS=4 -- PAGE UP/DOWN: rows per press, on the Pattern screen and in the menus (once per press, no repeat)
 parse_chain=include("lib/parse_chain")
@@ -144,14 +141,6 @@ function init2()
   screen_ind=2
   show_message("zyxdrasil ready.",2)
   osc.event=osc_received
-  -- the helper programs: on a norns all of them; on another computer only those that run there
-  -- (lib/installer.lua), and what's missing is off
-  local off=installer_.find_helpers()
-  if #off>0 then
-    show_message("ready. off: "..table.concat(off,", "),5)
-    print("zyxdrasil: not on a norns, so these are off: "..table.concat(off,", "))
-    print(installer_.HINTS)
-  end
   -- make the default pages
   os.execute("mkdir -p ".._path.data.."zyxdrasil/meta")
   os.execute("mkdir -p "..projectfile_.folder())
@@ -162,15 +151,15 @@ function init2()
   for _,d in ipairs({"dats","cursors","pngs"}) do
     os.execute("mkdir -p ".._path.data.."zyxdrasil/"..d)
   end
-  local q,lib=installer_.q,installer_.lib()
-  if helpers.oscnotify then
-    os.execute("bash "..q(lib.."oscnotify/run.sh").." "..q(_path.code.."zyxdrasil/").." "..q(_path.data.."zyxdrasil/pages/").." &")
-  end
-  if helpers.oscconnect then
-    os.execute("bash "..q(lib.."oscconnect/run.sh").." &")
-  end
-  if helpers.osccpu then
-    os.execute("bash "..q(lib.."osccpu/run.sh").." &")
+  os.execute(_path.code.."zyxdrasil/lib/oscnotify/run.sh &")
+  os.execute(_path.code.."zyxdrasil/lib/oscconnect/run.sh &")
+  os.execute(_path.code.."zyxdrasil/lib/osccpu/run.sh &")
+
+  -- choose audiowaveform binary
+  audiowaveform="audiowaveform"
+  local foo=util.os_capture(audiowaveform.." --help")
+  if not string.find(foo,"Options") then
+    audiowaveform="/home/we/dust/code/zyxdrasil/lib/audiowaveform"
   end
 
   -- get the mx.samples availability
