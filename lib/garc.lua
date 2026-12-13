@@ -55,18 +55,6 @@ local function assigned(t,n)
   return a
 end
 
--- the field's live value as 0-1 of the knob's range
-local function position(t,a)
-  local v=t.v~=nil and t.v[a.field] or nil
-  if v==nil then
-    v=t:val(a.field)
-  end
-  if type(v)~="number" then
-    return 0
-  end
-  return util.clamp((v-a.min)/(a.max-a.min),0,1)
-end
-
 function GArc:delta(n,d)
   if n<1 or n>RINGS then
     return
@@ -79,7 +67,7 @@ function GArc:delta(n,d)
   if a==nil then
     return
   end
-  local live=position(t,a)
+  local live=t:knob_position(n)
   local tg=self.target[n]
   -- start from the live value, unless turning has got there already (the knob's step is coarser)
   if tg==nil or tg.track~=t or tg.field~=a.field or math.abs(tg.x-live)>0.011 then
@@ -157,7 +145,7 @@ function GArc:levels()
       end
     end
     if a~=nil then
-      local fill=util.round(position(t,a)*(SPAN-1))
+      local fill=util.round(t:knob_position(n)*(SPAN-1))
       for k=0,fill do
         lv[n][(FIRST-1+k)%LEDS+1]=k==fill and 15 or 7+bright
       end

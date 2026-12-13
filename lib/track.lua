@@ -1113,6 +1113,28 @@ function track:apply_knob(k)
   end
 end
 
+-- knob k's field as 0-1 of the knob's range: the live value, which a pattern start, an instrument
+-- or an edit moves too (the arc's rings, MIDI feedback). nil when the knob does nothing: none set,
+-- or a field this instrument doesn't use.
+function track:knob_position(k)
+  local a=self:knob_assign(k)
+  if a==nil or a.field==nil or a.min==nil or a.max==nil or a.max==a.min then
+    return nil
+  end
+  local get=function(field) return self:val(field) end
+  if schema.unused(self.v_type,get,a.field) then
+    return nil
+  end
+  local v=self.v~=nil and self.v[a.field] or nil
+  if v==nil then
+    v=self:val(a.field)
+  end
+  if type(v)~="number" then
+    return 0
+  end
+  return util.clamp((v-a.min)/(a.max-a.min),0,1)
+end
+
 -- scale ----------------------------------------------------------------------
 
 function track:scale_build()

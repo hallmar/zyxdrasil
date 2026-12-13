@@ -69,3 +69,8 @@
   (one turn = whole range, from the live value). Press shows what it controls ("T3 K2 cutoff: 1.2 kHz");
   held, it follows the turning. Ring = live value, 7 to 5 o'clock; dotted ring = the knob does nothing.
   Check on hardware: TURN (deltas per turn) and whether the arc has push buttons.
+
+- DONE: MIDI feedback (Project settings, CTRL+U; saved with the project; lib/midifb.lua). Knob 1-4 params
+  mapped in PARAMS > MAP send their live value back on the mapping's device/channel/CC: after pattern
+  starts, instrument loads, arc turns, norns edits. Not while the controller itself turns the knob.
+  Mappings with norns's own echo on are skipped. LFOs are not sent (they run in the engine).
