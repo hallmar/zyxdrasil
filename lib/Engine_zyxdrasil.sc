@@ -1142,7 +1142,9 @@ Engine_zyxdrasil : CroneEngine {
                 attack=0.005,decay=0.3,sustain=0.4,release=0.1,pan=0;
             var freq,env,snd,cut,r;
             freq=XLine.kr(lasthz,hz,glide+0.001)*Lag.kr(bend,0.01).midiratio;
-            env=EnvGen.kr(Env.adsr(attack,decay,sustain,release),gate*ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)),doneAction:2);
+            // open for duration seconds; open from the first sample, or Done fires at once and frees the voice
+            env=EnvGen.kr(Env.adsr(attack,decay,sustain,release),gate*(Sweep.kr<duration));
+            FreeSelf.kr(TDelay.kr(Done.kr(env),0.03)); // after the limiter's lookahead (freed at once: a click)
             snd=(Saw.ar(freq)*Lag.kr(saw,0.01))
                 +(Pulse.ar(freq,Lag.kr(pw,0.01).clip(0.05,0.5))*Lag.kr(pulse,0.01))
                 +(Select.ar(subtype.clip(0,2),[Pulse.ar(freq*0.5,0.5),Pulse.ar(freq*0.25,0.5),Pulse.ar(freq*0.25,0.25)])*Lag.kr(sub,0.01))
@@ -1171,20 +1173,26 @@ Engine_zyxdrasil : CroneEngine {
 
         // thrir: a TB-303-style mono bass (lib/track.lua play_fn[TYPE_THRIR]). A saw or square into a
         // 4-pole ladder filter (MoogFF). The filter envelope starts with the note and decays; env mod
-        // sets how far it opens (up to +60 semitones over cutoff, a note). accent (0/1, the note's) by
-        // acclevel (the instrument's, live): louder, the envelope opens further and decays faster.
+        // sets how far it opens (up to +60 semitones over cutoff, a note). decay also shapes the volume:
+        // the note fades towards silence over it (a short decay plucks), and fades out over 12 ms when
+        // its gate closes. accent (0/1, the note's) by acclevel (the instrument's, live): louder, the
+        // filter opens further, and both envelopes decay faster.
+        // The voice is freed 30 ms after its envelope ends, so the limiter's lookahead plays out
+        // (freed at once, its last few ms were cut off: a click).
         // The gate stays open for "duration" seconds after the last
         // t_hold: a slide (thrir_note_on) sets a new hz, which glides there over slidetime, and t_hold
         // keeps the gate open for the new note's duration, so neither envelope starts again.
         SynthDef("thrir",{
             arg hz=110,slidetime=0.06,amp=1,wave=0,cutoff=48,res=0.6,envmod=0.5,decay=0.3,accent=0,
                 acclevel=0.5,drive=0,duration=1,pan=0,gate=1;
-            var freq,open,env,fenv,acc,snd,cut,r;
+            var freq,open,env,fenv,acc,dec,snd,cut,r;
             freq=Lag.kr(hz,slidetime);
             open=gate*(Sweep.kr(\t_hold.tr(0))<duration);
-            env=EnvGen.ar(Env.adsr(0.003,1.2,0.7,0.012),open,doneAction:2);
             acc=Lag.kr(accent*acclevel,0.005);
-            fenv=EnvGen.kr(Env.perc(0.002,decay*(1-(acc*0.5)),1,-4));
+            dec=decay*(1-(acc*0.5));
+            env=EnvGen.ar(Env.adsr(0.003,dec,0,0.012,1,-4),open);
+            FreeSelf.kr(TDelay.kr(Done.kr(env),0.03));
+            fenv=EnvGen.kr(Env.perc(0.002,dec,1,-4));
             snd=Select.ar(wave.round.clip(0,1),[Saw.ar(freq),Pulse.ar(freq,0.5)])*0.5;
             cut=(Lag.kr(cutoff,0.01)+(fenv*((Lag.kr(envmod,0.01)*60)+(acc*24)))).clip(12,130).midicps.min(18000);
             r=Lag.kr(res,0.01);

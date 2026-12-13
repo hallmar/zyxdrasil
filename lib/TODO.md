@@ -81,3 +81,7 @@
   into a ladder filter, env mod, decay, accent level, slide, slide time, drive. Per note, like the 303's
   step switches: M<slide>:<accent>, each 0/1 (M1:1 both, M1 slide, M0:1 accent). Slide glides in from the
   note before (no new envelopes); accent uses the instrument's accent level. Needs SYSTEM > RESTART.
+- DONE: thrir's decay shapes the volume too (a short decay plucks; accent shortens it); a note fades out
+  over 12 ms when its step ends. thrir and einradda clicked at the end of every note (the voice was freed
+  before the limiter's 5 ms lookahead had played out): they are freed 30 ms after their envelope ends.
+  Needs SYSTEM > RESTART.
