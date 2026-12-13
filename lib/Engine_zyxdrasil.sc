@@ -1171,18 +1171,19 @@ Engine_zyxdrasil : CroneEngine {
 
         // thrir: a TB-303-style mono bass (lib/track.lua play_fn[TYPE_THRIR]). A saw or square into a
         // 4-pole ladder filter (MoogFF). The filter envelope starts with the note and decays; env mod
-        // sets how far it opens (up to +60 semitones over cutoff, a note). accent: louder, the envelope
-        // opens further and decays faster. The gate stays open for "duration" seconds after the last
+        // sets how far it opens (up to +60 semitones over cutoff, a note). accent (0/1, the note's) by
+        // acclevel (the instrument's, live): louder, the envelope opens further and decays faster.
+        // The gate stays open for "duration" seconds after the last
         // t_hold: a slide (thrir_note_on) sets a new hz, which glides there over slidetime, and t_hold
         // keeps the gate open for the new note's duration, so neither envelope starts again.
         SynthDef("thrir",{
             arg hz=110,slidetime=0.06,amp=1,wave=0,cutoff=48,res=0.6,envmod=0.5,decay=0.3,accent=0,
-                drive=0,duration=1,pan=0,gate=1;
+                acclevel=0.5,drive=0,duration=1,pan=0,gate=1;
             var freq,open,env,fenv,acc,snd,cut,r;
             freq=Lag.kr(hz,slidetime);
             open=gate*(Sweep.kr(\t_hold.tr(0))<duration);
             env=EnvGen.ar(Env.adsr(0.003,1.2,0.7,0.012),open,doneAction:2);
-            acc=Lag.kr(accent,0.005);
+            acc=Lag.kr(accent*acclevel,0.005);
             fenv=EnvGen.kr(Env.perc(0.002,decay*(1-(acc*0.5)),1,-4));
             snd=Select.ar(wave.round.clip(0,1),[Saw.ar(freq),Pulse.ar(freq,0.5)])*0.5;
             cut=(Lag.kr(cutoff,0.01)+(fenv*((Lag.kr(envmod,0.01)*60)+(acc*24)))).clip(12,130).midicps.min(18000);
@@ -2495,13 +2496,13 @@ Engine_zyxdrasil : CroneEngine {
         // the track's thrir voice still sounding: that voice glides to the new note instead (no new
         // envelopes), and is now the new note's for engine.note_off. Its voice is kept under id++"thrir",
         // so a track that changed type never slides into another type's voice.
-        this.addCommand("thrir_note_on","sfffffffffffffffffffs",{ arg msg;
+        this.addCommand("thrir_note_on","sffffffffffffffffffffs",{ arg msg;
             var id=msg[1].asString;
             var note=msg[2], lastnote=msg[3], db=msg[4], slide=msg[5], slidetime=msg[6], wave=msg[7];
-            var cutoff=msg[8], res=msg[9], envmod=msg[10], decay=msg[11], accent=msg[12], drive=msg[13];
-            var duration=msg[14], pan=msg[15], compressible=msg[16], compressing=msg[17];
-            var sendReverb=msg[18], sendDelay=msg[19], vol=msg[20];
-            var locked=this.lockSet(msg[21]);
+            var cutoff=msg[8], res=msg[9], envmod=msg[10], decay=msg[11], accent=msg[12], acclevel=msg[13];
+            var drive=msg[14], duration=msg[15], pan=msg[16], compressible=msg[17], compressing=msg[18];
+            var sendReverb=msg[19], sendDelay=msg[20], vol=msg[21];
+            var locked=this.lockSet(msg[22]);
             var key=id++"thrir";
             var old=syns.at(key);
             var syn;
@@ -2519,7 +2520,8 @@ Engine_zyxdrasil : CroneEngine {
                 this.lfoTrig(id);
                 syn=Synth.new("thrir",this.withLfo(id,[
                     hz: note.midicps, slidetime: slidetime, amp: db.dbamp, wave: wave,
-                    cutoff: cutoff, res: res, envmod: envmod, decay: decay, accent: accent, drive: drive,
+                    cutoff: cutoff, res: res, envmod: envmod, decay: decay, accent: accent, acclevel: acclevel,
+                    drive: drive,
                     duration: duration, pan: pan,
                     out: buses.at("busCompressible"), outsc: buses.at("busCompressing"),
                     outnsc: buses.at("busNotCompressible"), outreverb: buses.at("busReverb"),

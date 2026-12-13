@@ -78,5 +78,6 @@
 - DONE: instrument types reordered (Schema.type_order): mx.synths, einradda, thrir, zassersby, infinite pad,
   mx.samples, oilcan, trom, drum, melodic, midi, crow, jf. Type numbers unchanged, so projects still load.
 - DONE: thrir (type 13, was wsyn; old wsyn instruments load as thrir): a TB-303-style mono bass. Saw/square
-  into a ladder filter, env mod, decay, accent, slide, drive. Per note: N1 slide in from the note before
-  (no new envelopes), T slide time (ms), M accent (0-100). Needs SYSTEM > RESTART after pulling.
+  into a ladder filter, env mod, decay, accent level, slide, slide time, drive. Per note, like the 303's
+  step switches: M<slide>:<accent>, each 0/1 (M1:1 both, M1 slide, M0:1 accent). Slide glides in from the
+  note before (no new envelopes); accent uses the instrument's accent level. Needs SYSTEM > RESTART.

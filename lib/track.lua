@@ -63,7 +63,7 @@ local LIVE={
   -- thrir: decay is read when a note starts (a slide keeps the envelope it has)
   [TYPE_THRIR]=with_compression(with_common{
     filter=arg_fn("cutoff"), -- as a note: the filter envelope adds semitones to it
-    thrir_res=arg_fn("res"),thrir_envmod=arg_fn("envmod"),thrir_accent=arg_fn("accent"),
+    thrir_res=arg_fn("res"),thrir_envmod=arg_fn("envmod"),thrir_accent=arg_fn("acclevel"),
     thrir_wave=arg_fn("wave",function(v) return v-1 end),drive=arg_fn("drive"),
   }),
   [TYPE_TROM]=with_compression(with_common{
@@ -403,9 +403,10 @@ function track:init()
     end,
   }
 
-  -- thrir: a TB-303-style mono bass. slide (N1 on a note, or the instrument's slide): the note glides
-  -- in from the one before over the slide time (T), without starting the envelopes again, as long
-  -- as that one still sounds. accent (M, 0-100): louder, with a brighter, snappier filter envelope.
+  -- thrir: a TB-303-style mono bass. M<slide>:<accent> on a note (M1:1, M1, M0:1), like the 303's
+  -- step switches. slide (or the instrument's slide): the note glides in from the one before over
+  -- the slide time, without starting the envelopes again, as long as that one still sounds.
+  -- accent: louder, with a brighter, snappier filter envelope, by the accent level.
   self.play_fn[TYPE_THRIR]={
     note_off=function(d)
       engine.note_off(self.id,d.note_to_emit+self:pitch())
@@ -419,7 +420,7 @@ function track:init()
       duration=duration>0 and duration or d.duration_scaled
       self.held_notes[math.floor(note)]=true
       engine.thrir_note_on(self.id,note,self.last_note,(mods.v or 0),V("thrir_slide"),V("thrir_slidetime")/1000,
-        V("thrir_wave")-1,V("filter"),V("thrir_res"),V("thrir_envmod"),V("thrir_decay")/1000,V("thrir_accent"),
+        V("thrir_wave")-1,V("filter"),V("thrir_res"),V("thrir_envmod"),V("thrir_decay")/1000,V("thrir_acc"),V("thrir_accent"),
         V("drive"),duration,V("pan"),V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),
         self:vol(),self.locked)
       self.last_note=note
@@ -652,7 +653,11 @@ function track:begin_note(mods)
   local over=nil
   for letter,x in pairs(mods) do
     if schema.shortcodes[letter]~=nil then
-      local ok,targets=pcall(schema.shortcode,self.v_type,letter,tonumber(x))
+      local v=tonumber(x)
+      if v==nil and schema.takes_text(self.v_type,letter) then
+        v=tostring(x) -- read whole (thrir's M1:1)
+      end
+      local ok,targets=pcall(schema.shortcode,self.v_type,letter,v)
       if ok and targets~=nil then
         for _,t in ipairs(targets) do
           over=over or {}
@@ -1516,6 +1521,8 @@ function track:play_step(t)
         -- A note can have several, as a list.
         mods.m=mods.m or {}
         table.insert(mods.m,tostring(vvv[2]))
+      elseif schema.takes_text(self.v_type,vvv[1]) then
+        mods[vvv[1]]=vvv[2] -- read whole: thrir's M<slide>:<accent> isn't a random range
       else
         mods[vvv[1]]=tli.numdashcomr(vvv[2]) or vvv[2]
       end

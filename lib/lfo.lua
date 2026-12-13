@@ -63,7 +63,7 @@ Lfo.targets={
   },
   -- decay is read when a note starts: an LFO on it sets each note's
   [TYPE_THRIR]=common{
-    filter=lin("cutoff"),thrir_res=lin("res"),thrir_envmod=lin("envmod"),thrir_accent=lin("accent"),
+    filter=lin("cutoff"),thrir_res=lin("res"),thrir_envmod=lin("envmod"),thrir_accent=lin("acclevel"),
     drive=lin("drive"),thrir_decay=ms("decay"),
   },
   -- decay and sweep speed are read when a hit starts: an LFO on them sets each hit's

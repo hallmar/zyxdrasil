@@ -101,13 +101,15 @@ Schema.fields={
   trom_lfo_speed={label="lfo speed",min=0.4,max=50,step=0.1,default=6,exp=true,fmt=function(v) return string.format("%.1f Hz",v) end},
   trom_lfo_shape={label="lfo shape",kind="option",options={"triangle","square"},default=1},
   trom_sh={label="s/h",kind="toggle",default=0},
-  -- thrir (a TB-303-style bass): cutoff is the shared filter field (a note). Accent and slide are
-  -- set per note with M and N (T: slide time); set on the instrument, every note gets them.
+  -- thrir (a TB-303-style bass): cutoff is the shared filter field (a note). Per note, M<slide>:<accent>
+  -- turns slide and accent on (M1:1); an accented note gets the accent level. slide on the
+  -- instrument: every note slides.
   thrir_wave={label="wave",kind="option",options={"saw","square"},default=1},
   thrir_res={label="resonance",min=0,max=1,step=0.01,default=0.6,fmt=pct},
   thrir_envmod={label="env mod",min=0,max=1,step=0.01,default=0.5,fmt=pct},
   thrir_decay={label="decay",min=30,max=3000,step=10,default=300,exp=true,fmt=ms},
-  thrir_accent={label="accent",min=0,max=1,step=0.01,default=0,fmt=pct},
+  thrir_accent={label="accent level",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  thrir_acc={label="accent",kind="toggle",default=0}, -- per note only (M<slide>:1), not on the Instrument screen
   thrir_slide={label="slide",kind="toggle",default=0},
   thrir_slidetime={label="slide time",min=10,max=1000,step=1,default=60,exp=true,fmt=ms},
   crow_type={label="outputs",kind="option",options={"1+2","3+4"},default=1},
@@ -423,22 +425,26 @@ Schema.shortcodes={
   u={default=function(x) return {{"rate",x/100}} end},
   z={default=function(x) return {{"send_reverb",x/100}} end},
   Z={default=function(x) return {{"send_delay",x/100}} end},
-  N={
-    default=function(x) return {{"glide",util.clamp(x,0,1000)}} end,
-    [TYPE_THRIR]=function(x) return {{"thrir_slide",x>0 and 1 or 0}} end, -- N1: slide in from the note before
-  },
-  -- T: tune, in cents (shortcode values are whole numbers); thrir: slide time
+  N={default=function(x) return {{"glide",util.clamp(x,0,1000)}} end},
+  -- T: tune, in cents (shortcode values are whole numbers)
   T={
-    [TYPE_THRIR]=function(x) return {{"thrir_slidetime",util.clamp(x,10,1000)}} end,
     [TYPE_MXSYNTHS]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_EINRADDA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_TROM]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
   },
-  -- M: trom's mode, 1-6 = A-F; thrir: accent
+  -- M: trom's mode, 1-6 = A-F; thrir: M<slide>:<accent>, each on above 0 (M1:1, M1 = M1:0, M:1)
   M={
     [TYPE_TROM]=function(x) return {{"trom_mode",util.clamp(math.floor(x),1,6)}} end,
-    [TYPE_THRIR]=function(x) return {{"thrir_accent",util.clamp(x,0,100)/100}} end,
+    [TYPE_THRIR]=function(x)
+      local slide,accent=x,0
+      if type(x)~="number" then
+        local a,b=tostring(x):match("^(%-?[%d%.]*):?(%-?[%d%.]*)$")
+        slide=a~=nil and tonumber(a) or 0
+        accent=b~=nil and tonumber(b) or 0
+      end
+      return {{"thrir_slide",slide>0 and 1 or 0},{"thrir_acc",accent>0 and 1 or 0}}
+    end,
   },
 }
 
@@ -468,9 +474,7 @@ Schema.shortcode_hints={
   ["N.glide"]={range="0-1000 ms"},
   ["T.bend"]={label="tune",range="-200..200",note="cents"},
   ["M.trom_mode"]={range="1-6",note="A-F"},
-  ["N.thrir_slide"]={range="0, 1",note="1: slide in from the note before"},
-  ["T.thrir_slidetime"]={range="10-1000 ms"},
-  ["M.thrir_accent"]={range="0-100",note="0 = no accent"},
+  ["M.thrir_slide"]={label="slide:accent",range="0-1:0-1",note="M1:1 both, M1 slide, M0:1 accent"},
 }
 
 -- the instrument shortcodes in the order the help page and the Instrument screen list them
@@ -502,9 +506,16 @@ function Schema.shortcode_letters(t,field)
   return letters_cache[key][field]
 end
 
+-- codes whose value is read whole, as text (thrir's M1:1): not a random list or range
+Schema.text_shortcodes={M={[TYPE_THRIR]=true}}
+function Schema.takes_text(t,letter)
+  local tx=Schema.text_shortcodes[letter]
+  return tx~=nil and tx[t]==true
+end
+
 function Schema.shortcode(t,letter,x)
   local sc=Schema.shortcodes[letter]
-  if sc==nil or type(x)~="number" then
+  if sc==nil or (type(x)~="number" and not (type(x)=="string" and Schema.takes_text(t,letter))) then
     return nil
   end
   local fn=sc[t] or sc.default
