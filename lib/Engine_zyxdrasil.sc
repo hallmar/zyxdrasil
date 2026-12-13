@@ -1172,11 +1172,11 @@ Engine_zyxdrasil : CroneEngine {
 
 
         // thrir: a TB-303-style mono bass (lib/track.lua play_fn[TYPE_THRIR]). A saw or square into a
-        // 4-pole ladder filter (MoogFF). The filter envelope starts with the note and decays; env mod
-        // sets how far it opens (up to +60 semitones over cutoff, a note). decay also shapes the volume:
-        // the note fades towards silence over it (a short decay plucks), and fades out over 12 ms when
-        // its gate closes. accent (0/1, the note's) by acclevel (the instrument's, live): louder, the
-        // filter opens further, and both envelopes decay faster.
+        // 4-pole ladder filter (MoogFF). The filter envelope starts with the note and decays over decay;
+        // env mod sets how far it opens (up to +60 semitones over cutoff, a note). Like the 303, the
+        // volume holds while the gate is open (a slide chain stays loud) and fades out over 12 ms when
+        // it closes. accent (0/1, the note's) by acclevel (the instrument's, live): louder, the filter
+        // opens further and decays faster.
         // The voice is freed 30 ms after its envelope ends, so the limiter's lookahead plays out
         // (freed at once, its last few ms were cut off: a click).
         // The gate stays open for "duration" seconds after the last
@@ -1190,7 +1190,7 @@ Engine_zyxdrasil : CroneEngine {
             open=gate*(Sweep.kr(\t_hold.tr(0))<duration);
             acc=Lag.kr(accent*acclevel,0.005);
             dec=decay*(1-(acc*0.5));
-            env=EnvGen.ar(Env.adsr(0.003,dec,0,0.012,1,-4),open);
+            env=EnvGen.ar(Env.asr(0.003,1,0.012),open);
             FreeSelf.kr(TDelay.kr(Done.kr(env),0.03));
             fenv=EnvGen.kr(Env.perc(0.002,dec,1,-4));
             snd=Select.ar(wave.round.clip(0,1),[Saw.ar(freq),Pulse.ar(freq,0.5)])*0.5;
@@ -2502,7 +2502,8 @@ Engine_zyxdrasil : CroneEngine {
 
         // thrir (lib/track.lua play_fn[TYPE_THRIR]). Mono: a new note cuts the one before. slide > 0 and
         // the track's thrir voice still sounding: that voice glides to the new note instead (no new
-        // envelopes), and is now the new note's for engine.note_off. Its voice is kept under id++"thrir",
+        // envelopes), and is now the new note's for engine.note_off. The track holds the note before a
+        // slide until it comes (track:thrir_slide_gap), so the voice is still open then. Its voice is kept under id++"thrir",
         // so a track that changed type never slides into another type's voice.
         this.addCommand("thrir_note_on","sffffffffffffffffffffs",{ arg msg;
             var id=msg[1].asString;

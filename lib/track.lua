@@ -418,6 +418,12 @@ function track:init()
       end
       local duration=V("gate_note")/24*clock.get_beat_sec()
       duration=duration>0 and duration or d.duration_scaled
+      -- the next note slides into this one: held until it comes (and 30 ms more, so the gate is still
+      -- open when it does), whatever the hold
+      local gap=self:thrir_slide_gap(d,self.step_ptn)
+      if gap~=nil then
+        duration=math.max(duration,gap/24*clock.get_beat_sec()+0.03)
+      end
       self.held_notes[math.floor(note)]=true
       engine.thrir_note_on(self.id,note,self.last_note,(mods.v or 0),V("thrir_slide"),V("thrir_slidetime")/1000,
         V("thrir_wave")-1,V("filter"),V("thrir_res"),V("thrir_envmod"),V("thrir_decay")/1000,V("thrir_acc"),V("thrir_accent"),
@@ -1446,7 +1452,7 @@ function track:emit()
     for _,w in ipairs(waiting) do
       w.left=w.left-1
       if w.left<=0 then
-        self:play_step(w.t)
+        self:play_step(w.t,w.ptn)
       else
         table.insert(self.swing_wait,w)
       end
@@ -1502,16 +1508,55 @@ function track:emit()
       do return end
     end
     local wait=swing_delay(at)
+    -- the pattern the step is from, for a look ahead (thrir's slides); none in a beat repeat
+    local from=br==nil and ptn or nil
     if wait>0 then
-      table.insert(self.swing_wait,{left=wait,t=t})
+      table.insert(self.swing_wait,{left=wait,t=t,ptn=from})
     else
-      self:play_step(t)
+      self:play_step(t,from)
     end
   end
 end
 
--- the notes of one step of a pattern (ptn.track[i]): shortcodes, scale, mute, probability
-function track:play_step(t)
+-- thrir: the track's next note in the pattern, right after note d (no rest between). If it slides (its
+-- M<slide>, or the instrument's slide), the pulses until it plays (with swing); otherwise nil. The pattern
+-- wraps: it usually loops (another pattern next, or the note skipped by q: the held note just ends there).
+function track:thrir_slide_gap(d,ptn)
+  if ptn==nil or ptn.track==nil or ptn.tli==nil or d.start==nil or d.duration==nil then
+    return nil
+  end
+  local n=ptn.tli.pulses
+  if n==nil or n<=0 or d.duration<=0 then
+    return nil
+  end
+  local j=(d.start-1+d.duration)%n+1
+  local slides=false
+  for _,e in ipairs(ptn.track[j] or {}) do
+    if e.m~=nil then
+      local slide=self.v.thrir_slide or 0 -- the instrument's (not this note's overrides)
+      for _,mod in ipairs(e.mods or {}) do
+        if mod[1]=="M" then
+          local sc=schema.shortcode(TYPE_THRIR,"M",mod[2])
+          if sc~=nil then
+            slide=sc[1][2]
+          end
+        end
+      end
+      if slide>0 then
+        slides=true
+      end
+    end
+  end
+  if not slides then
+    return nil
+  end
+  return d.duration+swing_delay(j)-swing_delay(d.start)
+end
+
+-- the notes of one step of a pattern (ptn.track[i]): shortcodes, scale, mute, probability.
+-- ptn: the pattern they're from (nil in a beat repeat), for a look ahead (track:thrir_slide_gap)
+function track:play_step(t,ptn)
+  self.step_ptn=ptn
   for _,d in ipairs(t) do
     -- the note's shortcodes, by letter. They apply to this note only (track:begin_note).
     local mods={}
