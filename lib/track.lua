@@ -60,6 +60,12 @@ local LIVE={
     ein_sub=arg_fn("sub"),ein_sub_type=arg_fn("subtype",function(v) return v-1 end),ein_noise=arg_fn("noise"),
     drive=arg_fn("drive"),bend=arg_fn("bend"),
   })),
+  -- thrir: decay is read when a note starts (a slide keeps the envelope it has)
+  [TYPE_THRIR]=with_compression(with_common{
+    filter=arg_fn("cutoff"), -- as a note: the filter envelope adds semitones to it
+    thrir_res=arg_fn("res"),thrir_envmod=arg_fn("envmod"),thrir_accent=arg_fn("accent"),
+    thrir_wave=arg_fn("wave",function(v) return v-1 end),drive=arg_fn("drive"),
+  }),
   [TYPE_TROM]=with_compression(with_common{
     trom_mode=arg_fn("mode",function(v) return v-1 end),
     trom_width=arg_fn("width"),trom_sweep=arg_fn("sweep"),
@@ -397,6 +403,29 @@ function track:init()
     end,
   }
 
+  -- thrir: a TB-303-style mono bass. slide (N1 on a note, or the instrument's slide): the note glides
+  -- in from the one before over the slide time (T), without starting the envelopes again, as long
+  -- as that one still sounds. accent (M, 0-100): louder, with a brighter, snappier filter envelope.
+  self.play_fn[TYPE_THRIR]={
+    note_off=function(d)
+      engine.note_off(self.id,d.note_to_emit+self:pitch())
+    end,
+    note_on=function(d,mods)
+      local note=d.note_to_emit+self:pitch()
+      if self.last_note==0 then
+        self.last_note=note
+      end
+      local duration=V("gate_note")/24*clock.get_beat_sec()
+      duration=duration>0 and duration or d.duration_scaled
+      self.held_notes[math.floor(note)]=true
+      engine.thrir_note_on(self.id,note,self.last_note,(mods.v or 0),V("thrir_slide"),V("thrir_slidetime")/1000,
+        V("thrir_wave")-1,V("filter"),V("thrir_res"),V("thrir_envmod"),V("thrir_decay")/1000,V("thrir_accent"),
+        V("drive"),duration,V("pan"),V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),
+        self:vol(),self.locked)
+      self.last_note=note
+    end,
+  }
+
   -- trom: one hit at the note's pitch. It ends by itself (decay), so it isn't a held note.
   -- v (dB) is how hard the hit is: its level, and in mode D its pitch drop (v0 = 0.75, v6 = full).
   self.play_fn[TYPE_TROM]={
@@ -523,16 +552,6 @@ function track:init()
     end,
   }
 
-  -- wsyn
-  self.play_fn[TYPE_WSYN]={
-    note_on=function(d,mods)
-      local level=util.linlin(-48,12,0,10,self:db()+(mods.v or 0))
-      local note=(d.note_to_emit+self:pitch()-48)
-      if level>0 then
-        crow.ii.wsyn.play_note(note/12,level)
-      end
-    end,
-  }
 
   -- midi device
   self.play_fn[TYPE_MIDI]={
@@ -918,8 +937,6 @@ function track:apply_instrument(inst)
   if self.v_type~=old_type then
     if self.v_type==TYPE_JF then
       crow.ii.jf.mode(1)
-    elseif self.v_type==TYPE_WSYN then
-      crow.ii.wsyn.ar_mode(1)
     end
   end
   for k=1,KNOB_COUNT do

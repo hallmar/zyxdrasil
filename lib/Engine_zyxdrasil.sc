@@ -1169,6 +1169,42 @@ Engine_zyxdrasil : CroneEngine {
         }).add;
 
 
+        // thrir: a TB-303-style mono bass (lib/track.lua play_fn[TYPE_THRIR]). A saw or square into a
+        // 4-pole ladder filter (MoogFF). The filter envelope starts with the note and decays; env mod
+        // sets how far it opens (up to +60 semitones over cutoff, a note). accent: louder, the envelope
+        // opens further and decays faster. The gate stays open for "duration" seconds after the last
+        // t_hold: a slide (thrir_note_on) sets a new hz, which glides there over slidetime, and t_hold
+        // keeps the gate open for the new note's duration, so neither envelope starts again.
+        SynthDef("thrir",{
+            arg hz=110,slidetime=0.06,amp=1,wave=0,cutoff=48,res=0.6,envmod=0.5,decay=0.3,accent=0,
+                drive=0,duration=1,pan=0,gate=1;
+            var freq,open,env,fenv,acc,snd,cut,r;
+            freq=Lag.kr(hz,slidetime);
+            open=gate*(Sweep.kr(\t_hold.tr(0))<duration);
+            env=EnvGen.ar(Env.adsr(0.003,1.2,0.7,0.012),open,doneAction:2);
+            acc=Lag.kr(accent,0.005);
+            fenv=EnvGen.kr(Env.perc(0.002,decay*(1-(acc*0.5)),1,-4));
+            snd=Select.ar(wave.round.clip(0,1),[Saw.ar(freq),Pulse.ar(freq,0.5)])*0.5;
+            cut=(Lag.kr(cutoff,0.01)+(fenv*((Lag.kr(envmod,0.01)*60)+(acc*24)))).clip(12,130).midicps.min(18000);
+            r=Lag.kr(res,0.01);
+            snd=MoogFF.ar(snd,cut,r*3.9)*(1+(r*1.5));
+            snd=SelectX.ar(Lag.kr(drive,0.01),[snd,(snd*8).tanh*0.5]);
+            snd=LeakDC.ar(snd);
+            snd=Limiter.ar(snd*env*amp*(1+(acc*0.8)),0.5,0.005);
+            snd=snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(0.012)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
+            snd=Pan2.ar(snd,Lag.kr(pan,0.01));
+            snd=snd*EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd=snd*Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);
+            Out.ar(\out.kr(0),\compressible.kr(0,0.01)*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.01)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.01))*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.01)*snd);
+            Out.ar(\outflanger.kr(0),\sendflanger.kr(0,0.05)*snd);
+            Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.01)*snd);
+        }).add;
+
+
         // trom: one channel of a Syncussion-style drum (after the Michigan Synth Works SY0.5). Two
         // triangle oscillators (the second at a fixed ratio of 2.76), noise, a 2-pole lowpass that
         // follows the note and starts "width" above it, and a decay-only envelope.
@@ -2453,6 +2489,50 @@ Engine_zyxdrasil : CroneEngine {
                 syns.put(id,syn);
             });
             nons.put(id++note.floor,syn);
+        });
+
+        // thrir (lib/track.lua play_fn[TYPE_THRIR]). Mono: a new note cuts the one before. slide > 0 and
+        // the track's thrir voice still sounding: that voice glides to the new note instead (no new
+        // envelopes), and is now the new note's for engine.note_off. Its voice is kept under id++"thrir",
+        // so a track that changed type never slides into another type's voice.
+        this.addCommand("thrir_note_on","sfffffffffffffffffffs",{ arg msg;
+            var id=msg[1].asString;
+            var note=msg[2], lastnote=msg[3], db=msg[4], slide=msg[5], slidetime=msg[6], wave=msg[7];
+            var cutoff=msg[8], res=msg[9], envmod=msg[10], decay=msg[11], accent=msg[12], drive=msg[13];
+            var duration=msg[14], pan=msg[15], compressible=msg[16], compressing=msg[17];
+            var sendReverb=msg[18], sendDelay=msg[19], vol=msg[20];
+            var locked=this.lockSet(msg[21]);
+            var key=id++"thrir";
+            var old=syns.at(key);
+            var syn;
+            if (slide>0 and: { old.notNil } and: { old.isRunning },{
+                old.set(\slidetime,slidetime,\hz,note.midicps,\duration,duration,\t_hold,1,\accent,accent);
+                nons.removeAt(id++lastnote.floor);
+                nons.put(id++note.floor,old);
+            },{
+                if (old.notNil,{
+                    if (old.isRunning,{
+                        old.set("gate_release",0.012);
+                        old.set("gate_done",1);
+                    });
+                });
+                this.lfoTrig(id);
+                syn=Synth.new("thrir",this.withLfo(id,[
+                    hz: note.midicps, slidetime: slidetime, amp: db.dbamp, wave: wave,
+                    cutoff: cutoff, res: res, envmod: envmod, decay: decay, accent: accent, drive: drive,
+                    duration: duration, pan: pan,
+                    out: buses.at("busCompressible"), outsc: buses.at("busCompressing"),
+                    outnsc: buses.at("busNotCompressible"), outreverb: buses.at("busReverb"),
+                    outflanger: buses.at("busFlanger"), outdelay: buses.at("busDelay"),
+                    compressible: compressible, compressing: compressing,
+                    sendreverb: sendReverb, senddelay: sendDelay,
+                    outtrack: buses.at("bus"++id), vol: vol,
+                ],locked),syns.at("reverb"),\addBefore);
+                NodeWatcher.register(syn);
+                syns.put(key,syn);
+                this.addVoice(id,syn,locked);
+                nons.put(id++note.floor,syn);
+            });
         });
 
         // trom: one hit. mono release > 0 cuts the hit before (the hardware is one voice).

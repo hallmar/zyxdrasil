@@ -16,7 +16,7 @@ TYPE_DRUM=9
 TYPE_CROW=10
 TYPE_MIDI=11
 TYPE_JF=12
-TYPE_WSYN=13
+TYPE_THRIR=13 -- a TB-303-style mono bass (was wsyn, dropped; old wsyn saves load as it)
 
 OILCAN_NUM_TIMBERS=7
 
@@ -101,6 +101,15 @@ Schema.fields={
   trom_lfo_speed={label="lfo speed",min=0.4,max=50,step=0.1,default=6,exp=true,fmt=function(v) return string.format("%.1f Hz",v) end},
   trom_lfo_shape={label="lfo shape",kind="option",options={"triangle","square"},default=1},
   trom_sh={label="s/h",kind="toggle",default=0},
+  -- thrir (a TB-303-style bass): cutoff is the shared filter field (a note). Accent and slide are
+  -- set per note with M and N (T: slide time); set on the instrument, every note gets them.
+  thrir_wave={label="wave",kind="option",options={"saw","square"},default=1},
+  thrir_res={label="resonance",min=0,max=1,step=0.01,default=0.6,fmt=pct},
+  thrir_envmod={label="env mod",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  thrir_decay={label="decay",min=30,max=3000,step=10,default=300,exp=true,fmt=ms},
+  thrir_accent={label="accent",min=0,max=1,step=0.01,default=0,fmt=pct},
+  thrir_slide={label="slide",kind="toggle",default=0},
+  thrir_slidetime={label="slide time",min=10,max=1000,step=1,default=60,exp=true,fmt=ms},
   crow_type={label="outputs",kind="option",options={"1+2","3+4"},default=1},
   crow_gate={label="2nd output",kind="option",options={"envelope","gate"},default=2},
   crow_sustain={label="sustain",min=0,max=10,step=0.1,default=10,fmt=function(v) return string.format("%.1f V",v) end},
@@ -148,9 +157,11 @@ Schema.types={
   [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
   [TYPE_MIDI]={name="midi",fields={"volume","midi_dev","midi_ch","gate_note","midi_cc_enable","midi_cc_number","midi_cc"},knobs={"midi_cc"}},
   [TYPE_JF]={name="jf",fields={"volume"},knobs={}},
-  [TYPE_WSYN]={name="wsyn",fields={"volume"},knobs={}},
+  -- mono; filter: a fairly closed cutoff, so env mod is heard
+  [TYPE_THRIR]={name="thrir",fields={"volume","thrir_wave","filter","thrir_res","thrir_envmod","thrir_decay","thrir_accent","thrir_slide","thrir_slidetime","drive","gate_note","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","thrir_res","thrir_envmod","thrir_decay"},defaults={filter=48}},
 }
-Schema.type_order={TYPE_MXSYNTHS,TYPE_INFINITEPAD,TYPE_ZASSERSBY,TYPE_EINRADDA,TYPE_TROM,TYPE_OILCAN,TYPE_MELODIC,TYPE_MXSAMPLES,TYPE_DRUM,TYPE_CROW,TYPE_MIDI,TYPE_JF,TYPE_WSYN}
+-- the order the Instrument screen cycles through: synths, then samples and percussion, then external
+Schema.type_order={TYPE_MXSYNTHS,TYPE_EINRADDA,TYPE_THRIR,TYPE_ZASSERSBY,TYPE_INFINITEPAD,TYPE_MXSAMPLES,TYPE_OILCAN,TYPE_TROM,TYPE_DRUM,TYPE_MELODIC,TYPE_MIDI,TYPE_CROW,TYPE_JF}
 
 -- what mod 1-4 do in each mx.synths synth (the Instrument screen, knobs, LFO page and help show these
 -- names); false: the synth doesn't use it
@@ -412,17 +423,22 @@ Schema.shortcodes={
   u={default=function(x) return {{"rate",x/100}} end},
   z={default=function(x) return {{"send_reverb",x/100}} end},
   Z={default=function(x) return {{"send_delay",x/100}} end},
-  N={default=function(x) return {{"glide",util.clamp(x,0,1000)}} end},
-  -- T: tune, in cents (shortcode values are whole numbers)
+  N={
+    default=function(x) return {{"glide",util.clamp(x,0,1000)}} end,
+    [TYPE_THRIR]=function(x) return {{"thrir_slide",x>0 and 1 or 0}} end, -- N1: slide in from the note before
+  },
+  -- T: tune, in cents (shortcode values are whole numbers); thrir: slide time
   T={
+    [TYPE_THRIR]=function(x) return {{"thrir_slidetime",util.clamp(x,10,1000)}} end,
     [TYPE_MXSYNTHS]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_EINRADDA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_TROM]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
   },
-  -- M: trom's mode, 1-6 = A-F
+  -- M: trom's mode, 1-6 = A-F; thrir: accent
   M={
     [TYPE_TROM]=function(x) return {{"trom_mode",util.clamp(math.floor(x),1,6)}} end,
+    [TYPE_THRIR]=function(x) return {{"thrir_accent",util.clamp(x,0,100)/100}} end,
   },
 }
 
@@ -452,6 +468,9 @@ Schema.shortcode_hints={
   ["N.glide"]={range="0-1000 ms"},
   ["T.bend"]={label="tune",range="-200..200",note="cents"},
   ["M.trom_mode"]={range="1-6",note="A-F"},
+  ["N.thrir_slide"]={range="0, 1",note="1: slide in from the note before"},
+  ["T.thrir_slidetime"]={range="10-1000 ms"},
+  ["M.thrir_accent"]={range="0-100",note="0 = no accent"},
 }
 
 -- the instrument shortcodes in the order the help page and the Instrument screen list them
