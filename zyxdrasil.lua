@@ -76,6 +76,7 @@ end
 FOLLOW_AFTER_MAX=64 -- most plays before a follow action (follow_after)
 zyx_ready=false -- set once params are banged, so knob params don't count as "moved" at startup
 shown_sample=nil -- the sample object on screen right now (the engine watches its playhead)
+shown_clip=nil -- the last clip sample shown on its sample screen (its listen loop stops when it's left)
 -- globals
 engine.name="zyxdrasil" or nil
 
@@ -667,6 +668,12 @@ function osc_received(path,args,from)
   elseif path=="/progressbar" then
     show_message("determining onsets",2)
     show_progress(tonumber(args[2]) or 0)
+  elseif path=="progress" then
+    -- a sample voice's position (seconds) and its instrument: the sample screen's playhead
+    local id=math.floor(tonumber(args[2]) or 0)
+    if shown_sample~=nil and id>0 and shown_sample.id==id then
+      shown_sample:set_position(tonumber(args[1]) or 0)
+    end
   elseif path=="audition" then
     if file_picker~=nil then
       file_picker:set_pos(tonumber(args[1]) or 0) -- the picker's preview: where it is
@@ -716,6 +723,9 @@ function stop_all()
   engine.stop_all()
   if file_picker~=nil and file_picker.is_playing then
     file_picker:audition(false)
+  end
+  if shown_clip~=nil then
+    shown_clip.auditioning=false -- the clip's listen loop was among the voices stopped
   end
   show_message("stop all")
 end
@@ -829,6 +839,11 @@ function redraw()
     return
   end
   screen.clear()
+  -- a clip's listen loop stops once its sample screen is off screen (left, another instrument, or
+  -- another screen)
+  if shown_clip~=nil and shown_clip.auditioning and not (screen_ind==5 and screens[5].mode=="sample" and instrument_.sample(screens[5]:inst())==shown_clip) then
+    shown_clip:audition(false)
+  end
   shown_sample=nil
   -- the file picker's preview stops once the picker is off screen (left, or another screen)
   if file_picker~=nil and file_picker.is_playing and not (screen_ind==5 and screens[5].mode=="files") then

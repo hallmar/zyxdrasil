@@ -34,7 +34,7 @@ end
 function Help.pattern_rows(inst)
   local rows={}
   local ty=inst~=nil and schema.types[inst.type] or nil
-  local hex=inst~=nil and (inst.type==TYPE_DRUM or inst.type==TYPE_OILCAN)
+  local hex=inst~=nil and (inst.type==TYPE_DRUM or inst.type==TYPE_OILCAN or inst.type==TYPE_CLIP)
 
   heading(rows,ty~=nil and ty.name or "no instrument")
   local has={}
@@ -110,6 +110,12 @@ function Help.pattern_rows(inst)
   elseif inst~=nil and inst.type==TYPE_OILCAN then
     item(rows,"0-6","timbre 1-7")
     item(rows,"03","timbres together")
+  elseif inst~=nil and inst.type==TYPE_CLIP then
+    note(rows,"plays from the slot launch,")
+    note(rows,"looping by itself")
+    item(rows,"0","restart the loop")
+    note(rows,"any note restarts it")
+    note(rows,"empty pattern: one bar")
   else
     item(rows,"c4 f#","note, octave")
     item(rows,"ceg","notes together")
@@ -453,16 +459,28 @@ function Help.lfo_rows()
   return rows
 end
 
--- the sample view (TAB on the Instrument screen; lib/sample.lua)
-function Help.sample_rows(melodic)
+-- the sample view (TAB on the Instrument screen; lib/sample.lua). kind: "drum", "melodic" or
+-- "clip" (true and false: melodic and drum)
+function Help.sample_rows(kind)
+  if kind==true then
+    kind="melodic"
+  elseif kind==false or kind==nil then
+    kind="drum"
+  end
+  local melodic=kind~="drum" -- markers, not slices
   local rows={}
-  heading(rows,melodic and "melodic sample" or "drum sample")
+  heading(rows,kind.." sample")
   item(rows,"CTRL+L/R","which cursor")
   item(rows,"LEFT RIGHT","move it")
   item(rows,"SHIFT+L/R","big steps")
   item(rows,"UP DOWN","zoom")
   note(rows,"or = and -")
-  item(rows,"SPACE","listen")
+  if kind=="clip" then
+    item(rows,"SPACE","loop on/off")
+    note(rows,"stops when you leave")
+  else
+    item(rows,"SPACE","listen")
+  end
   if not melodic then
     item(rows,"ENTER","split here")
     item(rows,"BACKSPACE","delete cursor")
@@ -470,6 +488,8 @@ function Help.sample_rows(melodic)
     note(rows,"as many as the slices field")
     item(rows,"CTRL+D","detect onsets")
     item(rows,"CTRL+S","save cursors")
+  elseif kind=="clip" then
+    item(rows,"ENTER","loop on/off")
   else
     item(rows,"ENTER","listen")
   end
@@ -481,11 +501,18 @@ function Help.sample_rows(melodic)
   item(rows,"E2","move cursor")
   item(rows,"E3","zoom")
   item(rows,"K2","next cursor")
-  item(rows,"K3","listen")
+  item(rows,"K3",kind=="clip" and "loop on/off" or "listen")
   if not melodic then
     item(rows,"K1+K3","detect onsets")
   end
-  if melodic then
+  if kind=="clip" then
+    heading(rows,"markers")
+    item(rows,"s","start","loop start")
+    item(rows,"e","end","loop end")
+    note(rows,"header: loop length in")
+    note(rows,"beats at the clip's bpm")
+    note(rows,"moves are heard at once")
+  elseif melodic then
     heading(rows,"markers")
     item(rows,"s","start","note starts")
     item(rows,"p","ping","loop start")

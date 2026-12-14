@@ -224,7 +224,9 @@ Engine_zyxdrasil : CroneEngine {
 
 
         bufs.put("tape",Buffer.alloc(context.server, context.server.sampleRate * 18.0, 2));
-        oscs.put("position",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("progress",msg[3],msg[3]); }, '/position'));
+        // a sample voice's play position (seconds) and the instrument it plays (its watch arg): the
+        // sample screen draws the playhead of its own instrument only
+        oscs.put("position",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("progress",msg[3],msg[4]); }, '/position'));
         oscs.put("audition",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("audition",msg[3],msg[3]); }, '/audition'));
         oscs.put("amplitude",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("amplitude",
                 msg[3],msg[4],
@@ -1412,7 +1414,7 @@ Engine_zyxdrasil : CroneEngine {
             snd=Pan2.ar(snd[0],1.neg+(2*pan))+Pan2.ar(snd[1],1+(2*pan));
             snd=Balance2.ar(snd[0],snd[1],pan);
 
-            SendReply.kr(Impulse.kr(10)*watch,'/position',[pos / BufFrames.ir(buf) * BufDur.ir(buf)]);
+            SendReply.kr(Impulse.kr(10)*(watch>0),'/position',[pos / BufFrames.ir(buf) * BufDur.ir(buf),watch]);
 
             snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
             snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
@@ -1692,7 +1694,7 @@ Engine_zyxdrasil : CroneEngine {
                 end: BufFrames.ir(buf),
             ) + (pos / BufDur.ir(buf) * BufFrames.ir(buf))).wrap(0,BufFrames.ir(buf));
             pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05); // live values glide
-            SendReply.kr(Impulse.kr(10)*send_pos,'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf)]);
+            SendReply.kr(Impulse.kr(10)*(send_pos>0),'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf),send_pos]);
             snd = BufRd.ar(ch,buf,snd_pos,interpolation:4);
             snd = snd * Env.asr(attack, 1, release).ar(Done.freeSelf, gate * ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)) );
             snd=Pan2.ar(snd,0.0);
@@ -1739,7 +1741,7 @@ Engine_zyxdrasil : CroneEngine {
                 end: BufFrames.ir(buf),
             ) + (pos / BufDur.ir(buf) * BufFrames.ir(buf))).wrap(0,BufFrames.ir(buf));
             pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05); // live values glide
-            SendReply.kr(Impulse.kr(10)*send_pos,'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf)]);
+            SendReply.kr(Impulse.kr(10)*(send_pos>0),'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf),send_pos]);
             snd = WarpZ.ar(ch,buf,snd_pos/BufFrames.ir(buf),windowSize:0.25,overlaps:8,interp:4);
             snd = snd * Env.asr(attack, 1, release).ar(Done.freeSelf, gate * ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)) );
             snd=Pan2.ar(snd,0.0);
@@ -1763,6 +1765,44 @@ Engine_zyxdrasil : CroneEngine {
             snd = RLPF.ar(snd,Lag.kr(filter),0.707) * amp;
 
             snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outflanger.kr(0),\sendflanger.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
+        }).send(context.server);
+        });
+
+        // clip: loops loopstart..loopend (seconds) until released, from offset seconds into the loop.
+        // The loop point crossfades over 10 ms (equal power): in the last 10 ms before the end, a
+        // second head reads the 10 ms just before the start, so the wrap lands on it without a click.
+        // rate: song tempo / the sample's bpm. loopstart and loopend can move while it plays.
+        (1..2).do({arg ch;
+        SynthDef("clip"++ch,{
+            arg amp=1, buf=0, rate=1, loopstart=0, loopend=1, offset=0, pan=0, filter=18000,
+                attack=0.005, release=0.2, gate=1, mute=0, watch=0;
+            var snd, ph, u, len, xf, ls, le;
+            var sr=BufSampleRate.ir(buf);
+            var frames=BufFrames.ir(buf);
+            ls=(loopstart*sr).clip(0,frames-2);
+            le=(loopend*sr).clip(ls+2,frames);
+            len=le-ls;
+            xf=(0.01*sr).min(len/4);
+            // the read position in the loop, from 0 (see slice0 on why it's an offset and not a reset)
+            ph=(Phasor.ar(0,Lag.kr(rate,0.01)*BufRateScale.ir(buf),0,len)+(offset*sr)).wrap(0,len);
+            u=((ph-(len-xf))/xf).clip(0,1); // 0 until the crossfade, 1 at the loop end
+            snd=(BufRd.ar(ch,buf,ls+ph,0,4)*cos(u*0.5pi))+(BufRd.ar(ch,buf,(ls+ph-len).max(0),0,4)*sin(u*0.5pi));
+            // the playhead for the sample screen: watch is the instrument number
+            SendReply.kr(Impulse.kr(10)*(watch>0),'/position',[A2K.kr(ls+ph)/sr,watch]);
+            snd = snd * Env.asr(attack, 1, release).ar(Done.freeSelf, gate);
+            snd = snd * (1-Lag.kr(mute,0.02)); // a muted track's clip keeps looping, silent
+            pan=Lag.kr(pan,0.05);
+            snd=Pan2.ar(snd,0.0);
+            snd=Pan2.ar(snd[0],1.neg+(2*pan))+Pan2.ar(snd[1],1+(2*pan));
+            snd=Balance2.ar(snd[0],snd[1],pan);
+            snd = SelectX.ar(\decimate.kr(0).lag(0.01), [snd, Latch.ar(snd, Impulse.ar(LFNoise2.kr(0.3).exprange(1000,16e3)))]);
+            snd = RLPF.ar(snd,Lag.kr(filter),0.707) * amp;
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing, restart, stop all: 20 ms fade
             snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
             Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
             Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
@@ -2193,6 +2233,90 @@ Engine_zyxdrasil : CroneEngine {
             });
         });
 
+
+        // clip (lib/track.lua track:clip_start): key is the track id, or "audition" for the sample
+        // screen's listen loop; track routes it (bus, LFOs, voice list). One loop per key: a new one
+        // replaces it, the old one fading out in 20 ms. A sample still loading starts when it's read.
+        this.addCommand("clip_on","sssfffffffffffffffffsf",{ arg msg;
+            var key=("clip"++msg[1].asString);
+            var track=msg[2].asString;
+            var filename=msg[3];
+            var db=msg[4], rate=msg[5], loopstart=msg[6], loopend=msg[7], offset=msg[8];
+            var attack=msg[9], release=msg[10], filter=msg[11], decimate=msg[12], pan=msg[13];
+            var compressible=msg[14], compressing=msg[15];
+            var sendReverb=msg[16], sendDelay=msg[17], sendFlanger=msg[18];
+            var vol=msg[19], mute=msg[20];
+            var locked=this.lockSet(msg[21]);
+            var watch=msg[22];
+            var start={ arg buf;
+                var syn;
+                var old=syns.at(key);
+                if (old.notNil,{
+                    old.set(\kill,1); // one just started may not be "running" yet: no isRunning check
+                });
+                this.lfoTrig(track);
+                syn=Synth.new("clip"++buf.numChannels, this.withLfo(track,[
+                    out: buses.at("busCompressible"),
+                    outsc: buses.at("busCompressing"),
+                    outnsc: buses.at("busNotCompressible"),
+                    outreverb: buses.at("busReverb"),outflanger: buses.at("busFlanger"),outdelay: buses.at("busDelay"),
+                    compressible: compressible,
+                    compressing: compressing,
+                    sendreverb: sendReverb,
+                    senddelay: sendDelay,
+                    sendflanger: sendFlanger,
+                    buf: buf,
+                    amp: db.dbamp,
+                    rate: rate,
+                    loopstart: loopstart,
+                    loopend: loopend,
+                    offset: offset,
+                    attack: attack,
+                    release: release,
+                    filter: filter,
+                    decimate: decimate,
+                    pan: pan,
+                    mute: mute,
+                    watch: watch,
+                    outtrack: buses.at("bus"++track),
+                    vol: vol,
+                ],locked), syns.at("reverb"), \addBefore);
+                NodeWatcher.register(syn);
+                syns.put(key,syn);
+                syn.onFree({
+                    if (syns.at(key)===syn,{
+                        syns.removeAt(key);
+                    });
+                });
+                this.addVoice(track,syn,locked);
+            };
+            if (bufs.at(filename).notNil,{
+                start.value(bufs.at(filename));
+            },{
+                Buffer.read(context.server,filename,action:{ arg buf;
+                    bufs.put(filename,buf);
+                    start.value(buf);
+                });
+            });
+        });
+
+        // the clip fades out over its release; a clip_on right after starts a new one beside it
+        this.addCommand("clip_off","s",{ arg msg;
+            var key=("clip"++msg[1].asString);
+            var syn=syns.at(key);
+            if (syn.notNil,{
+                syns.removeAt(key);
+                syn.set(\gate,0);
+            });
+        });
+
+        // the sample screen moved a clip's markers: the playing loop takes them now
+        this.addCommand("clip_loop","sff",{ arg msg;
+            var syn=syns.at("clip"++msg[1].asString);
+            if (syn.notNil,{
+                syn.set(\loopstart,msg[2],\loopend,msg[3]);
+            });
+        });
 
         this.addCommand("kick","ffffffffffffff",{arg msg;
             var basefreq=msg[1];
