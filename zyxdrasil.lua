@@ -1232,7 +1232,7 @@ function params_reverb()
     {id="tail_density",name="tail density",min=0,max=100,exp=false,div=0.5,default=70,unit="%"},
     {id="damping",name="damping",min=10,max=15000,exp=true,div=100,default=5500,unit="Hz"},
     {id="modulator_frequency",name="mod freq",min=0.01,max=4.0,exp=false,div=0.01,default=1.0,unit="Hz"},
-    {id="modulator_depth",name="mod depth",min=0.0,max=10.0,exp=false,div=0.01,default=1.2},
+    {id="modulator_depth",name="mod depth",min=0.0,max=10.0,exp=false,div=0.01,default=1.2,unit="ms"},
     {id="compressible",name="compressible",min=0,max=1,exp=false,div=1,default=0.0,response=1,formatter=function(param) return param:get()==1 and "yes" or "no" end},
   }
   params:add_group("ZYXVERB",#params_menu)
@@ -1249,7 +1249,7 @@ function params_reverb()
         engine.reverb(v)
         if v==1 then
           for _,ppram in ipairs(params_menu) do
-            engine.reverb_set(ppram.id,params:get(ppram.id)) -- decay in seconds: the engine works out the gain
+            engine.reverb_set(ppram.id,params:get(ppram.id)) -- decay in seconds: the engine makes it FVerb's percent
           end
         end
         do return end

@@ -1548,134 +1548,83 @@ Engine_zyxdrasil : CroneEngine {
             Out.ar(out,snd*env*Lag.kr(level,0.05));
         }).send(context.server);
 
-		// modified version of @khoin's implementation of dattorros reverb (thank you!)
-		// https://github.com/khoin/dx463-final/blob/b863d1982d34823f8f39df9b92e3ea948c8243c0/sdefs.sc#L150
-		// decay: reverb time in seconds (to -60 dB). predelay: ms. cutoffs and damping: Hz.
-		// input_amount, input_diffusion_1/2, tail_density: %. modulator_depth: 0-10.
+        // FVerb, the reverb zxcvbn had: Jean Pierre Cimalando's stereo take on Dattorro's plate
+        // (https://github.com/jpcima/fverb, BSD-2-Clause), written out here in SuperCollider UGens
+        // from its Faust source (fverb.dsp), so there is no plugin to compile. With the modulation
+        // off it matches the compiled Fverb UGen sample for sample; with it on, the delay moves by
+        // cubic interpolation instead of Faust's crossfade (the same decay, slightly brighter).
+        // Before it, as in zxcvbn: 30 ms of delay and the shimmer (1, 2 and 3 octaves up).
+        // decay arrives in seconds and becomes FVerb's percent as zxcvbn did it: 100*exp(-1.1/s).
+        // mod depth is in ms (FVerb's unit), predelay in ms.
         SynthDef("reverb1", {
-            arg shimmer=1,predelay=20,input_amount=100,input_lowpass_cutoff=10000,
+            arg shimmer=0.15,predelay=20,input_amount=100,input_lowpass_cutoff=10000,
             input_highpass_cutoff=100,input_diffusion_1=75,input_diffusion_2=62.5,
-            tail_density=70,decay=4,damping=5500,modulator_frequency=1,modulator_depth=0.1;
-            // signals
-
-            var snd,snd2;
-            var wetL = Silent.ar;
-            var wetR = Silent.ar;
-            var preTank, tank, wet;
-
-            // // sample rate used by dattorro
-            var dSR = 29761;
-
-            // max excursion (samples) dattoro used 16@29khz
-            var exMax = 24;
-
-            // exp decay rate
-            var gFacT60 = { |delay, gFac|
-                gFac.sign * (-3 * delay / log10(gFac.abs));
+            tail_density=70,decay=4,damping=5500,modulator_frequency=1,modulator_depth=1.2;
+            var sr = SampleRate.ir;
+            var bs = (SampleRate.ir * ControlDur.ir).round; // the block size: LocalIn is this late
+            var t = { |x| x / 29761 };                   // FVerb's reference samples (29761 Hz) to seconds
+            var n = { |s| (s * sr).floor };              // whole samples, as Faust's int(SR*t)
+            var secs = { |k| (k + 0.5) / sr };           // a delay time DelayN / AllpassN read as k samples
+            var gT60 = { |d, g| g.sign * (-3 * d / log10(g.abs)) }; // SC's decay time for allpass gain g
+            // Faust's fi.allpass_comb(N, aN), (aN + z^-N) / (1 + aN z^-N): SC's allpass with gain -aN
+            var ap = { |sig, s, aN| var d = secs.(n.(s)); AllpassN.ar(sig, s + 0.002, d, gT60.(d, aN.neg)) };
+            var fixed = { |sig, s, less=0| DelayN.ar(sig, s + 0.002, secs.(n.(s) - less)) };
+            var lpCoef = { |f| exp(-2pi * f / sr) };
+            var lpf = { |sig, f| OnePole.ar(sig, lpCoef.(f)) };
+            var hpf = { |sig, f| var p = lpCoef.(f); FOS.ar(sig, 0.5 * (1 + p), -0.5 * (1 + p), p) };
+            // the tank's modulated allpasses: whole samples at rest, the LFO moves them by up to modt
+            var mod = { |sig, s, o, modt, g|
+                var d = (n.(s) / sr) + (o * modt);
+                AllpassC.ar(sig, s + 0.011, d, gT60.(d, g.neg))
             };
-
-            // OnePole coefficient for a lowpass at hz: closer to 1 is darker
-            var lpCoef = { |hz|
-                exp(-2pi * hz.clip(10, 20000) / SampleRate.ir);
-            };
-
-            // one half of the tank, in seconds: the signal passes decay twice per loop
-            var halfLoop = (672 + 4453 + 1800 + 3720 + 908 + 4217 + 2656 + 3163) / dSR / 2;
-
-            // values for pre-tank
-            var preTankT1 = 142/dSR;
-            var preTankT2 = 107/dSR;
-            var preTankT3 = 379/dSR;
-            var preTankT4 = 277/dSR;
-            var preTankD1 = (input_diffusion_1/100).clip(0.001, 0.95);
-            var preTankD2 = (input_diffusion_2/100).clip(0.001, 0.95);
-
-            // values for tank part
-            var tankAP1GFac = (tail_density/100).clip(0.001, 0.95).neg; // tail density
-            var tankAP1Time = 672;
-            var tankDel1    = 4453/dSR;
-            var tankAP2GFac;
-            var tankAP2Time = 1800/dSR;
-            var tankDel2    = 3720/dSR;
-            var wetLDel1    = 1990/dSR;
-            var wetRDel1    = 3300/dSR;
-            //DO NOT PUT snd = In.ar whatever here, won't work.
-            var tankAP3GFac = tankAP1GFac;
-            var tankAP3Time = 908;
-            var tankDel3    = 4217/dSR;
-            var tankAP4GFac;
-            var tankAP4Time = 2656/dSR;
-            var tankDel4    = 3163/dSR;
-            var wetLDel2    = 2700/dSR;
-            var wetRDel2    = 2100/dSR;
-            var wetRDel3    = 200/dSR;
+            var snd, snd2, ing, id1, id2, dd1, dr, dd2, modt, osc, inL, inR, fb;
+            var a1, b1, c1, a2, b2, c2, outL, outR;
 
             snd = In.ar(\in.kr(0), 2);
             snd2 = DelayN.ar(snd, 0.03, 0.03);
-            snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
+            snd2 = snd2 + PitchShift.ar(snd, 0.13, 2,0,1,1*shimmer/2);
             snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
             snd2 = snd2 + PitchShift.ar(snd, 0.1, 8,0,1,0.125*shimmer/2);
-            // map and clamp
-            damping = lpCoef.(damping.lag(0.1));
-            input_lowpass_cutoff = lpCoef.(input_lowpass_cutoff.lag(0.1));
-            decay = (0.001.log * halfLoop / decay.clip(0.1, 1000)).exp.clip(0, 0.999); // gain per half loop
-            tankAP2GFac = (decay + 0.15).clip(0.25, 0.5); // decay diffusion 2, as in the paper
-            tankAP4GFac = tankAP2GFac;
-            predelay = (predelay/1000).clip(0, 1);
-            input_amount = (input_amount/100).clip(0, 1);
-            modulator_depth = modulator_depth.linlin(0,10,0,1);
-            /// preTank
-            // sum/preDelay/bandwidth
-            preTank = (snd2[0] + snd2[1]) * input_amount;
-            preTank = DelayN.ar(preTank, 1, predelay);
-            preTank = OnePole.ar(preTank, input_lowpass_cutoff);
-            preTank = HPF.ar(preTank, input_highpass_cutoff.lag(0.1).clip(10, 5000));
-            // diffusion
-            preTank = AllpassN.ar(preTank, preTankT1, preTankT1, gFacT60.value(preTankT1, preTankD1));
-            preTank = AllpassN.ar(preTank, preTankT2, preTankT2, gFacT60.value(preTankT2, preTankD1));
-            preTank = AllpassN.ar(preTank, preTankT3, preTankT3, gFacT60.value(preTankT3, preTankD2));
-            preTank = AllpassN.ar(preTank, preTankT4, preTankT4, gFacT60.value(preTankT4, preTankD2));
 
-            //// reverb tank
-            // first branch
-            tank  = AllpassC.ar(preTank + LocalIn.ar(1),
-                maxdelaytime: (tankAP1Time + exMax) / dSR,
-                delaytime: (tankAP1Time/dSR) + ((exMax/dSR) * SinOsc.ar(modulator_frequency, 0, modulator_depth)),
-                decaytime: gFacT60.value(tankAP1Time/dSR, tankAP1GFac)
-            );
-            wetL = -0.6 * DelayN.ar(tank, wetLDel1, wetLDel1) + wetL;
-            wetR = 0.6 * tank + wetR;
-            wetR = 0.6 * DelayN.ar(tank, wetRDel1, wetRDel1) + wetR;
-            tank = DelayN.ar(tank, tankDel1, tankDel1);
-            tank = OnePole.ar(tank, damping) * decay;
-            wetL = -0.6 * tank + wetL;
-            tank = AllpassN.ar(tank, tankAP2Time, tankAP2Time, gFacT60.value(tankAP2Time, tankAP2GFac));
-            wetR = -0.6 * tank + wetR;
-            tank = DelayN.ar(tank, tankDel2, tankDel2);
-            wetR = 0.6 * tank + wetR;
+            ing = Lag.kr(input_amount.clip(0, 100) * 0.01, 0.02);
+            id1 = Lag.kr(input_diffusion_1.clip(0, 100) * 0.01, 0.02);
+            id2 = Lag.kr(input_diffusion_2.clip(0, 100) * 0.01, 0.02);
+            dd1 = Lag.kr(tail_density.clip(0, 100) * 0.01, 0.02);
+            dr = Lag.kr((exp(-1.1 / decay.max(0.01))).clip(0, 1), 0.02);
+            dd2 = (dr + 0.15).clip(0.25, 0.5);
+            modt = Lag.kr(modulator_depth.clip(0, 10) * 1e-3, 0.02);
+            input_lowpass_cutoff = Lag.kr(input_lowpass_cutoff.clip(1, 20000), 0.02);
+            input_highpass_cutoff = Lag.kr(input_highpass_cutoff.clip(1, 20000), 0.02);
+            damping = Lag.kr(damping.clip(10, 20000), 0.02);
+            predelay = secs.(n.(predelay.clip(0, 1000) * 1e-3)); // whole samples, as Faust's
 
-            // second branch
-            tank = AllpassC.ar(tank + preTank,
-                maxdelaytime: (tankAP3Time + exMax)/dSR,
-                delaytime: (tankAP3Time/dSR) + ((exMax/dSR) * SinOsc.ar(modulator_frequency * 0.8, pi/2, modulator_depth)),
-                decaytime: gFacT60.value(tankAP3Time/dSR, tankAP3GFac)
-            );
-            wetR = -0.6 * DelayN.ar(tank, wetRDel2, wetRDel2) + wetR;
-            wetL = 0.6 * DelayN.ar(tank, wetLDel2, wetLDel2) + wetL;
-            wetL = 0.6 * tank + wetL;
-            tank = DelayC.ar(tank, tankDel3, tankDel3);
-            tank = OnePole.ar(tank, damping) * decay;
-            tank = AllpassN.ar(tank, tankAP4Time, tankAP4Time, gFacT60.value(tankAP4Time, tankAP4GFac));
-            wetL = -0.6 * tank + wetL;
-            wetR = -0.6 * DelayN.ar(tank, wetRDel3, wetRDel3) + wetR;
-            tank = DelayN.ar(tank, tankDel4, tankDel4);
-            wetL = 0.6 * tank + wetL;
-            tank = (tank * 0.25).softclip * 4; // a safety only: clean below 2
-            LocalOut.ar(tank);
-            //// end of tank
-            wet = [wetL, wetR];
-            wet = HPF.ar(wet, 60);
-            snd = LeakDC.ar(wet);
+            // before the tank: predelay, tone, four allpasses (left and right slightly apart)
+            inL = DelayN.ar(snd2[0] * ing, 1.01, predelay);
+            inR = DelayN.ar(snd2[1] * ing, 1.01, predelay);
+            inL = hpf.(lpf.(inL, input_lowpass_cutoff), input_highpass_cutoff);
+            inR = hpf.(lpf.(inR, input_lowpass_cutoff), input_highpass_cutoff);
+            inL = ap.(ap.(ap.(ap.(inL, 1.03 * t.(142), id1), 0.97 * t.(107), id1), 0.97 * t.(379), id2), 1.03 * t.(277), id2);
+            inR = ap.(ap.(ap.(ap.(inR, 0.97 * t.(142), id1), 1.03 * t.(107), id1), 1.03 * t.(379), id2), 0.97 * t.(277), id2);
+
+            // the tank: two branches, each feeding the other. LocalIn is one block late: the feedback
+            // delays are that much shorter, less the one sample Faust's letrec puts in each crossing
+            fb = LocalIn.ar(2);
+            osc = SinOsc.ar(modulator_frequency.clip(0.01, 4), [0, 0.5pi]);
+            a1 = mod.(inL + (fixed.(fb[1], t.(3720), bs - 1) * dr), t.(762), osc[0], modt, dd1.neg);
+            b1 = lpf.(fixed.(a1, t.(4453)), damping);
+            c1 = ap.(b1 * dr, t.(1800), dd2.neg);
+            a2 = mod.(inR + (fixed.(fb[0], t.(3163), bs - 1) * dr), t.(908), osc[1], modt, dd1.neg);
+            b2 = lpf.(fixed.(a2, t.(4217)), damping);
+            c2 = ap.(b2 * dr, t.(2656), dd2.neg);
+            LocalOut.ar([c1, c2]);
+
+            // the output: seven taps a side
+            outL = 0.6 * (fixed.(a2, t.(266)) + fixed.(a2, t.(2974)) - fixed.(b2, t.(1913)) + fixed.(c2, t.(1996))
+                - fixed.(a1, t.(1990)) - fixed.(b1, t.(187)) - fixed.(c1, t.(1066)));
+            outR = 0.6 * (fixed.(a1, t.(353)) + fixed.(a1, t.(3627)) - fixed.(b1, t.(1228)) + fixed.(c1, t.(2673))
+                - fixed.(a2, t.(2111)) - fixed.(b2, t.(335)) - fixed.(c2, t.(121)));
+
+            snd = LeakDC.ar([outL, outR]);
             Out.ar(\out.kr(0),\compressible.kr(0)*snd);
             Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*snd);
         }).send(context.server);

@@ -50,7 +50,7 @@ local ROWS={
   {id="input_diffusion_2",label="diffusion 2",fmt=pct},
   {id="tail_density",label="tail density",fmt=pct},
   {id="modulator_frequency",label="mod rate",fmt=function(v) return string.format("%.2f Hz",v) end},
-  {id="modulator_depth",label="mod depth",fmt=function(v) return string.format("%.2f",v) end},
+  {id="modulator_depth",label="mod depth",fmt=function(v) return string.format("%.2f ms",v) end},
   {id="input_amount",label="input level",fmt=pct},
   {id="compressible",label="ducked by sidechain"},
   {heading="delay"},
