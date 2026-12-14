@@ -669,6 +669,8 @@ function clade:redraw()
   screen.move(127,6)
   if self:assigned() then
     screen.text_right(string.format("[P %s, x%d]",instrument_.hex(self.target.id),instrument_.users(inst.id)))
+  elseif instrument_.users(inst.id)>0 then
+    screen.text_right(string.format("%d pat",instrument_.users(inst.id))) -- in use on other patterns
   else
     screen.text_right("not assigned")
   end

@@ -42,6 +42,7 @@ track_= include("lib/track") -- this is the new track, it's only 8 of them. This
 pattern_= include("lib/pattern") -- this is the new pattern file, this contains a link to what vterm is used and what clade is used. They can be changed individually per pattern.
 fxview_=include("lib/fxview") -- the FX screen (CTRL+K on the Project screen): reverb, delay and flanger
 masterfx_=include("lib/masterfx") -- the MASTER FX screen (CTRL+L on the Mixer): the DJ filter
+audiopages_=include("lib/audiopages") -- the AUDIO IN and AUDIO OUT screens (ENTER on the Mixer's in / out)
 patternview_=include("lib/patternview") -- the Pattern settings screen (CTRL+P on the Pattern screen); after pattern: uses FOLLOW_ACTIONS
 vterm_=include("lib/vterm")
 sample_=include("lib/sample")
@@ -109,6 +110,8 @@ function init()
   table.insert(screens,fxview_:new()) -- 8: FX screen
   table.insert(screens,projectmenu_:new()) -- 9: project menu (save, load)
   table.insert(screens,masterfx_.new()) -- 10: MASTER FX screen (CTRL+L on the Mixer)
+  table.insert(screens,audiopages_.new_in()) -- 11: AUDIO IN screen (ENTER on the Mixer's in strip)
+  table.insert(screens,audiopages_.new_out()) -- 12: AUDIO OUT screen (ENTER on the Mixer's out strip)
 
   -- startupclock
   clock.run(function()
@@ -603,7 +606,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     if v==1 then
       if screen_ind==4 then
         goto_screen(10)
-      elseif screen_ind==10 then
+      elseif screen_ind==10 or screen_ind==11 or screen_ind==12 then
         goto_screen(4)
       elseif screen_ind>=2 then
         mixer_came_from=screen_ind
@@ -614,6 +617,18 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   elseif k=="ESC" and (screen_ind==4 or screen_ind==10) then -- Mixer, MASTER FX: back to where the Mixer was opened from
     if v==1 then
       goto_screen(mixer_came_from or 2)
+    end
+    do return end
+  elseif k=="ENTER" and screen_ind==4 and (screens[4]:selected()=="in" or screens[4]:selected()=="out") then
+    if v==1 then -- the in / out strip: its AUDIO IN / AUDIO OUT screen
+      local n=screens[4]:selected()=="in" and 11 or 12
+      screens[n]:open()
+      goto_screen(n)
+    end
+    do return end
+  elseif (k=="ENTER" or k=="ESC") and (screen_ind==11 or screen_ind==12) then -- AUDIO IN / OUT: back to the Mixer
+    if v==1 then
+      goto_screen(4)
     end
     do return end
   end
@@ -1036,6 +1051,7 @@ function params_audioin()
     {id="compressible",name="compressible",min=0,max=1,exp=false,div=1,default=0.0,response=1,formatter=function(param) return param:get()==1 and "yes" or "no" end},
     {id="sendreverb",name="reverb send",min=0,max=1,exp=false,div=0.01,default=0,response=1},
     {id="senddelay",name="delay send",min=0,max=1,exp=false,div=0.01,default=0,response=1},
+    {id="sendflanger",name="flanger send",min=0,max=1,exp=false,div=0.01,default=0,response=1},
   }
   params:add_group("AUDIO IN",#params_menu*2+1)
   params:add_option("audioin_linked","audio in",{"mono+mono","stereo"},2)
@@ -1060,6 +1076,11 @@ function params_audioin()
             engine.audionin_set(lrs[3-lri],pram.id,-1*v)
           end
         end
+        if pram.id=="sendreverb" then
+          check_reverb() -- the reverb and flanger run while something sends to them
+        elseif pram.id=="sendflanger" then
+          check_flanger()
+        end
       end)
     end
   end
@@ -1067,12 +1088,27 @@ function params_audioin()
   params:set("audioinpanL",-1)
 end
 
+-- the audio in sends to an effect (key: "sendreverb" or "sendflanger"). The input plays whether or
+-- not the transport does, so its sends keep the effect running when stopped too.
+function audioin_sends(key)
+  for _,lr in ipairs({"L","R"}) do
+    local id="audioin"..key..lr
+    if params.lookup[id]~=nil and params:get(id)>0 then
+      return true
+    end
+  end
+  return false
+end
+
 function check_reverb()
-  local reverb_should_be_on=false
-  if tracks==nil or params.lookup["play"]==nil then
+  if tracks==nil or params.lookup["play"]==nil or params.lookup["reverb_on"]==nil then
     return
   end
+  local reverb_should_be_on=audioin_sends("sendreverb")
   for i=1,8 do
+    if reverb_should_be_on then
+      break
+    end
     if params:get("play")==1 and tracks[i]~=nil and ((tracks[i].v.send_reverb or 0)>0 or tracks[i].shortcode_reverb) then
       reverb_should_be_on=true
       break
@@ -1088,12 +1124,13 @@ function check_reverb()
   end
 end
 
--- the flanger runs while the transport plays and a track's instrument sends to it
+-- the flanger runs while the transport plays and a track's instrument sends to it, or while the
+-- audio in sends to it
 function check_flanger()
   if tracks==nil or params.lookup["play"]==nil or params.lookup["flanger_on"]==nil then
     return
   end
-  local on=false
+  local on=audioin_sends("sendflanger")
   for i=1,8 do
     if params:get("play")==1 and tracks[i]~=nil and tracks[i].v~=nil and (tracks[i].v.send_flanger or 0)>0 then
       on=true
@@ -1220,6 +1257,11 @@ function params_reverb()
         engine.reverb_set(pram.id,v)
       end
     end)
+  end
+  -- on while something sends to it (check_reverb), like the flanger: not saved with a project, or a
+  -- project saved while stopped would load with the reverb off under the audio in's send
+  if params.set_save~=nil then
+    params:set_save("reverb_on",false)
   end
 end
 
