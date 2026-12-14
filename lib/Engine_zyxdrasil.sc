@@ -2738,6 +2738,21 @@ Engine_zyxdrasil : CroneEngine {
             });
         });
 
+        // stop all (CTRL+SHIFT+ENTER): every sounding note of every track fades out over 20 ms
+        // (kill, as voice stealing does), long samples too, and the file picker's preview
+        this.addCommand("stop_all","", { arg msg;
+            voices.keysValuesDo({ arg id,list;
+                // freed voices leave the list (addVoice: onFree); one just started may not be
+                // "running" yet, so no isRunning check
+                list.copy.do({ arg syn; syn.set(\kill,1) });
+            });
+            if (syns.at("audition").notNil,{
+                if (syns.at("audition").isRunning,{
+                    syns.at("audition").set(\t_free,1);
+                });
+            });
+        });
+
         this.addCommand("audition_off","", { arg msg;
             if (syns.at("audition").notNil,{
                 if (syns.at("audition").isRunning,{

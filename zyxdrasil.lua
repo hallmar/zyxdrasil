@@ -593,6 +593,11 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       end
     end
     do return end
+  elseif k=="CTRL+SHIFT+ENTER" then
+    if v==1 then
+      stop_all()
+    end
+    do return end
   elseif k=="CTRL+L" then -- mixer; on it, CTRL+L toggles the MASTER FX screen
     if v==1 then
       if screen_ind==4 then
@@ -662,6 +667,10 @@ function osc_received(path,args,from)
   elseif path=="/progressbar" then
     show_message("determining onsets",2)
     show_progress(tonumber(args[2]) or 0)
+  elseif path=="audition" then
+    if file_picker~=nil then
+      file_picker:set_pos(tonumber(args[1]) or 0) -- the picker's preview: where it is
+    end
   end
 end
 
@@ -695,6 +704,20 @@ function play(sync_receive)
   end
   dev_list_temp = {} --temp array
   show_message("start")
+end
+
+-- stop all (CTRL+SHIFT+ENTER): the transport stops and every sound stops now, long samples too
+-- (a 20 ms fade, no click), the file picker's preview as well
+function stop_all()
+  stop()
+  for i=1,8 do
+    tracks[i]:release_notes() -- also forgets the notes it holds
+  end
+  engine.stop_all()
+  if file_picker~=nil and file_picker.is_playing then
+    file_picker:audition(false)
+  end
+  show_message("stop all")
 end
 
 function stop(sync_receive)
@@ -807,6 +830,10 @@ function redraw()
   end
   screen.clear()
   shown_sample=nil
+  -- the file picker's preview stops once the picker is off screen (left, or another screen)
+  if file_picker~=nil and file_picker.is_playing and not (screen_ind==5 and screens[5].mode=="files") then
+    file_picker:audition(false)
+  end
   if help_page.on then
     help_page:redraw()
   else
