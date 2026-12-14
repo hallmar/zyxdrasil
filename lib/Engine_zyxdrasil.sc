@@ -1553,11 +1553,14 @@ Engine_zyxdrasil : CroneEngine {
         // from its Faust source (fverb.dsp), so there is no plugin to compile. With the modulation
         // off it matches the compiled Fverb UGen sample for sample; with it on, the delay moves by
         // cubic interpolation instead of Faust's crossfade (the same decay, slightly brighter).
+        // No clicks when a setting changes: every one glides (50 ms; predelay 100 ms, through an
+        // interpolating delay), and the modulated allpasses run their delay and gain at control
+        // rate, so SC ramps both together through each block instead of stepping the gain.
         // Before it, as in zxcvbn: 30 ms of delay and the shimmer (1, 2 and 3 octaves up).
         // decay arrives in seconds and becomes FVerb's percent as zxcvbn did it: 100*exp(-1.1/s).
         // mod depth is in ms (FVerb's unit), predelay in ms.
         SynthDef("reverb1", {
-            arg shimmer=0.15,predelay=20,input_amount=100,input_lowpass_cutoff=10000,
+            arg shimmer=0.15,predelay=0,input_amount=100,input_lowpass_cutoff=10000,
             input_highpass_cutoff=100,input_diffusion_1=75,input_diffusion_2=62.5,
             tail_density=70,decay=4,damping=5500,modulator_frequency=1,modulator_depth=1.2;
             var sr = SampleRate.ir;
@@ -1572,35 +1575,39 @@ Engine_zyxdrasil : CroneEngine {
             var lpCoef = { |f| exp(-2pi * f / sr) };
             var lpf = { |sig, f| OnePole.ar(sig, lpCoef.(f)) };
             var hpf = { |sig, f| var p = lpCoef.(f); FOS.ar(sig, 0.5 * (1 + p), -0.5 * (1 + p), p) };
-            // the tank's modulated allpasses: whole samples at rest, the LFO moves them by up to modt
+            // the tank's modulated allpasses: whole samples at rest, the LFO moves them by up to modt.
+            // delay and decay time both control rate: AllpassC ramps the delay and the gain together
+            // through the block (an audio-rate delay would step the gain at each block instead)
             var mod = { |sig, s, o, modt, g|
                 var d = (n.(s) / sr) + (o * modt);
                 AllpassC.ar(sig, s + 0.011, d, gT60.(d, g.neg))
             };
+            var lag = 0.05; // every setting glides this long: steps from a key or a knob don't click
             var snd, snd2, ing, id1, id2, dd1, dr, dd2, modt, osc, inL, inR, fb;
             var a1, b1, c1, a2, b2, c2, outL, outR;
 
             snd = In.ar(\in.kr(0), 2);
             snd2 = DelayN.ar(snd, 0.03, 0.03);
+            shimmer = Lag.kr(shimmer, lag);
             snd2 = snd2 + PitchShift.ar(snd, 0.13, 2,0,1,1*shimmer/2);
             snd2 = snd2 + PitchShift.ar(snd, 0.1, 4,0,1,0.5*shimmer/2);
             snd2 = snd2 + PitchShift.ar(snd, 0.1, 8,0,1,0.125*shimmer/2);
 
-            ing = Lag.kr(input_amount.clip(0, 100) * 0.01, 0.02);
-            id1 = Lag.kr(input_diffusion_1.clip(0, 100) * 0.01, 0.02);
-            id2 = Lag.kr(input_diffusion_2.clip(0, 100) * 0.01, 0.02);
-            dd1 = Lag.kr(tail_density.clip(0, 100) * 0.01, 0.02);
-            dr = Lag.kr((exp(-1.1 / decay.max(0.01))).clip(0, 1), 0.02);
+            ing = Lag.kr(input_amount.clip(0, 100) * 0.01, lag);
+            id1 = Lag.kr(input_diffusion_1.clip(0, 100) * 0.01, lag);
+            id2 = Lag.kr(input_diffusion_2.clip(0, 100) * 0.01, lag);
+            dd1 = Lag.kr(tail_density.clip(0, 100) * 0.01, lag);
+            dr = Lag.kr((exp(-1.1 / decay.max(0.01))).clip(0, 1), lag);
             dd2 = (dr + 0.15).clip(0.25, 0.5);
-            modt = Lag.kr(modulator_depth.clip(0, 10) * 1e-3, 0.02);
-            input_lowpass_cutoff = Lag.kr(input_lowpass_cutoff.clip(1, 20000), 0.02);
-            input_highpass_cutoff = Lag.kr(input_highpass_cutoff.clip(1, 20000), 0.02);
-            damping = Lag.kr(damping.clip(10, 20000), 0.02);
-            predelay = secs.(n.(predelay.clip(0, 1000) * 1e-3)); // whole samples, as Faust's
+            modt = Lag.kr(modulator_depth.clip(0, 10) * 1e-3, lag);
+            input_lowpass_cutoff = Lag.kr(input_lowpass_cutoff.clip(1, 20000), lag);
+            input_highpass_cutoff = Lag.kr(input_highpass_cutoff.clip(1, 20000), lag);
+            damping = Lag.kr(damping.clip(10, 20000), lag);
+            predelay = Lag.kr(predelay.clip(0, 1000) * 1e-3, 0.1); // glides: a jump would click
 
             // before the tank: predelay, tone, four allpasses (left and right slightly apart)
-            inL = DelayN.ar(snd2[0] * ing, 1.01, predelay);
-            inR = DelayN.ar(snd2[1] * ing, 1.01, predelay);
+            inL = DelayC.ar(snd2[0] * ing, 1.01, predelay);
+            inR = DelayC.ar(snd2[1] * ing, 1.01, predelay);
             inL = hpf.(lpf.(inL, input_lowpass_cutoff), input_highpass_cutoff);
             inR = hpf.(lpf.(inR, input_lowpass_cutoff), input_highpass_cutoff);
             inL = ap.(ap.(ap.(ap.(inL, 1.03 * t.(142), id1), 0.97 * t.(107), id1), 0.97 * t.(379), id2), 1.03 * t.(277), id2);
@@ -1609,7 +1616,7 @@ Engine_zyxdrasil : CroneEngine {
             // the tank: two branches, each feeding the other. LocalIn is one block late: the feedback
             // delays are that much shorter, less the one sample Faust's letrec puts in each crossing
             fb = LocalIn.ar(2);
-            osc = SinOsc.ar(modulator_frequency.clip(0.01, 4), [0, 0.5pi]);
+            osc = SinOsc.kr(modulator_frequency.clip(0.01, 4), [0, 0.5pi]);
             a1 = mod.(inL + (fixed.(fb[1], t.(3720), bs - 1) * dr), t.(762), osc[0], modt, dd1.neg);
             b1 = lpf.(fixed.(a1, t.(4453)), damping);
             c1 = ap.(b1 * dr, t.(1800), dd2.neg);
@@ -1625,8 +1632,8 @@ Engine_zyxdrasil : CroneEngine {
                 - fixed.(a2, t.(2111)) - fixed.(b2, t.(335)) - fixed.(c2, t.(121)));
 
             snd = LeakDC.ar([outL, outR]);
-            Out.ar(\out.kr(0),\compressible.kr(0)*snd);
-            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0))*snd);
+            Out.ar(\out.kr(0),\compressible.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*snd);
         }).send(context.server);
 
         (1..2).do({arg ch;

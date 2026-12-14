@@ -1208,7 +1208,7 @@ end
 
 function params_reverb()
 
-  -- predelay: 20,
+  -- predelay: 0,
   -- input_amount: 100,
   -- input_lowpass_cutoff: 10000,
   -- input_highpass_cutoff: 100,
@@ -1223,7 +1223,7 @@ function params_reverb()
     {id="reverb_on",name="reverb",min=0,max=1,exp=false,div=1,default=0,formatter=function(param) return param:get()==1 and "ON" or "OFF" end},
     {id="decay",name="decay time",min=0.4,max=100,exp=false,div=0.1,default=4,unit="s"},
     {id="shimmer",name="shimmer",min=0,max=2,exp=false,div=0.01,default=0.15,formatter=function(param) return string.format("%2.0f%%",param:get()*100) end},
-    {id="predelay",name="predelay",min=0,max=1000,exp=false,div=1,default=20.0,unit="ms"},
+    {id="predelay",name="predelay",min=0,max=1000,exp=false,div=1,default=0,unit="ms"},
     {id="input_amount",name="input amount",min=0,max=100,exp=false,div=1,default=100.0,unit="%"},
     {id="input_lowpass_cutoff",name="lpf",min=10,max=18000,exp=true,div=10,default=10000,unit="Hz"},
     {id="input_highpass_cutoff",name="hpf",min=10,max=5000,exp=true,div=5,default=100,unit="Hz"},
