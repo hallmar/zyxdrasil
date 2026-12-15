@@ -379,7 +379,12 @@ function Project:place()
     return
   end
   self.placing=nil
-  show_message(string.format("merged %s: %s-%s",p.block.name,what.first,what.last),3)
+  local missing=instrument_.missing_text(what.missing or 0)
+  if missing~=nil then
+    show_message(string.format("merged %s: %s",p.block.name,missing),4)
+  else
+    show_message(string.format("merged %s: %s-%s",p.block.name,what.first,what.last),3)
+  end
 end
 
 function Project:placing_key(k,v)

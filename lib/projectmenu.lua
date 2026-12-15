@@ -325,7 +325,8 @@ function projectmenu:keyboard(k,v)
         else
           local ok,why=projectfile_.load(name)
           if ok then
-            show_message(why~=nil and ("loaded "..name..", "..why) or ("loaded "..name),why~=nil and 4 or nil)
+            -- or the name and a note (unreadable files, missing samples): one line has room for that
+            show_message(why~=nil and (name..": "..why) or ("loaded "..name),why~=nil and 4 or nil)
             back_to_project()
           else
             show_message(why)

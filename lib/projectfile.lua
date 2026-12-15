@@ -441,7 +441,7 @@ function Projectfile.read(name)
   return doc,bad
 end
 
--- returns true (and a note about files it skipped), or false and why.
+-- returns true (and a note about files it skipped or samples it misses), or false and why.
 -- Nothing changes when project.json can't be read.
 function Projectfile.load(name)
   name=Projectfile.clean_name(name)
@@ -456,10 +456,12 @@ function Projectfile.load(name)
   Projectfile.params_apply(doc.params,doc.param_options)
   Projectfile.data_apply(data)
   remember(name)
+  -- samples that aren't where the project says (a project from another norns, moved files)
+  local missing=instrument_.missing_text(instrument_.count_missing())
   if #bad>0 then
-    return true,"unreadable: "..table.concat(bad," ")
+    return true,"unreadable: "..table.concat(bad," ")..(missing~=nil and ", "..missing or "")
   end
-  return true
+  return true,missing
 end
 
 -- Project settings > new project: no patterns, instruments, slots or row names, and no name yet

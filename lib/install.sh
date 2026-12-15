@@ -9,8 +9,8 @@ sudo apt update
 sudo apt-get install -y --no-install-recommends zip unzip libavcodec-dev libavformat-dev
 
 # the helper programs and their start scripts
-chmod +x aubiogo/aubiogo oscconnect/oscconnect oscnotify/oscnotify osccpu/osccpu acrostic/acrostic audiowaveform
-chmod +x oscconnect/run.sh oscnotify/run.sh osccpu/run.sh
+chmod +x aubiogo/aubiogo oscconnect/oscconnect osccpu/osccpu audiowaveform
+chmod +x oscconnect/run.sh osccpu/run.sh
 
 ## install aubio
 sudo cp aubio/libaubio.so /usr/local/lib/

@@ -153,13 +153,11 @@ function init2()
   os.execute("mkdir -p ".._path.data.."zyxdrasil/meta")
   os.execute("mkdir -p "..projectfile_.folder())
   os.execute("mkdir -p "..bundle_.folder())
-  os.execute("mkdir -p ".._path.data.."zyxdrasil/pages")
   -- waveform data and pictures, and the slices: the file browser makes waveforms before any
   -- sample is loaded (which made these too)
   for _,d in ipairs({"dats","cursors","pngs"}) do
     os.execute("mkdir -p ".._path.data.."zyxdrasil/"..d)
   end
-  os.execute(_path.code.."zyxdrasil/lib/oscnotify/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/oscconnect/run.sh &")
   os.execute(_path.code.."zyxdrasil/lib/osccpu/run.sh &")
 
@@ -411,7 +409,6 @@ function rerun()
 end
 
 function cleanup()
-  os.execute("pkill -f oscnotify")
   os.execute("pkill -f oscconnect")
   os.execute("pkill -f osccpu")
 end

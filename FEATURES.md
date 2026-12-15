@@ -60,6 +60,9 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   older projects keep loading as features are added. Samples stay where they are.
 - **Bundles.** A project zipped together with its samples (and their cursor files), to move it to another
   norns. Loading a bundle unpacks it into its own project folder.
+- **Missing samples are reported.** After loading a project or a bundle, or merging, a sample that isn't
+  where the instrument says shows as a message ("DubTest: 3 samples missing"), the Instrument screen shows
+  "missing <file>" on the sample row, and the console (maiden) lists each path.
 - **Merging (Project settings > merge).** Brings the songs of another project, or a zxcvbn PSET, into the open
   one, to build a live set: its patterns, the instruments they use and its row names, with new numbers.
   Settings don't come along. The song appears as a box on the Project screen to move to empty rows and drop
@@ -201,7 +204,7 @@ zxcvbn. New or different:
 - **Grid step sequencer.** The grid is a pattern launcher instead.
 - **Tuner** (CTRL+I in zxcvbn).
 - **Mover** (`m<command><period>`), zxcvbn's LFO on any command. The instrument LFOs and the `m` code replace it.
-- **External editing** of tracks as files in `data/zxcvbn/pages`.
+- **External editing** of tracks as files in `data/zxcvbn/pages`, and CTRL+E, which exported a pattern for it.
 - **Syncing several norns over the network**, and sending one norns's keyboard to another (META+digit).
 - **META archives.** Replaced by bundles. The META menu keeps only "load default".
 - **Two tracks** (10 down to 8).
@@ -240,7 +243,7 @@ Hold CTRL+H on any screen for the same keys on the norns itself.
 | MASTER FX | CTRL+L on the Mixer | DJ filter |
 | AUDIO IN, AUDIO OUT | ENTER on the Mixer's in or out strip | input and output settings |
 | Project settings | CTRL+U | save, load, bundles, merge, new project, tempo, launch quantize, swing, MIDI feedback |
-| Help | hold CTRL+H | the screen's keys; on the Pattern screen, the instrument's codes |
+| Help | hold CTRL+H | the screen's keys; on the Pattern screen, the instrument's codes and the editor keys. The Project help starts with the list of screens |
 
 On every screen:
 
@@ -274,7 +277,7 @@ pattern number and how far through the pattern play is.
 
 - Arrows, HOME, END, PAGE UP/DOWN, BACKSPACE, DELETE *(zxcvbn)*.
 - CTRL+Z undo, CTRL+Y redo *(zxcvbn)*.
-- CTRL+C copies the line, CTRL+V pastes it below, CTRL+X deletes the line; CTRL+SHIFT+C and CTRL+SHIFT+V
+- CTRL+C copies the line, CTRL+V pastes it above the cursor's line, CTRL+X deletes the line; CTRL+SHIFT+C and CTRL+SHIFT+V
   copy and paste the whole pattern; CTRL+Q empties it *(zxcvbn)*.
 - CTRL+UP and CTRL+DOWN move the notes on the line up or down an octave *(zxcvbn)*.
 - CTRL+S reads the text in, so the pattern plays what is written *(zxcvbn)*.
@@ -477,7 +480,9 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
 ### Saving
 
 - Projects by name in `data/zyxdrasil/projects/<name>/`: `project.json`, `patterns/`, `instruments/`. Samples
-  stay where they are; the project keeps their paths.
+  stay where they are; the project keeps their paths. Samples that aren't there after a load, a bundle or a
+  merge are counted in the message ("NAME: 2 samples missing"), shown as "missing <file>" on the Instrument
+  screen and listed in the console.
 - Quick save (CTRL+S on the Project screen); save as (letters, 0–9, `-` and `_`; a taken name needs ENTER
   twice); load (ENTER twice).
 - Bundles: a project zipped with its samples and their cursor files, made in the background, in

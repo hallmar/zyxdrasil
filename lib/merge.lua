@@ -350,7 +350,8 @@ function Merge.first_fit(block,row)
   return Merge.next_fit(block,math.max(1,row),1) or Merge.next_fit(block,1,1)
 end
 
--- put the block in at row. Returns true and what came in ({patterns=, instruments=}), or false and why.
+-- put the block in at row. Returns true and what came in ({patterns=, instruments=, first=, last=,
+-- missing= how many of its instruments miss their sample}), or false and why.
 function Merge.apply(block,row)
   if not Merge.fits(block,row) then
     return false,"needs empty rows"
@@ -399,7 +400,8 @@ function Merge.apply(block,row)
   local np,ni=0,0
   for _ in pairs(plan.patterns) do np=np+1 end
   for _ in pairs(plan.instruments) do ni=ni+1 end
-  return true,{patterns=np,instruments=ni,first=hex(row),last=hex(row+block.height-1)}
+  return true,{patterns=np,instruments=ni,first=hex(row),last=hex(row+block.height-1),
+    missing=instrument_.count_missing(new_insts)}
 end
 
 return Merge
