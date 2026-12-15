@@ -59,6 +59,7 @@ mixer_=include("lib/mixer")
 lseq_=include("lib/lseq")
 tli_=include("lib/tli")
 projectfile_=include("lib/projectfile") -- project save and load: data/zyxdrasil/projects/<name>/
+merge_=include("lib/merge") -- merging another project or a zxcvbn PSET into the open one (Project settings)
 bundle_=include("lib/bundle") -- a project zipped with its samples, to move it to another norns
 projectmenu_=include("lib/projectmenu") -- the project menu (CTRL+S on the Project screen)
 tli=tli_:new()
@@ -652,6 +653,7 @@ function goto_screen(n)
   if screen_ind==2 then
     screens[2]:stop_naming() -- a row name being typed is done when you leave the Project screen
     screens[2]:release_throws() -- and K2/K3 throws end
+    screens[2]:cancel_placing() -- and so does placing a merge
   end
   if screen_ind==6 then
     screens[6]:release_hold() -- a retrig hold started on the Track screen ends when you leave it

@@ -60,6 +60,11 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   older projects keep loading as features are added. Samples stay where they are.
 - **Bundles.** A project zipped together with its samples (and their cursor files), to move it to another
   norns. Loading a bundle unpacks it into its own project folder.
+- **Merging (Project settings > merge).** Brings the songs of another project, or a zxcvbn PSET, into the open
+  one, to build a live set: its patterns, the instruments they use and its row names, with new numbers.
+  Settings don't come along. The song appears as a box on the Project screen to move to empty rows and drop
+  (more under Saving, below).
+- **New project (Project settings).** Starts an empty project; settings stay.
 - **Row names (CTRL+N).** Each Project screen row can have a name of up to 4 characters, shown on the right.
 
 ### Playing live
@@ -144,9 +149,10 @@ For every instrument:
 
 ### Pattern language (TLI)
 
-The note syntax, chords, `( )` groups, `.` rests, `-` holds, `p` pulses per line, phrases and chains are as
-in zxcvbn. New or different:
+The note syntax, chords, `( )` groups, `.` rests, `-` holds, `p` pulses per line and chains are as in
+zxcvbn. New or different:
 
+- `phrase a` starts a section (zxcvbn: `pattern a`; "pattern" now means the numbered patterns in the slots).
 - `T` tune in cents (synths).
 - `M` per-note switches: trom's mode, thrir's slide and accent.
 - `m` sets an LFO for the note: `m1:48:sin:50` (see Removed: the zxcvbn mover).
@@ -203,7 +209,9 @@ in zxcvbn. New or different:
 
 ## Compatibility
 
-- zxcvbn's saves (PSETs, archives, pages) don't carry over: the tracks, params and data folder are different.
+- zxcvbn's saves don't load as they are: the tracks, params and data folder are different. A zxcvbn PSET can be
+  merged into a project instead (Project settings > merge): its tracks 1–8 become one row of patterns, each
+  with an instrument made from that track's settings. zxcvbn's archives and pages don't carry over.
 - zyxdrasil instruments saved with a type that was later removed load as the type that took its place:
   DX7 as einradda, w/syn as thrir, Just Friends as crow.
 - Changes to the SuperCollider engine need SYSTEM > RESTART on the norns, as in zxcvbn.
@@ -231,7 +239,7 @@ Hold CTRL+H on any screen for the same keys on the norns itself.
 | Mixer | CTRL+L | levels, knobs, mute, solo |
 | MASTER FX | CTRL+L on the Mixer | DJ filter |
 | AUDIO IN, AUDIO OUT | ENTER on the Mixer's in or out strip | input and output settings |
-| Project settings | CTRL+U | save, load, bundles, tempo, launch quantize, swing, MIDI feedback |
+| Project settings | CTRL+U | save, load, bundles, merge, new project, tempo, launch quantize, swing, MIDI feedback |
 | Help | hold CTRL+H | the screen's keys; on the Pattern screen, the instrument's codes |
 
 On every screen:
@@ -276,7 +284,7 @@ pattern number and how far through the pattern play is.
 
 ### Pattern language
 
-From zxcvbn's TLI *(zxcvbn)*:
+From zxcvbn's TLI *(zxcvbn)*, except one word:
 
 - A line is split evenly between what is on it: `c e g` plays three notes in the time of the line.
 - `c4`, `f#` notes with or without an octave; `ceg` notes together; `Cmaj7` chords; `Am/e;5` a chord over e,
@@ -284,7 +292,8 @@ From zxcvbn's TLI *(zxcvbn)*:
 - `( )` groups into one step; `.` rest; `-` holds the previous; `#` comment.
 - `p48` sets the pulses per line (24 pulses = 1 beat); `m96 h48 q24 s12 e6` are the note values; `p2*q`
   multiplies.
-- `phrase a` starts a phrase; `chain a b` plays phrases in order.
+- `chain a b` plays phrases in order.
+- `phrase a` starts a phrase (zxcvbn: `pattern a`).
 - Codes after a note change that note only.
 
 Codes after a note:
@@ -475,6 +484,20 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
   `data/zyxdrasil/bundles`. Loading one unpacks it into its own project; a name already taken by another
   project loads as `name-2`.
 - PARAMETERS > META > load default on startup: opens the last project when the script starts.
+- New project (ENTER twice): no patterns, instruments, slots or row names, and no name yet; the settings stay.
+- Merge: pick a saved project, or a zxcvbn PSET from `data/zxcvbn`, to bring into the open project.
+  - Comes along: the block of rows from the source's first filled slot to its last (all 8 tracks), its
+    patterns, the instruments they use and its row names. Patterns and instruments get the lowest free
+    numbers. Follow-action jump rows move with the block, and identical instruments are copied, not shared.
+  - Stays behind: every setting (tempo, launch quantize, swing, mixer, effects, MIDI maps) and the track
+    settings. Patterns in no slot stay behind too. Samples aren't copied: instruments keep their paths.
+  - Placing: the block is a box on the Project screen. UP/DOWN move it, SHIFT+UP/DOWN jump to the next place
+    it fits, ENTER puts it in, ESC cancels (norns: E2/E3, K3, K2). It fits only on empty rows with an empty
+    row above and below, so songs don't run into each other; elsewhere the box blinks.
+  - A zxcvbn PSET is one row: its tracks 1–8 with text, each with an instrument from that track's settings.
+    Tracks 9 and 10 and softcut tracks are left out; dx7 becomes einradda and w/syn thrir (only the volume
+    carries over), Just Friends becomes crow's "jf" outputs. `pattern a` lines become `phrase a`. The MIDI
+    device is left for you to pick. zxcvbn's movers (`m` codes) do nothing here.
 
 ### Controllers
 
