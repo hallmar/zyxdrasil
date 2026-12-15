@@ -503,8 +503,46 @@ function Project:enc(k,d)
   tracks[TP_x]:enc(k,d)
 end
 
+-- norns keys: hold K2 = delay throw, hold K3 = reverb throw on the selected track (FX throws,
+-- track:throw). K1+K2 mutes the track, K1+K3 plays/stops.
+local THROW_KEYS={[2]="delay",[3]="reverb"}
 function Project:key(k,z)
-  tracks[TP_x]:key(k,z)
+  self.thrown=self.thrown or {} -- norns key -> the track its throw went to
+  if k==1 then
+    self.k1=z==1
+    return
+  end
+  if THROW_KEYS[k]==nil then
+    return
+  end
+  if z==0 then
+    local t=self.thrown[k]
+    if t~=nil then
+      self.thrown[k]=nil
+      tracks[t]:throw(THROW_KEYS[k],"key",false)
+    end
+    return
+  end
+  if self.k1 then
+    if k==2 then
+      params:set(TP_x.."mute",1-params:get(TP_x.."mute"))
+      show_message((params:get(TP_x.."mute")==1 and "muted" or "unmuted").." track "..TP_x)
+    else
+      params:set("play",1-params:get("play"))
+    end
+    return
+  end
+  self.thrown[k]=TP_x
+  tracks[TP_x]:throw(THROW_KEYS[k],"key",true)
+end
+
+-- leaving the screen lets go of its throws (the key's release goes to the next screen)
+function Project:release_throws()
+  for k,t in pairs(self.thrown or {}) do
+    tracks[t]:throw(THROW_KEYS[k],"key",false)
+  end
+  self.thrown={}
+  self.k1=false
 end
 
 function Project:redraw() --TODO: make a sick UI
