@@ -93,6 +93,11 @@ function Help.pattern_rows(inst)
       end
     end
   end
+  if inst~=nil and inst.type==TYPE_MIDI then
+    item(rows,"j74!40","cc 74, value 40")
+    note(rows,"any cc, several per note")
+    note(rows,"j74!20:80 random value")
+  end
   if not any then
     note(rows,"no instrument codes")
   end

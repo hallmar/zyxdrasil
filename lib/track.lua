@@ -603,6 +603,10 @@ function track:init()
         midi_device[dev].cc(V("midi_cc_number"),V("midi_cc"),ch)
         self.live_sent.midi_cc=util.round(V("midi_cc"))
       end
+      -- the note's j<cc>!<value> codes, in the order written, before the note
+      for _,c in ipairs(mods.cc or {}) do
+        midi_device[dev].cc(c[1],c[2],ch)
+      end
       if vel>0 then
         midi_device[dev].note_on(note,vel,ch)
         self.midi_notes[note]={device=dev,ch=ch,duration=util.round(d.duration/trigs)}
@@ -1695,6 +1699,15 @@ function track:play_step(t,ptn)
         -- A note can have several, as a list.
         mods.m=mods.m or {}
         table.insert(mods.m,tostring(vvv[2]))
+      elseif vvv[1]=="j" and self.v_type==TYPE_MIDI and type(vvv[2])=="string" and vvv[2]:find("!") then
+        -- j<cc>!<value>: any CC, several per note. The value takes random ranges and lists like
+        -- other codes (j74!20:80, j74!20,40,60, j74!20.40.60)
+        local cc,val=vvv[2]:match("^(%d+)!(.+)$")
+        local v=val~=nil and (tli.numdashcomr(val) or tonumber(val)) or nil
+        if cc~=nil and tonumber(v)~=nil and tonumber(cc)<=127 then
+          mods.cc=mods.cc or {}
+          table.insert(mods.cc,{tonumber(cc),util.clamp(math.floor(tonumber(v)),0,127)})
+        end
       elseif schema.takes_text(self.v_type,vvv[1]) then
         mods[vvv[1]]=vvv[2] -- read whole: thrir's M<slide>:<accent> isn't a random range
       else
