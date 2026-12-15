@@ -252,11 +252,9 @@ The letters a–g are notes. A letter's `default` entry applies to types that do
 
 ### Hex notes (percussion)
 
-**Where:** `pattern:parse_tli` in `lib/pattern.lua`, and `note_shown` in `track:emit` in `lib/track.lua`.
+**Where:** `pattern:parse_tli` in `lib/pattern.lua`.
 
-To write the pattern as hex numbers, as drum, oilcan and clip do, add the type to the `TYPE_DRUM or TYPE_OILCAN or TYPE_CLIP` check in both places:
-- in `pattern:parse_tli` the check sets `is_hex`, which decides how the pattern text is read;
-- in `track:emit` it decides whether the Project screen's note column shows a number or a note name.
+To write the pattern as hex numbers, as drum, oilcan and clip do, add the type to the `TYPE_DRUM or TYPE_OILCAN or TYPE_CLIP` check there. The check sets `is_hex`, which decides how the pattern text is read.
 
 ### Description
 

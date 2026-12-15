@@ -120,10 +120,51 @@ function Project.delete_slot_pattern(t,row)
   show_message(string.format("deleted P%s (%d slot%s)",hex2(n),count,count==1 and "" or "s"))
 end
 
-NOTE_FADE_TIME=0.5 -- seconds a played note takes to fade out of the note column
+TRIG_SHOW_TIME=0.1 -- seconds the pixel under a track number stays lit after the track triggers
+ROW_NAME_MAX=3 -- characters in a row name (CTRL+N), shown right of the slots
 
 track_patterns = {}          -- create the matrix that maps patterns to tracks. Just a 2D array with ID numbers. 
 queue_marks = {}             -- SPACE on the Project screen: track -> marked row. CTRL+SPACE queues them all.
+row_names = {}               -- CTRL+N on the Project screen: row -> name (up to ROW_NAME_MAX characters). Saved in project.json.
+
+-- the row names for project.json: a JSON object keyed by row number (the table is sparse)
+function Project.row_names_dump()
+  local out={}
+  for row,name in pairs(row_names) do
+    if name~="" then
+      out[tostring(row)]=name
+    end
+  end
+  return out
+end
+
+-- the row names from project.json; an older project has none
+function Project.row_names_load(data)
+  row_names={}
+  for k,name in pairs(type(data)=="table" and data or {}) do
+    local row=tonumber(k)
+    if row~=nil and row>=1 and row<=255 and type(name)=="string" and name~="" then
+      row_names[row]=name:sub(1,ROW_NAME_MAX)
+    end
+  end
+end
+
+-- the key's character for a row name: letters (SHIFT: capitals), digits, space, - _ .
+local function name_char(k)
+  if k=="SPACE" then
+    return " "
+  elseif k=="MINUS" then
+    return "-"
+  elseif k=="SHIFT+MINUS" then
+    return "_"
+  elseif k=="DOT" then
+    return "."
+  elseif #k==1 and k:match("%w") then
+    return k:lower()
+  elseif k:sub(1,6)=="SHIFT+" and #k==7 and k:sub(7):match("%a") then
+    return k:sub(7)
+  end
+end
 
 -- launch quantize, in pulses: when a queued pattern (or queued stop) takes over, like Ableton's global quantization.
 -- Boundaries count from when play was pressed. 24 pulses = 1 beat, 96 = 1 bar of 4/4.
@@ -243,7 +284,7 @@ function Project:init()
   
   
 
-  local x_resolution = 13
+  local x_resolution = 12 -- 1px between the columns, so a 3-character row name fits on the right
   local y_resolution = 9
 
   -- TODO: somehow store this track_patterns in the PSET for the script
@@ -287,9 +328,55 @@ function Project:keyboard(k,v)
   self:keyboard_inner(k,v)
 end
 
+-- naming a row (CTRL+N): typing goes into the name until ENTER, ESC or CTRL+N.
+-- The arrows end it too, and then move as usual.
+function Project:stop_naming()
+  self.naming=nil
+end
+
+-- true when the key was used for the name
+function Project:naming_key(k,v)
+  if self.naming==nil then
+    return false
+  end
+  local row=self.naming
+  local name=row_names[row] or ""
+  if k=="ENTER" or k=="ESC" or k=="CTRL+N" then
+    if v==1 then
+      self:stop_naming()
+    end
+    return true
+  elseif k=="BACKSPACE" then
+    if v>0 then
+      name=name:sub(1,-2)
+      row_names[row]=name~="" and name or nil
+    end
+    return true
+  end
+  local c=name_char(k)
+  if c~=nil then
+    if v==1 and #name<ROW_NAME_MAX then
+      row_names[row]=name..c
+    end
+    return true
+  end
+  if k=="UP" or k=="DOWN" or k=="LEFT" or k=="RIGHT" then
+    self:stop_naming()
+  end
+  return false
+end
+
 function Project:keyboard_inner(k,v)
+  if self:naming_key(k,v) then
+    do return end
+  end
     if k=="TAB" then
 
+    do return end
+  elseif k=="CTRL+N" then -- name the cursor's row
+    if v==1 then
+      self.naming=TP_y
+    end
     do return end
   elseif k=="CTRL+M" then
     if v==1 then
@@ -510,18 +597,33 @@ function Project:redraw() --TODO: make a sick UI
     screen.fill()
   end
 
-  -- right edge: the last note played on each track, fading out. Muted tracks show nothing.
-  -- Starts below the CPU readout in the top-right corner, 7px per track (y=14..63).
+  -- a pixel under each track number, lit for a moment whenever the track triggers. Muted tracks show nothing.
   local now=util.time()
+  screen.level(15)
   for i=1,track_count do
     local t=tracks[i]
-    if t.note_shown~=nil and params:get(i.."mute")==0 then
-      local level=math.floor(15*(1-(now-t.note_shown_time)/NOTE_FADE_TIME))
-      if level>0 then
-        screen.level(level)
-        screen.move(127,14+(i-1)*7)
-        screen.text_right(t.note_shown)
+    if t.trig_time~=nil and now-t.trig_time<TRIG_SHOW_TIME and params:get(i.."mute")==0 then
+      screen.rect(gridmatrix_x[i]+5,9,1,1)
+    end
+  end
+  screen.fill()
+
+  -- right edge: the row names (CTRL+N). The row being named shows a blinking _ while there's room.
+  local blink=math.floor(clock.get_beats()*2)%2==0
+  for j=1,6 do
+    local row=j+project_view_shift
+    local name=row_names[row] or ""
+    if self.naming==row then
+      screen.level(15)
+      if blink and #name<ROW_NAME_MAX then
+        name=name.."_"
       end
+    else
+      screen.level(look.content)
+    end
+    if name~="" then
+      screen.move(127,gridmatrix_y[j]+6)
+      screen.text_right(name)
     end
   end
 end

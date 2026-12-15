@@ -1687,9 +1687,7 @@ function track:play_step(t,ptn)
           print("track "..self.id..": note: "..tostring(err))
         end
       end
-      -- for the Project screen's note column: drum and oilcan as numbers, the rest as note names
-      self.note_shown=(self.v_type==TYPE_DRUM or self.v_type==TYPE_OILCAN or self.v_type==TYPE_CLIP) and tostring(note_to_emit) or string.lower(musicutil.note_num_to_name(note_to_emit))
-      self.note_shown_time=util.time()
+      self.trig_time=util.time() -- the Project screen lights a pixel under the track number
       self.lfo_note_beat=clock.get_beats()
     end
   end

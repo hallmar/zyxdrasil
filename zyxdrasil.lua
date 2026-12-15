@@ -648,6 +648,9 @@ function goto_screen(n)
     engine.mixer(1)
   end
   help_page:reset()
+  if screen_ind==2 then
+    screens[2]:stop_naming() -- a row name being typed is done when you leave the Project screen
+  end
   if screen_ind==6 then
     screens[6]:release_hold() -- a retrig hold started on the Track screen ends when you leave it
   end
