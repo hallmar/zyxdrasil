@@ -121,7 +121,8 @@ function Project.delete_slot_pattern(t,row)
 end
 
 TRIG_SHOW_TIME=0.1 -- seconds the pixel under a track number stays lit after the track triggers
-ROW_NAME_MAX=3 -- characters in a row name (CTRL+N), shown right of the slots
+ROW_NAME_MAX=4 -- characters in a row name (CTRL+N), shown right of the slots
+SMALL_FONT={25,6} -- font face and size of the row numbers and names: tom-thumb, 3px wide letters (the rest: 1, 8)
 
 track_patterns = {}          -- create the matrix that maps patterns to tracks. Just a 2D array with ID numbers. 
 queue_marks = {}             -- SPACE on the Project screen: track -> marked row. CTRL+SPACE queues them all.
@@ -284,7 +285,7 @@ function Project:init()
   
   
 
-  local x_resolution = 12 -- 1px between the columns, so a 3-character row name fits on the right
+  local x_resolution = 13 -- 2px between the columns
   local y_resolution = 9
 
   -- TODO: somehow store this track_patterns in the PSET for the script
@@ -299,7 +300,7 @@ function Project:init()
 
    for i=1,8 do
     if i == 1 then
-    gridmatrix_x[i] = 10
+    gridmatrix_x[i] = 8 -- right of the row numbers (small font), so a 4-character row name fits on the right
     else
       gridmatrix_x[i] = gridmatrix_x[i-1] + x_resolution --create a new row
     end
@@ -545,16 +546,23 @@ function Project:redraw() --TODO: make a sick UI
     end
     
   end
-  -- the row numbers, once (drawn once per track before, the same text 8 times over itself)
+  -- the row numbers, once (drawn once per track before, the same text 8 times over itself),
+  -- in the small font like the row names
   screen.level(look.content)
+  screen.font_face(SMALL_FONT[1])
+  screen.font_size(SMALL_FONT[2])
   for j=1,6 do
     screen.move(0,gridmatrix_y[j]+6)
     screen.text(string.format("%02X", j+project_view_shift))
   end
+  screen.font_face(1)
+  screen.font_size(8)
   -- draw indicators
   screen.stroke()
   screen.blend_mode(1)
-  screen.rect(gridmatrix_x[TP_x]+1,gridmatrix_y[TP_y_rect],10,8)
+  -- the cursor: a 1px box one pixel outside the slot, in the gaps around it. The half pixels put
+  -- the line on whole pixels (on a whole number it would cover two half pixels and cut into the text).
+  screen.rect(gridmatrix_x[TP_x]-0.5,gridmatrix_y[TP_y_rect]-0.5,12,8)
   screen.stroke()
   for i=1,track_count do --draw progress bar for the pattern playing, when its row is on screen
     local row=tracks[i].CurrentPtn
@@ -608,8 +616,11 @@ function Project:redraw() --TODO: make a sick UI
   end
   screen.fill()
 
-  -- right edge: the row names (CTRL+N). The row being named shows a blinking _ while there's room.
+  -- right edge: the row names (CTRL+N), in the small font. The row being named shows a blinking _
+  -- while there's room.
   local blink=math.floor(clock.get_beats()*2)%2==0
+  screen.font_face(SMALL_FONT[1])
+  screen.font_size(SMALL_FONT[2])
   for j=1,6 do
     local row=j+project_view_shift
     local name=row_names[row] or ""
@@ -622,10 +633,12 @@ function Project:redraw() --TODO: make a sick UI
       screen.level(look.content)
     end
     if name~="" then
-      screen.move(127,gridmatrix_y[j]+6)
+      screen.move(128,gridmatrix_y[j]+6) -- the last letter's 1px spacing falls off the screen
       screen.text_right(name)
     end
   end
+  screen.font_face(1)
+  screen.font_size(8)
 end
 
 return Project
