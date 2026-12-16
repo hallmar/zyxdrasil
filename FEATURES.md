@@ -102,7 +102,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 
 | Type | | |
 |---|---|---|
-| mx.synths | from zxcvbn | |
+| mx.synths | from zxcvbn | each synth brought up (or down) to the level of the other clades; in zxcvbn they sat 10–30 dB lower |
 | einradda | **new** | a mono synth in the style of the Roland SH-101: saw, pulse, sub and noise into a ladder filter, one envelope, glide, drive |
 | thrir | **new** | a bass synth in the style of the TB-303: saw or square, ladder filter, envelope mod, decay, accent, slide (`M<slide>:<accent>` on a note) |
 | zassersby | from zxcvbn | |
