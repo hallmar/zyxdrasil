@@ -112,7 +112,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 | drum | from zxcvbn | the slicer, with a new sample view (below) |
 | melodic | from zxcvbn | |
 | clip | **new** | a looping sample, like a clip in Ableton Live: starts when its slot launches, loops in time by itself, any note restarts it |
-| midi | from zxcvbn | adds program change per pattern, a CC value set from a knob or per note (`j`), and any CC per note (`j74!40`) |
+| midi | from zxcvbn | adds program change per pattern, and any CC per note (`j74!40`) |
 | crow | from zxcvbn | also drives Just Friends through crow ("jf" outputs) |
 
 For every instrument:
@@ -170,7 +170,7 @@ zxcvbn. New or different:
 - `m` sets an LFO for the note: `m1:48:sin:50` (see Removed: the zxcvbn mover).
 - `j<cc>!<value>` on MIDI instruments sends any CC before the note: `j74!40` sends CC 74 value 40. A note can
   have several (`c j74!40 j71!90`), and the value takes random ranges and lists like other codes
-  (`j74!20:80`, `j74!20,40,60`). Plain `j40` still sets the instrument's own CC.
+  (`j74!20:80`, `j74!20,40,60`). The instrument's send cc turns them all on or off.
 - `N` is glide on the synths.
 - Drum patterns use one hex digit per slice (0–F, 16 slices); oilcan one digit per timbre (0–6); clip
   patterns can be empty (one bar).
@@ -329,7 +329,7 @@ Codes after a note:
 | `x` | retrig: `x3` is 3 hits | |
 | `o` | shift the note later, in pulses | |
 | `r` `s` `t` | arpeggio shape (u d ud du co di codi), length in notes, step in pulses | |
-| `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, pad swell, midi CC value (and `j74!40`: CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep | |
+| `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, pad swell, midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep | |
 | `i` | filter cutoff (note = i+30); zassersby FM low; trom width | 0–105 |
 | `k` | attack; zassersby FM high | 5–2000 ms |
 | `l` | release; trom decay; oilcan release | 5–2000 ms |
@@ -387,7 +387,7 @@ reverb, delay and flanger sends, "compressing" (drives the sidechain) and "compr
 | drum *(zxcvbn)* | up to 16 slices, BPM, rate, stretch, play through, gate, decimate, drive, compression, a kick under each slice |
 | melodic *(zxcvbn)* | source note, gate, drive; start, loop and end markers (the loop plays back and forth) |
 | clip | BPM of the sample, decimate; loop start and end markers |
-| midi *(zxcvbn)* | device (a norns MIDI slot), channel, CC on/off, CC number and value |
+| midi *(zxcvbn)* | device (a norns MIDI slot), channel, send cc (the notes' `j74!40` codes on/off) |
 | crow *(zxcvbn)* | outputs 1+2, 3+4 or Just Friends; gate, sustain |
 
 LFOs (CTRL+I on the Instrument screen; 1–4 or CTRL+LEFT/RIGHT pick one):

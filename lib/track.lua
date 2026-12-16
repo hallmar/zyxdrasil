@@ -599,13 +599,11 @@ function track:init()
       local duration_scaled=V("gate_note")/24*clock.get_beat_sec()
       d.duration_scaled=duration_scaled>0 and duration_scaled or d.duration_scaled
 
+      -- the note's j<cc>!<value> codes, in the order written, before the note (send cc on)
       if V("midi_cc_enable")==1 then
-        midi_device[dev].cc(V("midi_cc_number"),V("midi_cc"),ch)
-        self.live_sent.midi_cc=util.round(V("midi_cc"))
-      end
-      -- the note's j<cc>!<value> codes, in the order written, before the note
-      for _,c in ipairs(mods.cc or {}) do
-        midi_device[dev].cc(c[1],c[2],ch)
+        for _,c in ipairs(mods.cc or {}) do
+          midi_device[dev].cc(c[1],c[2],ch)
+        end
       end
       if vel>0 then
         midi_device[dev].note_on(note,vel,ch)
@@ -850,9 +848,6 @@ function track:push_args(field)
     return
   end
   if self.v_type==TYPE_MIDI then
-    if field=="midi_cc" then
-      self:send_midi_cc()
-    end
     return
   end
   local map=LIVE[self.v_type]
@@ -915,23 +910,6 @@ function track:flush_live()
     self.live_time[k]=nil
     self:send_live(k,v)
   end
-end
-
--- a MIDI instrument's cc value, sent right away when it changes (and with every note)
-function track:send_midi_cc()
-  if self:val("midi_cc_enable")~=1 then
-    return
-  end
-  local dev=self:val("midi_dev")
-  if dev==1 or midi_device[dev]==nil then
-    return
-  end
-  local cc=util.round(self:val("midi_cc"))
-  if self.live_sent.midi_cc==cc then
-    return
-  end
-  self.live_sent.midi_cc=cc
-  midi_device[dev].cc(self:val("midi_cc_number"),cc,self:val("midi_ch"))
 end
 
 -- the sample of the loaded instrument (drum and melodic)

@@ -461,9 +461,15 @@ function Instrument.loads(data)
   end
   inst.knobs=schema.default_knobs(inst.type)
   if type(data.knobs)=="table" then
+    -- a knob on a field the type no longer has (midi's cc value) is left empty
+    local has={}
+    for _,name in ipairs(schema.field_names(inst.type)) do
+      has[name]=true
+    end
     for k=1,4 do
-      if type(data.knobs[k])=="table" then
-        inst.knobs[k]=data.knobs[k]
+      local kn=data.knobs[k]
+      if type(kn)=="table" then
+        inst.knobs[k]=(kn.field==nil or has[kn.field]) and kn or {}
       end
     end
   end

@@ -97,6 +97,7 @@ function Help.pattern_rows(inst)
     item(rows,"j74!40","cc 74, value 40")
     note(rows,"any cc, several per note")
     note(rows,"j74!20:80 random value")
+    note(rows,"sent when send cc is on")
   end
   if not any then
     note(rows,"no instrument codes")
