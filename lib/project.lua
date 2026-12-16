@@ -427,21 +427,13 @@ end
 SWING_STEPS={{12,0},{12,1},{12,2},{12,3},{24,1},{24,2},{24,3},{24,4},{24,5},{24,6}}
 
 -- mark the slot for its track (one per track), or unmark it if it's already marked.
--- An empty slot marks a stop for that track.
+-- An empty slot marks a stop for that track. No message: the screen shows the marks.
 function toggle_queue_mark(t,row)
   if queue_marks[t]==row then
     queue_marks[t]=nil
-    show_message("unmarked track "..t)
     return
   end
   queue_marks[t]=row
-  local n=0
-  for _ in pairs(queue_marks) do n=n+1 end
-  if track_patterns[t][row]==0 then
-    show_message(string.format("T%d stop marked (%d)",t,n))
-  else
-    show_message(string.format("T%d P%02X marked (%d)",t,track_patterns[t][row],n))
-  end
 end
 
 -- queue every marked slot together, then clear the marks. Returns how many were queued.
@@ -456,8 +448,12 @@ function queue_marked()
 end
 
 -- queue/unqueue one slot (CTRL+SPACE with nothing marked, a grid slot). An empty slot queues a stop.
-function queue_slot(t,row)
+-- quiet: no message (CTRL+SPACE: the screen shows the queued slot blinking)
+function queue_slot(t,row,quiet)
   tracks[t]:playPtn(row)
+  if quiet then
+    return
+  end
   if track_patterns[t][row]~=0 then
     show_message(" track "..t.." ptn "..string.format("%02X",track_patterns[t][row]).." queued")
   elseif tracks[t].queuedRow~=nil then

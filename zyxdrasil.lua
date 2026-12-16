@@ -573,10 +573,9 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     do return end
   elseif k=="CTRL+SPACE" then -- queue the slots marked with SPACE, or else queue/unqueue the highlighted pattern
     if v==1 and next(queue_marks)~=nil then
-      local n=queue_marked()
-      show_message(" queued "..n.." track"..(n==1 and "" or "s"))
+      queue_marked() -- no message: the screen shows the queued slots blinking
     elseif v==1 then
-      queue_slot(TP_x,TP_y)
+      queue_slot(TP_x,TP_y,true)
     end
     do return end
   elseif k=="CTRL+SHIFT+SPACE" then -- queue the whole row
