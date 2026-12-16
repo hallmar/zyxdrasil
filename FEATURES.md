@@ -58,7 +58,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   moves on to the next one in its island, and the island wraps back to its first pattern. A pattern on its
   own repeats.
 - **Track screen (CTRL+J).** The selected track's settings: volume, probability, LFO shape, pitch, mute,
-  mute group, transpose, scale, root note, retrig, and the lengths of its six beat repeats.
+  mute group, transpose, scale, root note, retrig, the lengths of its six beat repeats, and their decay and pitch.
 - **Projects (CTRL+U, CTRL+S).** Saved by name in `data/zyxdrasil/projects/<name>/`, one file per pattern and
   per instrument. CTRL+S on the Project screen quick-saves. Settings and new params are picked up by name, so
   older projects keep loading as features are added. Samples stay where they are.
@@ -87,8 +87,9 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 - **Swing**: off, 16th or 8th, in several amounts (Project settings).
 - **Beat repeat** (grid): hold a pad and the track repeats the slice its playhead is in, at one of six
   lengths per track. If no note starts in that slice, it repeats the last slice that has one (up to a
-  bar back), so a short repeat pressed just after a hit still catches it. Letting go picks up where the
-  pattern would have been.
+  bar back), so a short repeat pressed just after a hit still catches it. Each track's decay (dB) and
+  pitch (semitones) make every repeat quieter, and lower or higher, than the one before. Letting
+  go picks up where the pattern would have been.
 - **FX throws.** Hold K2 (delay) or K3 (reverb) on the Project screen, or THROW plus a grid pad, and the track's
   send opens to the throw level, also for notes already sounding. Throw levels are on the FX screen.
 - **Mixer (CTRL+L).** Level meters and volume for 8 tracks, the audio input and the output; pages for the four
@@ -440,6 +441,8 @@ Track screen (CTRL+J), also in PARAMETERS > TRACK n:
 - Scale mode (chromatic or any norns scale) and root note: notes are moved into the scale *(zxcvbn)*.
 - Activated retrig and retrig hold (drum tracks): while held, each hit retriggers that many extra times.
 - Repeat 1–6: the lengths of the grid's beat repeats (defaults 1, 1/2, 1/3, 1/4, 1/6 and 1/8 beat).
+- Decay: each repeat this many dB quieter than the last (0–24, off by default; gone at -60 dB).
+- Pitch: each repeat this many semitones higher or lower than the last (-12 to +12, off by default).
 
 ### Mixer and audio
 
