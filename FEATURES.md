@@ -86,7 +86,9 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 - **CTRL+ENTER** plays and stops everything; **CTRL+SHIFT+ENTER** stops all sound at once.
 - **Swing**: off, 16th or 8th, in several amounts (Project settings).
 - **Beat repeat** (grid): hold a pad and the track repeats the slice its playhead is in, at one of six
-  lengths per track. Letting go picks up where the pattern would have been.
+  lengths per track. If no note starts in that slice, it repeats the last slice that has one (up to a
+  bar back), so a short repeat pressed just after a hit still catches it. Letting go picks up where the
+  pattern would have been.
 - **FX throws.** Hold K2 (delay) or K3 (reverb) on the Project screen, or THROW plus a grid pad, and the track's
   send opens to the throw level, also for notes already sounding. Throw levels are on the FX screen.
 - **Mixer (CTRL+L).** Level meters and volume for 8 tracks, the audio input and the output; pages for the four

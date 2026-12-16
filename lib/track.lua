@@ -1506,10 +1506,28 @@ end
 
 --parse tli was here
 
--- beat repeat: while on, the track plays the slice of len pulses its playhead is in, over and over;
--- pressed mid-slice, the slice plays to its end first. The pattern keeps going underneath (its
--- position, follow actions, launches), so turning it off picks up exactly where the track would
--- have been. The repeat keeps the pattern and sound it started with: a pattern that started
+-- beat repeat: how far back (pulses, a bar) a repeat looks for a note when the slice it's pressed in has none
+BEAT_REPEAT_LOOKBACK=96
+
+-- does pulses a..b of the pattern start a note?
+local function has_note(ptn,a,b)
+  for p=math.max(a,1),math.min(b,ptn.tli.pulses) do
+    for _,d in ipairs(ptn.track[p] or {}) do
+      if d.m~=nil then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- beat repeat: while on, the track plays a slice of len pulses over and over, on the len grid (a note
+-- keeps its place in the slice); pressed mid-slice, it carries on from there. The slice is the one the
+-- playhead is in, if a note starts in it; otherwise the last slice with a note, looking back up to a
+-- bar (BEAT_REPEAT_LOOKBACK, not past the pattern's start), so a short repeat pressed a moment after
+-- the hit still repeats it. No note there either: the slice it's in (silent). The pattern keeps going
+-- underneath (its position, follow actions, launches), so turning it off picks up exactly where the
+-- track would have been. The repeat keeps the pattern and sound it started with: a pattern that started
 -- meanwhile gets its instrument (and tempo) when the repeat ends. len nil: off.
 function track:beat_repeat(len)
   if len==nil then
@@ -1528,9 +1546,21 @@ function track:beat_repeat(len)
     return -- nothing playing: nothing to repeat
   end
   local nxt=self.PlayIndex%ptn.tli.pulses+1 -- the pulse it plays next
-  local start=math.floor((nxt-1)/len)*len+1
+  local here=math.floor((nxt-1)/len)*len+1 -- the slice it's in
+  local start=here
+  if not has_note(ptn,here,here+len-1) then
+    -- the last slice before it that starts a note, up to a bar back
+    local s=here-len
+    while s>=1 and nxt-s<math.max(len,BEAT_REPEAT_LOOKBACK)+len do
+      if has_note(ptn,s,math.min(s+len-1,nxt-1)) then
+        start=s
+        break
+      end
+      s=s-len
+    end
+  end
   local missed=self.br~=nil and self.br.missed_start or false
-  self.br={len=len,start=start,phase=nxt-start,ptn=ptn,missed_start=missed}
+  self.br={len=len,start=start,phase=nxt-here,ptn=ptn,missed_start=missed}
 end
 
 -- swing: how many pulses the notes on pulse i of a pattern (from 1) wait
