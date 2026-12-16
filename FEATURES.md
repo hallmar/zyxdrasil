@@ -35,6 +35,10 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 - **Patterns.** Up to 255, created on demand. CTRL+SHIFT+RIGHT makes a new empty pattern in a slot,
   CTRL+LEFT/RIGHT steps through existing ones, CTRL+SHIFT+C clones the slot's pattern, CTRL+SHIFT+BACKSPACE
   (twice) deletes a pattern for good, BACKSPACE clears a slot.
+- **Copy, cut and paste slots.** SHIFT+arrows select a box of slots; CTRL+C copies it, CTRL+X cuts it, CTRL+V
+  pastes it at the cursor, over what's there. CTRL+SHIFT+V pastes copies: each pattern gets a new number
+  (once, so a pattern used twice stays one pattern). Whole rows (all 8 tracks) bring their row names and
+  paste from track 1. CTRL+Z undoes cuts, pastes and BACKSPACE, the last first.
 - **Instruments.** Up to 255, created on demand, numbered in hex. An instrument holds every setting of its
   sound engine, like an LSDJ or M8 instrument, and is assigned to a pattern (CTRL+I, then ENTER). Many
   patterns can share one instrument. Instruments can be named and cloned (CTRL+SHIFT+C). Switching an
@@ -60,9 +64,12 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   older projects keep loading as features are added. Samples stay where they are.
 - **Bundles.** A project zipped together with its samples (and their cursor files), to move it to another
   norns. Loading a bundle unpacks it into its own project folder.
-- **Missing samples are reported.** After loading a project or a bundle, or merging, a sample that isn't
-  where the instrument says shows as a message ("DubTest: 3 samples missing"), the Instrument screen shows
-  "missing <file>" on the sample row, and the console (maiden) lists each path.
+- **Missing samples are found.** After loading a project or a bundle, or merging, a sample that isn't where
+  the instrument says is looked for by file name under `dust/audio`, `dust/data/zxcvbn` (zxcvbn's
+  `samples/`) and the project folders. The copy whose folders match the old path best wins; two equally
+  good copies leave it missing. The message says what happened ("DubTest: found 3, 1 missing"), the
+  Instrument screen shows "missing <file>" on the sample row of one still missing, and the console (maiden)
+  lists each path, old and new. Save to keep the new paths.
 - **Merging (Project settings > merge).** Brings the songs of another project, or a zxcvbn PSET, into the open
   one, to build a live set: its patterns, the instruments they use and its row names, with new numbers.
   Settings don't come along. The song appears as a box on the Project screen to move to empty rows and drop
@@ -261,8 +268,15 @@ On every screen:
 - Arrows move; holding UP or DOWN keeps going.
 - CTRL+LEFT/RIGHT step through the existing patterns (on an empty slot: starts from the last one used).
 - CTRL+SHIFT+RIGHT puts a new empty pattern in the slot; CTRL+SHIFT+C clones the slot's pattern.
-- BACKSPACE clears the slot; CTRL+SHIFT+BACKSPACE, pressed twice, deletes the pattern and empties every slot
-  that held it.
+- SHIFT+arrows select a box of slots from where the cursor was (a plain arrow or ESC drops it).
+- CTRL+C copies the box (or the slot), CTRL+X cuts it; CTRL+V pastes with its top-left on the cursor, over
+  what's there (empty slots too; past track 8 or row FF is left out). CTRL+SHIFT+V pastes copies: each
+  pattern in it gets the next free number, once. Copied or cut across all 8 tracks, the row names come along
+  and the paste starts at track 1. Loading or starting a project empties the clipboard.
+- BACKSPACE clears the slot, or the selected box; CTRL+SHIFT+BACKSPACE, pressed twice, deletes the pattern
+  and empties every slot that held it (no undo).
+- CTRL+Z undoes the last cut, paste or BACKSPACE, then the one before (up to 32). A slot changed since keeps
+  its change; copies a paste made go when undone.
 - CTRL+N names the row (up to 4 characters, shown on the right; ENTER or ESC when done).
 - SPACE marks a slot (one per track; an empty slot marks a stop); CTRL+SPACE queues the marks, or the
   highlighted slot when nothing is marked; CTRL+SHIFT+SPACE queues the whole row.
@@ -484,8 +498,10 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
 
 - Projects by name in `data/zyxdrasil/projects/<name>/`: `project.json`, `patterns/`, `instruments/`. Samples
   stay where they are; the project keeps their paths. Samples that aren't there after a load, a bundle or a
-  merge are counted in the message ("NAME: 2 samples missing"), shown as "missing <file>" on the Instrument
-  screen and listed in the console.
+  merge are looked for by file name under `dust/audio`, `dust/data/zxcvbn` and the project folders (best
+  folder match; a tie stays missing). The message says how many were found and how many are still missing
+  ("NAME: found 3, 1 missing"); one still missing shows as "missing <file>" on the Instrument screen; the console lists
+  each. Saving keeps the new paths.
 - Quick save (CTRL+S on the Project screen); save as (letters, 0–9, `-` and `_`; a taken name needs ENTER
   twice); load (ENTER twice).
 - Bundles: a project zipped with its samples and their cursor files, made in the background, in
