@@ -45,6 +45,8 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   instrument's type and back restores its settings for that type.
 - **Instrument screen (CTRL+I).** Shows the highlighted pattern's instrument. When it isn't assigned to the
   current pattern, the header says how many patterns use it ("I05 3 pat").
+- **Instrument library.** The Instrument screen's top row saves the shown instrument on its own, or loads a
+  saved one into its number, so sounds move between projects.
 - **Pattern screen (CTRL+P).** The pattern text, with the playing note underlined, a side strip with the
   track, the pattern number and play progress, and an optional summary line of the follow actions.
 - **Pattern settings (CTRL+P on the Pattern screen).** Per pattern:
@@ -373,6 +375,10 @@ Per instrument type:
 - The header shows how many patterns use the instrument when it isn't the current pattern's.
 - Changing the type and back restores that type's settings (until a restart).
 - Changes reach notes already sounding.
+- Library (the top row): save the shown instrument under its name, or load a saved one into its number,
+  in any project. Saved: type, settings, knobs, LFOs, the sample's path and cursors, oilcan timbres; in
+  `data/zyxdrasil/instruments`. A name saved before, or loading over an instrument in use or edited,
+  needs ENTER again. A missing sample is looked for as after a project load.
 - `~` after a label: an LFO moves that field.
 - norns: E2 picks a row, E3 changes it.
 

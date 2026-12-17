@@ -35,6 +35,7 @@ lfo_=include("lib/lfo") -- the 4 LFOs of an instrument: shapes, modes, what they
 lfopage_=include("lib/lfopage") -- the LFO page (CTRL+I on the Instrument screen)
 instrument_=include("lib/instrument") -- instruments table, get_instrument(n), load/save of one instrument
 kitlist_=include("lib/kitlist") -- the oilcan kit list of the Instrument screen
+instlib_=include("lib/instlib") -- the instrument library: save and load on the Instrument screen's top row
 recorder_=include("lib/recorder") -- the record page (CTRL+R on the Instrument screen): softcut takes into samples
 clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
 trackview_=include("lib/trackview") -- the Track screen (CTRL+J)
