@@ -298,6 +298,7 @@ if (test == 1) then
 
   -- bang params
   params:bang()
+  monitor_hold(true) -- the inputs through the engine only, while the script runs
   zyx_ready=true
 
   local last_project=util.file_exists(_path.data.."zyxdrasil/meta/load_default") and projectfile_.last() or nil
@@ -1082,18 +1083,31 @@ local function audioin_send(lr,id,v)
   engine.audionin_set(lr,id,v)
 end
 
--- the norns's own monitor (SYSTEM > AUDIO > monitor, 0 dB by default) sends the inputs straight to
--- the output. While an external input runs it is held silent, so the synth is heard only through its
--- track; it goes back to the monitor setting when none runs and when the script stops.
+-- the norns's own monitor (SYSTEM > LEVELS > monitor, 0 dB by default) sends the inputs straight to
+-- the output, past the engine. While the script runs it is held silent: the inputs are heard only
+-- through the engine, the Mixer's in strip (AUDIO IN) or an external instrument's track, so they are
+-- never heard twice and the in strip at -inf is silent. The monitor param keeps its value (moving it
+-- does nothing meanwhile) and comes back when the script stops (cleanup).
 local monitor_held=false
 function monitor_hold(on)
-  if on==monitor_held then
-    return
+  local p=params.lookup["monitor_level"]~=nil and params:lookup_param("monitor_level") or nil
+  if on and p~=nil and not p.zyx_held then
+    -- its action (a bang, the LEVELS page) only keeps the value while held; norns makes the param
+    -- again at the next script load
+    local action=p.action
+    p.zyx_held=true
+    p.action=function(x)
+      if monitor_held then
+        norns.state.mix.monitor=x
+      else
+        action(x)
+      end
+    end
   end
   monitor_held=on
   if on then
     audio.level_monitor(0)
-  elseif params.lookup["monitor_level"]~=nil then
+  elseif p~=nil then
     audio.level_monitor(util.dbamp(params:get("monitor_level")))
   end
 end
@@ -1105,7 +1119,6 @@ function audioin_refresh()
       audioin_send(lr,"amp",params:get("audioinamp"..lr))
     end
   end
-  monitor_hold(audioin_external()~=nil)
 end
 
 function params_audioin()

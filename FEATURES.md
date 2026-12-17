@@ -491,6 +491,9 @@ Mixer (CTRL+L):
 AUDIO IN (ENTER on the in strip):
 
 - Stereo: one set of settings for both sides (the pan is a width). Off, and its Mixer strip hidden, while an external instrument runs.
+- The inputs are heard only through here (or an external instrument's track): the norns's own monitor
+  (SYSTEM > LEVELS > monitor) is held silent while zyxdrasil runs, so the in strip at −∞ is silent and the
+  input is never heard twice. The monitor setting comes back when the script stops.
 - Level (−60..+6 dB, then off), width or pan.
 - Ducks the mix (drives the sidechain) and ducked by the sidechain.
 - Reverb, delay and flanger sends, which work while stopped.
@@ -618,7 +621,7 @@ MIDI:
   filter, drive, pan, sends, sidechain, LFOs and knobs, FX throws. Volume is then the input's level, and the
   velocity follows only the note's `v`. The input runs while the instrument is loaded on the track, playing or
   stopped (stop all leaves it on, so tails come through). Meanwhile the Mixer's audio in is off (its strip
-  is hidden) and the norns's own monitor is held silent, so the synth is heard once.
+  is hidden), so the synth is heard once.
   Needs SYSTEM > RESTART after the update.
 - MIDI notes in from a chosen device play the track of the same channel (1–8) *(zxcvbn)*.
 - MIDI start and stop in *(zxcvbn)*.
