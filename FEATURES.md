@@ -157,6 +157,10 @@ For every instrument:
 - **Grid (16 × 8)**, a pattern launcher that follows the Project screen: launch slots and rows, mark and go, mute,
   solo, stop per track, retrig hold, beat repeat (hold SHIFT), FX throws (hold THROW), scroll, and play with
   SHIFT held.
+- **Grid note page** (NOTE, column 15 row 1): play the selected track from the grid, in an orthogonal (an octave
+  per row) or staggered (piano-like) layout, with a velocity fader, track select and octave up/down.
+- **Recording notes** into a pattern: REC on the note page or CTRL+R on the Pattern screen arms it; the next
+  pass of the pattern is recorded from the grid and a MIDI keyboard and written as the pattern's text.
 - **Arc**: rings 1–4 turn knobs 1–4 of the selected track; press a ring to see what it controls.
 - **MIDI feedback**: mapped knobs send their value back to the controller after pattern starts, instrument
   loads and arc turns.
@@ -543,7 +547,7 @@ Grid (16 × 8):
 
 ```
          1  2  3  4  5  6  7  8 | 9    10-14  15     16
-   1     slots, tracks 1-8      | row    .    .      UP
+   1     slots, tracks 1-8      | row    .    NOTE   UP
    2     slots                  | row    .    .      DOWN
    3     slots                  | row    .    SHIFT  PLAY
    4     slots                  | row    .    MARK   GO
@@ -558,6 +562,38 @@ Grid (16 × 8):
 - Lit: playing bright, queued blinking, marked half, holding a pattern dim.
 - SHIFT held: the slots are beat repeats (column = track, row = repeat 1–6); SHIFT+PLAY plays and stops.
 - THROW held: slot row 1 is delay throws, row 2 reverb throws (column = track).
+- NOTE switches to the note page and back.
+
+Grid note page:
+
+```
+         1 ... 12     | 13        14        15     16
+   1     notes        | velocity  track 1   NOTE   OCT up
+   2     notes        | 127 at    track 2   REC    OCT down
+   3     notes        | the top,  track 3   SHIFT  PLAY
+   4-6   notes        | 1 at the  ...       .      .
+   7     notes        | bottom    track 7   STAG   .
+   8     notes        |           track 8   ORTH   .
+```
+
+- ORTH: each row is an octave, C to B, the top row highest (8 octaves, C1 at the bottom). STAG: like a piano,
+  a row of sharps over a row of naturals (4 octaves, C2 at the bottom). The column is the note in both.
+  OCT moves them all an octave. Layout, velocity and octave are saved with the project.
+- Drum and oilcan tracks: rows 1–2, columns 1–8 are the pattern digits 0–F (oilcan 0–6), each a hit.
+- The pads play the selected track (column 14, or CTRL+1–8) with its instrument, transpose and scale. A note
+  lasts while its pad is held (mx.samples, trom, infinite pad, crow and clip play one beat).
+- Velocity: a fader, 127, 111, 95, 79, 63, 31, 15, 1; it plays as `v` in dB (127 = 0 dB, 63 = −6 dB).
+- Lit: C bright, notes in the track's scale dim, held pads full.
+
+Recording notes (REC on the note page, CTRL+R on the Pattern screen):
+
+- Arms the track's pattern: on the note page the one playing on the selected track, else the Project
+  screen's row; on the Pattern screen the pattern shown. An empty slot gets a new pattern, an empty pattern
+  a bar of rests, and the slot is queued unless it's playing. REC blinks while armed.
+- Recording starts when that pattern next starts and runs one pass (REC lit); REC or CTRL+R again ends it
+  early, or cancels while armed. Notes come from the grid and from a MIDI keyboard (PARAMETERS > MIDI).
+- The pass is written as the pattern's text, replacing it, in 16ths: one line per beat, chords together
+  (`c4e4g4`), held notes as `-`, velocity as `v`. CTRL+Z on the Pattern screen brings the old text back.
 
 Arc: rings 1–4 turn knobs 1–4 of the selected track (one turn is the whole range); pressing a ring shows what
 it controls.

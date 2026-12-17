@@ -237,6 +237,12 @@ end
 -- TAB, CTRL+O and CTRL+I are handled by the screens; the pattern only edits its text
 function pattern:keyboard(k,v)
   local t=self:track_id()
+  if k=="CTRL+R" then
+    if v==1 then
+      noterec_.toggle(TP_x,TP_y) -- record notes into this pattern (lib/noterec.lua)
+    end
+    do return end
+  end
   if k=="CTRL+M" then
     if v==1 then
       params:set(t.."mute",1-params:get(t.."mute"))

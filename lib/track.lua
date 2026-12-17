@@ -986,6 +986,7 @@ function track:pattern_start(ptn)
       self.clip_pending=true
     end
   end
+  noterec_.pattern_started(self,ptn) -- recording notes: starts with the armed pattern, ends at the next
 end
 
 -- the pattern's MIDI program change: bank msb (cc 0), bank lsb (cc 32), then the program,
@@ -1409,6 +1410,76 @@ function track:midi_panic()
   end
 end
 
+-- playing live (the grid's note page) ----------------------------------------
+
+-- types whose notes last while the pad is held (track:live_off); the others play LIVE_SHORT pulses
+-- (drum and oilcan: a hit plays out, like a drum pad)
+local LIVE_RELEASE={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_EINRADDA]=true,[TYPE_THRIR]=true,
+  [TYPE_MELODIC]=true,[TYPE_MIDI]=true}
+local LIVE_LONG,LIVE_SHORT=768,24
+
+-- a note played live: note as a pattern has it (drum and oilcan: digit+1), with the track's
+-- transpose and scale as in a pattern; vel 1-127 plays as v in dB (127 = 0 dB, 63 = -6 dB).
+-- Returns what it started, for track:live_off (nil: nothing).
+function track:live_on(note,vel)
+  local fn=self.play_fn[self.v_type]
+  if fn==nil then
+    return nil
+  end
+  local m=self:note_in_scale(note+params:get(self.id.."transpose"))
+  if m==nil then
+    return nil
+  end
+  local dur=LIVE_RELEASE[self.v_type] and LIVE_LONG or LIVE_SHORT
+  local d={m=note,note_to_emit=m,duration=dur,duration_scaled=dur*clock.get_beat_sec()/24}
+  local mods={v=20*math.log(util.clamp(vel,1,127)/127,10)}
+  self:begin_note(mods)
+  local key=math.floor(m+self:pitch()) -- the key the play functions keep a sounding note under
+  local ok,err=pcall(fn.note_on,d,mods)
+  self:end_note()
+  if not ok then
+    print("track "..self.id..": live note: "..tostring(err))
+    return nil
+  end
+  self.trig_time=util.time()
+  self.lfo_note_beat=clock.get_beats()
+  local t=self.v_type
+  if t==TYPE_MELODIC then
+    return {slice=self.id.."_"..m}
+  elseif t==TYPE_MIDI then
+    return {midi=key}
+  elseif LIVE_RELEASE[t] then
+    return {note=key}
+  end
+  return {} -- plays its own length
+end
+
+-- the pad was let go: end the note live_on started (h), if it still sounds
+function track:live_off(h)
+  if h==nil then
+    return
+  end
+  if h.note~=nil and self.held_notes[h.note] then
+    engine.note_off(self.id,h.note)
+    self.held_notes[h.note]=nil
+  end
+  if h.slice~=nil and self.held_slices[h.slice]~=nil then
+    if self.held_slices[h.slice]=="melodic" then
+      engine.melodic_off(h.slice)
+    else
+      engine.slice_off(h.slice)
+    end
+    self.held_slices[h.slice]=nil
+  end
+  local v=h.midi~=nil and self.midi_notes[h.midi] or nil
+  if v~=nil then
+    if midi_device[v.device]~=nil then
+      midi_device[v.device].note_off(h.midi,0,v.ch or 1)
+    end
+    self.midi_notes[h.midi]=nil
+  end
+end
+
 -- patterns, track_patterns and instruments are saved separately (see params_action in zyxdrasil.lua),
 -- so this only holds what belongs to the track itself.
 function track:dumps()
@@ -1660,6 +1731,7 @@ function track:emit()
     end
     self.swing_wait={}
     self.br=nil
+    noterec_.check() -- a recording on this track ends with it
     do return end
   end
   -- steps held back by swing whose wait is over

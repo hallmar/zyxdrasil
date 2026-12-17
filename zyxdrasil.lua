@@ -49,7 +49,8 @@ sample_=include("lib/sample")
 viewselect_=include("lib/viewselect")
 installer_=include("lib/installer")
 project_=include("lib/project")
-ggrid_=include("lib/ggrid") -- the grid (16x8): pattern launching, mute, solo, retrig hold, transport
+ggrid_=include("lib/ggrid") -- the grid (16x8): pattern launching, mute, solo, retrig hold, transport, note page
+noterec_=include("lib/noterec") -- recording notes into a pattern (grid REC, CTRL+R on the Pattern screen)
 garc_=include("lib/garc") -- the arc: rings 1-4 are the selected track's knobs 1-4; a press names it
 midifb_=include("lib/midifb") -- MIDI feedback: mapped knob 1-4 params send their live value back
 help_=include("lib/help") -- the help page (hold CTRL+H) of the Pattern, Project and Mixer screens
@@ -219,6 +220,7 @@ function init2()
   add_midi_devs()
   params_midi()
   params_audioin()
+  ggrid_.add_params()
   params_sidechain()
   params_reverb()
   params_flanger()
@@ -1416,10 +1418,16 @@ function midi_receive(k,data)
       if fn~=nil then
         fn.note_on(d,mods)
       end
+      if (msg.vel or 0)>0 then
+        noterec_.note_on(i,note,msg.vel)
+      else
+        noterec_.note_off(i,note) -- a note on at velocity 0 is a note off
+      end
     end
   elseif msg.type=="note_off" then
     if params:get("midi_dev_note")==k+1 then
       local i=util.clamp(msg_ch,1,8)
+      noterec_.note_off(i,note)
       note=note+params:get(i.."pitch")
       engine.note_off(i,note)
     end
