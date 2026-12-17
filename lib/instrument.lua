@@ -99,6 +99,17 @@ local function loaded_tracks(inst)
   return list
 end
 
+-- a stopped track whose highlighted (or armed) slot has this instrument loads it, when it hasn't
+-- (track:live_prepare): so turning a MIDI instrument's audio on starts its external input, and the
+-- Mixer's in strip goes, without playing first
+local function load_on_stopped(inst)
+  for _,t in ipairs(tracks or {}) do
+    if t.loaded_inst~=inst.id and t:live_inst()==inst.id then
+      t:live_prepare()
+    end
+  end
+end
+
 function Instrument.set_value(inst,field,value)
   local f=schema.field(field)
   value=schema.clamp(f,value)
@@ -106,6 +117,9 @@ function Instrument.set_value(inst,field,value)
   inst.dirty=true
   for _,t in ipairs(loaded_tracks(inst)) do
     t:instrument_edited(field)
+  end
+  if field=="midi_audio" then
+    load_on_stopped(inst)
   end
 end
 
@@ -154,6 +168,9 @@ function Instrument.set_type(inst,t)
   end
   for _,tr in ipairs(loaded_tracks(inst)) do
     tr:instrument_reloaded(true)
+  end
+  if t==TYPE_MIDI then
+    load_on_stopped(inst)
   end
 end
 
