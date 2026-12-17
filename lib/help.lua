@@ -82,7 +82,8 @@ function Help.pattern_rows(inst)
     end
     for _,target in ipairs(mx_j and {} or schema.shortcode(inst~=nil and inst.type or -1,letter,0) or {}) do
       local field=target[1]
-      if has[field] then
+      -- midi: the external input's fields are the instrument's, no note changes them
+      if has[field] and not (inst.type==TYPE_MIDI and MIDI_AUDIO_FIELDS[field]) then
         local hint=schema.shortcode_hints[letter.."."..field] or {}
         local f=schema.field(field)
         item(rows,letter,hint.label or (f~=nil and f.label or field),hint.range)

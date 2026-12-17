@@ -26,6 +26,7 @@ Engine_zyxdrasil : CroneEngine {
     var lfoArg; // track id -> the arg each moves (nil = off)
     var lfoLast; // track id -> per LFO [conv,center,mul], to give voices the plain value back
     var mxMakeup; // mx.synths voice -> dB added to its amp (alloc)
+    var extSyns; // the external inputs of MIDI instruments (ext_on): stop_all leaves them running
     // zyxdrasil ^
 
     *new { arg context, doneCallback;
@@ -230,6 +231,7 @@ Engine_zyxdrasil : CroneEngine {
         lfoArg = Dictionary.new();
         lfoLast = Dictionary.new();
         maxVoices = 10;
+        extSyns = IdentitySet.new;
         debug = false;
         nons = Dictionary.new();
         bufsDelay = Buffer.allocConsecutive(2,context.server,48000*4,1);
@@ -1366,6 +1368,35 @@ Engine_zyxdrasil : CroneEngine {
             Out.ar(\outreverb.kr(0),\sendreverb.kr(0)*snd);Out.ar(\outflanger.kr(0),\sendflanger.kr(0)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0)*snd);
         }).add;
 
+        // a MIDI instrument's external input (audio: in L, in R, in L+R): the synth it plays comes
+        // back in on the norns inputs and through the track like any voice: filter, drive, pan,
+        // volume, mute, sends, sidechain, the track's meter. Runs while the instrument is loaded.
+        (1..2).do({arg n;
+        SynthDef("extIn"++n,{
+            arg ch=0, pan=0, filter=18000, drive=0, gate=1, mute=0;
+            var snd, snd2;
+            snd=if(n==1,{ SoundIn.ar(ch) },{ SoundIn.ar([0,1]) });
+            pan=Lag.kr(pan,0.05);filter=Lag.kr(filter,0.05);drive=Lag.kr(drive,0.05);
+            // drive, as on the sample players
+            snd2 = (snd * 30.dbamp).tanh * -10.dbamp;
+            snd2 = BHiShelf.ar(BLowShelf.ar(snd2, 500, 1, -10), 3000, 1, -10);
+            snd2 = (snd2 * 10.dbamp).tanh * -10.dbamp;
+            snd2 = BHiShelf.ar(BLowShelf.ar(snd2, 500, 1, 10), 3000, 1, 10);
+            snd2 = snd2 * -10.dbamp;
+            snd = SelectX.ar(drive,[snd,snd2]);
+            snd = RLPF.ar(snd,filter.clip(20,20000),0.707);
+            snd = if(n==1,{ Pan2.ar(snd,pan) },{ Balance2.ar(snd[0],snd[1],pan) });
+            snd = snd * Env.asr(0.02, 1, 0.05).ar(Done.freeSelf, gate);
+            snd = snd * (1-Lag.kr(mute,0.02));
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2);
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outflanger.kr(0),\sendflanger.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
+        }).add;
+        });
+
 
         (1..2).do({arg ch;
         SynthDef("playerInOut"++ch,{
@@ -2202,6 +2233,62 @@ Engine_zyxdrasil : CroneEngine {
         });
 
 
+        // a MIDI instrument's external input on a track (lib/track.lua track:ext_update). input:
+        // 1 in L, 2 in R, 3 in L+R. One per track: a new one replaces it (the old fades out).
+        this.addCommand("ext_on","sifffffffffff",{ arg msg;
+            var track=msg[1].asString;
+            var input=msg[2];
+            var key=("ext"++track);
+            var old=syns.at(key);
+            var syn;
+            if (old.notNil,{
+                extSyns.remove(old);
+                old.set(\gate,0);
+            });
+            syn=Synth.new(if(input>=3,{"extIn2"},{"extIn1"}), this.withLfo(track,[
+                out: buses.at("busCompressible"),
+                outsc: buses.at("busCompressing"),
+                outnsc: buses.at("busNotCompressible"),
+                outreverb: buses.at("busReverb"),outflanger: buses.at("busFlanger"),outdelay: buses.at("busDelay"),
+                ch: if(input==2,{1},{0}),
+                pan: msg[3],
+                filter: msg[4],
+                drive: msg[5],
+                compressible: msg[6],
+                compressing: msg[7],
+                sendreverb: msg[8],
+                senddelay: msg[9],
+                sendflanger: msg[10],
+                vol: msg[11],
+                mute: msg[12],
+                outtrack: buses.at("bus"++track),
+            ],nil), syns.at("reverb"), \addBefore);
+            NodeWatcher.register(syn);
+            syns.put(key,syn);
+            extSyns.add(syn);
+            syn.onFree({
+                extSyns.remove(syn);
+                if (syns.at(key)===syn,{
+                    syns.removeAt(key);
+                });
+            });
+            this.addVoice(track,syn,nil);
+        });
+
+        // a MIDI note on a track with an external input: its LFOs in retrig, hold and once restart
+        this.addCommand("lfo_trig","s",{ arg msg;
+            this.lfoTrig(msg[1].asString);
+        });
+
+        this.addCommand("ext_off","s",{ arg msg;
+            var key=("ext"++msg[1].asString);
+            var syn=syns.at(key);
+            if (syn.notNil,{
+                syns.removeAt(key);
+                syn.set(\gate,0);
+            });
+        });
+
         // clip (lib/track.lua track:clip_start): key is the track id, or "audition" for the sample
         // screen's listen loop; track routes it (bus, LFOs, voice list). One loop per key: a new one
         // replaces it, the old one fading out in 20 ms. A sample still loading starts when it's read.
@@ -2836,7 +2923,9 @@ Engine_zyxdrasil : CroneEngine {
             voices.keysValuesDo({ arg id,list;
                 // freed voices leave the list (addVoice: onFree); one just started may not be
                 // "running" yet, so no isRunning check
-                list.copy.do({ arg syn; syn.set(\kill,1) });
+                list.copy.do({ arg syn;
+                    if (extSyns.includes(syn).not,{ syn.set(\kill,1) }); // external inputs keep running
+                });
             });
             if (syns.at("audition").notNil,{
                 if (syns.at("audition").isRunning,{

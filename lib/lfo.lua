@@ -88,6 +88,10 @@ Lfo.targets={
   [TYPE_CLIP]=common{
     filter=note("filter"),decimate=lin("decimate"),release=ms("release"),
   },
+  -- midi: its external input, while audio is on (Schema.unused hides these while it's off)
+  [TYPE_MIDI]=common{
+    filter=note("filter"),drive=lin("drive"),
+  },
 }
 
 -- the target entry for a field of a type, or nil

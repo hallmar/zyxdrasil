@@ -1046,6 +1046,34 @@ function params_meta()
   end)
 end
 
+-- an input a MIDI instrument's external input uses (track:ext_update) is left out of the audio in,
+-- so the synth isn't heard twice: its amp goes to 0 in the engine (the param keeps its value)
+function audioin_claimed(lr)
+  for _,t in ipairs(tracks or {}) do
+    local i=t.ext_input or 0
+    if i==3 or (lr=="L" and i==1) or (lr=="R" and i==2) then
+      return true
+    end
+  end
+  return false
+end
+
+local function audioin_send(lr,id,v)
+  if id=="amp" and audioin_claimed(lr) then
+    v=0
+  end
+  engine.audionin_set(lr,id,v)
+end
+
+-- an external input started or stopped: send both amps again
+function audioin_refresh()
+  for _,lr in ipairs({"L","R"}) do
+    if params.lookup["audioinamp"..lr]~=nil then
+      audioin_send(lr,"amp",params:get("audioinamp"..lr))
+    end
+  end
+end
+
 function params_audioin()
   local params_menu={
     {id="amp",name="amp",min=0,max=2,exp=false,div=0.01,default=1.0},
@@ -1069,11 +1097,11 @@ function params_audioin()
         formatter=pram.formatter,
       }
       params:set_action("audioin"..pram.id..lr,function(v)
-        engine.audionin_set(lr,pram.id,v)
+        audioin_send(lr,pram.id,v)
         if params:get("audioin_linked")==2 then
           if pram.id~="pan" then
             params:set("audioin"..pram.id..lrs[3-lri],v,true)
-            engine.audionin_set(lrs[3-lri],pram.id,v)
+            audioin_send(lrs[3-lri],pram.id,v)
           else
             params:set("audioin"..pram.id..lrs[3-lri],-v,true)
             engine.audionin_set(lrs[3-lri],pram.id,-1*v)

@@ -217,6 +217,11 @@ function Projectfile.pattern_load(p)
 end
 
 function Projectfile.data_apply(data)
+  -- a MIDI instrument's external input stops with the old project (the next pattern start brings
+  -- back whatever the new one plays)
+  for _,t in ipairs(tracks or {}) do
+    t:ext_stop()
+  end
   -- instruments first: patterns need their types to parse (drum and oilcan read hex)
   instruments={}
   for _,d in ipairs(data.instruments or {}) do

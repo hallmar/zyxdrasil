@@ -121,6 +121,9 @@ Schema.fields={
   midi_dev={label="device",kind="option",options=function() return midi_device_list or {"none"} end,default=1},
   midi_ch={label="channel",min=1,max=16,step=1,default=1},
   midi_cc_enable={label="send cc",kind="toggle",default=1}, -- off: the notes' j<cc>!<value> codes aren't sent
+  -- an external instrument: the synth the MIDI goes to comes back in on these norns inputs and plays
+  -- through the track (filter, drive, pan, sends, sidechain, volume, mute, meter)
+  midi_audio={label="audio",kind="option",options={"off","in L","in R","in L+R"},default=1},
 }
 
 -- oilcan timbre fields, stored in an instrument as "<field>_<timbre>" (e.g. freq_3)
@@ -158,7 +161,8 @@ Schema.types={
   [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"attack","release","pan","send_reverb"}},
   [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","filter","decimate","drive","compression","attack","release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","filter"}},
   [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
-  [TYPE_MIDI]={name="midi",fields={"volume","midi_dev","midi_ch","gate_note","midi_cc_enable"},knobs={}},
+  -- audio (midi_audio) off: a plain MIDI instrument, the fields after it are hidden (Schema.unused)
+  [TYPE_MIDI]={name="midi",fields={"volume","midi_dev","midi_ch","gate_note","midi_cc_enable","midi_audio","filter","drive","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","drive","pan","send_reverb"}},
   -- clip: plays its loop (the sample screen's start and end markers) from the slot launch on,
   -- looping by itself; any note restarts it. bpm: the sample's tempo (speed = song tempo / bpm).
   [TYPE_CLIP]={name="clip",sample=true,fields={"volume","bpm","filter","decimate","attack","release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","decimate","bpm","release"}},
@@ -230,9 +234,14 @@ end
 -- don't offer it (supersaw's mod 2; mdapiano can't bend)
 -- crow with "jf" outputs: Just Friends plays its own envelope, so only volume and outputs remain
 local CROW_JF_USES={volume=true,crow_type=true}
+-- midi: the fields of its external input, unused while audio is off
+MIDI_AUDIO_FIELDS={filter=true,drive=true,pan=true,compressing=true,compressible=true,send_reverb=true,send_delay=true,send_flanger=true}
 function Schema.unused(t,get,field)
   if t==TYPE_CROW and get~=nil and get("crow_type")==CROW_JF then
     return not CROW_JF_USES[field]
+  end
+  if t==TYPE_MIDI then
+    return MIDI_AUDIO_FIELDS[field]==true and (get==nil or get("midi_audio")==1)
   end
   local synth=mx_synth(t,get)
   if synth==nil then
