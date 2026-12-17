@@ -1136,6 +1136,7 @@ end
 function track:apply_lfos(inst)
   local old=self.lfo_slot_of
   local new={}
+  local adsr=false
   local list=inst~=nil and inst.lfos or {}
   for i=1,lfo_.COUNT do
     local l=list[i]
@@ -1147,10 +1148,16 @@ function track:apply_lfos(inst)
       -- the last note's m shortcode, over the instrument's settings
       local o=self.lfo_over~=nil and self.lfo_over[i] or {}
       local shape,rate,amount=o.shape or l.shape,o.rate or l.rate,o.amount or l.amount
-      msg={self.id,i,shape-1,rate,amount/100,l.dir-1,l.mode-1,c,lo,hi,tg.conv,mul,tg.arg}
+      local env=lfo_.is_env(l)
+      local dec=env and o.rate or l.dec -- an envelope's m rate is its decay
+      msg={self.id,i,shape-1,rate,amount/100,l.dir-1,l.mode-1,c,lo,hi,tg.conv,mul,tg.arg,
+        l.kind-1,l.atk/1000,l.hld/1000,dec/1000,l.sus/100,l.rel/1000}
+      if l.kind==4 then
+        adsr=true
+      end
       self.live_sent[i]={c,lo,hi,mul}
     else
-      msg={self.id,i,0,96,0,0,0,0,0,1,0,1,"-"}
+      msg={self.id,i,0,96,0,0,0,0,0,1,0,1,"-",0,0,0,0,0,0}
       self.live_sent[i]=nil
     end
     self.live_pending[i]=nil
@@ -1161,6 +1168,7 @@ function track:apply_lfos(inst)
     end
   end
   self.lfo_slot_of=new
+  self.lfo_adsr=adsr -- an ADSR envelope needs each note's length (play_step)
   -- a field that lost its LFO: its voices got the plain value back, send it as a live value again
   local map=LIVE[self.v_type] or {}
   for field,_ in pairs(old) do
@@ -1828,6 +1836,11 @@ function track:play_step(t,ptn,rep)
         self:begin_note(mods)
         self.br_pitch=rep_pitch -- beat repeat pitch and decay, for this note only (end_note)
         self.br_db=rep_db~=0 and rep_db or nil
+        if self.lfo_adsr then
+          -- before the note: its ADSR envelopes release after its hold, else its length
+          local hold=self:val("gate_note")/24*clock.get_beat_sec()
+          engine.lfo_len(self.id,hold>0 and hold or (d.duration_scaled or 0))
+        end
         self:show_note(d,mods)
         local ok,err=pcall(fn.note_on,d,mods)
         self:end_note()

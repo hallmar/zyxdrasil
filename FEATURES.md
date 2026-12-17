@@ -120,7 +120,9 @@ For every instrument:
 
 - **4 LFOs** per instrument, on their own page (CTRL+I on the Instrument screen): target, rate in pulses,
   amount, shape (sine, triangle, up, down, square, random, smooth, exponential up and down), both ways or up
-  only, and free, retrig, hold or once. A note can change them with `m<n>:<rate>:<shape>:<amount>`.
+  only, and free, retrig, hold or once. A note can change them with `m<n>:<rate>:<shape>:<amount>`. Each
+  can be an envelope instead (AD, AHD or ADSR, like the M8's mod slots): it restarts on every note, so a
+  filter envelope on a sample or a pitch drop on trom.
 - **4 macro knobs** per track. Each instrument chooses which field a knob moves and over what range. Knobs
   can be MIDI mapped (PARAMETERS > MAP), turned from the Mixer and the arc, and sent back to a controller
   (MIDI feedback).
@@ -397,6 +399,11 @@ LFOs (CTRL+I on the Instrument screen; 1–4 or CTRL+LEFT/RIGHT pick one):
 - Shapes: sine, triangle, up, down, square, random, smooth random, exponential up and down.
 - Both ways or up only.
 - Free (keeps running), retrig (restarts each note), hold (once, keeps the end) or once (once, then rests).
+- Envelopes: the shape row goes on past the LFO shapes to AD, AHD and ADSR. They restart on every note, with
+  attack, hold, decay and release in ms and sustain in %; ADSR lets go at the note's end (its hold, else its
+  length in the pattern). One per LFO slot and per track, not per voice: a chord's notes share it.
+- Amount −100..100 %: below 0 an envelope moves the field down, and an LFO's shape is turned over.
+- `m` on an envelope: the rate is its decay in ms (`m2:120`).
 - A code on a note keeps its own value: no LFO for that note. `m` on a note sets an LFO until the next note.
 
 Knobs:

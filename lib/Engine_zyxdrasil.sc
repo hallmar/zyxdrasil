@@ -293,9 +293,12 @@ Engine_zyxdrasil : CroneEngine {
         // multiplies by mul.
         // mode 0 free, 1 retrig (restarts on t_trig), 2 hold (one cycle from t_trig, then holds the end),
         // 3 once (one cycle from t_trig, then rests). t_reset (transport start) restarts every mode.
+        // kind 0: an LFO. 1-3: an envelope (AD, AHD, ADSR) that restarts on every note and moves
+        // the arg by amount (below 0: down); ADSR releases after len, the note's length.
         SynthDef("zlfo",{
             arg out=0,shape=0,pulses=96,bpm=120,amount=0.5,up=0,mode=0,
-                center=0,lo=0,hi=1,conv=0,mul=1,t_trig=0,t_reset=0;
+                center=0,lo=0,hi=1,conv=0,mul=1,t_trig=0,t_reset=0,
+                kind=0,atk=0.01,hld=0,dec=0.3,sus=0.5,rel=0.3,len=0.25;
             var freq=bpm/60*24/pulses.max(1);
             var note=t_trig>0;
             var reset=t_reset>0;
@@ -323,7 +326,13 @@ Engine_zyxdrasil : CroneEngine {
                 (((exp(5*ph)-1)/e)*2)-1,
                 (((exp(5*(1-ph))-1)/e)*2)-1
             ]);
-            var v=(center+(Select.kr(up,[s,(s+1)/2])*amount*(hi-lo)*active)).clip(lo,hi);
+            // envelopes: a gate held for len after each note; low for the note's own control
+            // block, so a note that comes while it's still high starts it again
+            var gate=EnvGen.kr(Env.new([0,1,1,0],[0,len,0]),t_trig)*(1-note);
+            var ahd=EnvGen.kr(Env.new([0,1,1,0],[atk,hld,dec],[0,0,-4]),gate);
+            var adsr=EnvGen.kr(Env.adsr(atk,dec,sus,rel,1,[0,-4,-4]),gate);
+            var m=Select.kr(kind>0,[Select.kr(up,[s,(s+1)/2])*active,Select.kr(kind>2,[ahd,adsr])]);
+            var v=(center+(m*amount*(hi-lo))).clip(lo,hi);
             v=Select.kr(conv.clip(0,3),[v,v.midicps,v.dbamp,v.midiratio])*mul;
             Out.kr(out,v);
         }).add;
@@ -1910,7 +1919,7 @@ Engine_zyxdrasil : CroneEngine {
         // an LFO's settings: it moves arg ("-" = none) on the track's voices, except notes whose
         // shortcodes locked it. A changed arg: voices on the old one get its plain value back, the
         // track's voices connect to the new one.
-        this.addCommand("lfo_set","siiffiifffifs",{ arg msg;
+        this.addCommand("lfo_set","siiffiifffifsifffff",{ arg msg;
             var t=msg[1].asString;
             var i=msg[2].asInteger-1;
             var a=msg[13].asSymbol;
@@ -1924,7 +1933,8 @@ Engine_zyxdrasil : CroneEngine {
                     this.lfoVoices(t,old,{ arg v; v.set(old,plain); });
                 });
                 syn.set(\shape,msg[3],\pulses,msg[4],\amount,msg[5],\up,msg[6],\mode,msg[7],
-                    \center,msg[8],\lo,msg[9],\hi,msg[10],\conv,msg[11],\mul,msg[12]);
+                    \center,msg[8],\lo,msg[9],\hi,msg[10],\conv,msg[11],\mul,msg[12],
+                    \kind,msg[14],\atk,msg[15],\hld,msg[16],\dec,msg[17],\sus,msg[18],\rel,msg[19]);
                 lfoLast.at(t)[i]=[msg[11],msg[8],msg[12]];
                 if (a.notNil and: { old!=a },{
                     this.lfoVoices(t,a,{ arg v; v.map(a,lfoBus.at(t)[i]); });
@@ -2273,6 +2283,12 @@ Engine_zyxdrasil : CroneEngine {
                 });
             });
             this.addVoice(track,syn,nil);
+        });
+
+        // the length of the note about to start, in seconds: when its ADSR envelopes release
+        this.addCommand("lfo_len","sf",{ arg msg;
+            var g=lfoGroups.at(msg[1].asString);
+            if (g.notNil,{ g.set(\len,msg[2]); });
         });
 
         // a MIDI note on a track with an external input: its LFOs in retrig, hold and once restart
