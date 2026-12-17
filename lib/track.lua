@@ -987,7 +987,6 @@ function track:pattern_start(ptn)
       self.clip_pending=true
     end
   end
-  noterec_.pattern_started(self,ptn) -- recording notes: starts with the armed pattern, ends at the next
 end
 
 -- the pattern's MIDI program change: bank msb (cc 0), bank lsb (cc 32), then the program,
@@ -1420,14 +1419,13 @@ local LIVE_RELEASE={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_EINRADDA]=t
 local LIVE_LONG,LIVE_SHORT=768,24
 
 -- the slot live notes take their sound from: nil while the track plays a pattern (it keeps the playing
--- pattern's instrument); else the slot being recorded into, or the Project screen's highlighted row,
--- so the instrument heard is the one on the Instrument screen
+-- pattern's instrument); else the Project screen's highlighted row, so the instrument heard is the one
+-- on the Instrument screen
 function track:live_row()
   if params:get("play")==1 and self.CurrentPtn~=nil and patterns[track_patterns[self.id][self.CurrentPtn]]~=nil then
     return nil
   end
-  local armed=noterec_.armed_row(self.id)
-  return armed or TP_y
+  return TP_y
 end
 
 -- the instrument number live notes play with (nil: the one loaded)
@@ -1793,7 +1791,6 @@ function track:emit()
     end
     self.swing_wait={}
     self.br=nil
-    noterec_.check() -- a recording on this track ends with it
     do return end
   end
   -- steps held back by swing whose wait is over

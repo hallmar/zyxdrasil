@@ -38,7 +38,7 @@
 --
 --          1 ... 12        | 13        14        15     16
 --   1      notes           | velocity  track 1   NOTE   OCT up
---   2      notes           | (a fader: track 2   REC    OCT down
+--   2      notes           | (a fader: track 2   .      OCT down
 --   3      notes           | 127 at    track 3   SHIFT  PLAY
 --   4-6    notes           | the top,  ...       .      .
 --   7      notes           | 1 at the  track 7   STAG   .
@@ -51,8 +51,6 @@
 --             Lit: C bright, notes in the track's scale dim, held pads full.
 --   velocity  the velocity of the pads, lit from the bottom up to it (v in dB: 127 = 0 dB)
 --   track     the track the pads play (CTRL+1-8)
---   REC       arm recording into the track's pattern (lib/noterec.lua): blinks while armed, lit
---             while recording; again: cancel, or end the recording now
 --   OCT       move every row an octave up or down
 local GGrid={}
 
@@ -69,7 +67,7 @@ local ROW_NOTE=1 -- column 15, on both pages
 -- the note page
 local NOTE_COLS=12
 local COL_VEL,COL_TRACKS=13,14
-local ROW_REC,ROW_STAG,ROW_ORTH=2,7,8 -- column 15
+local ROW_STAG,ROW_ORTH=7,8 -- column 15
 local ROW_OCT_UP,ROW_OCT_DOWN=1,2 -- column 16
 local VELOCITIES={127,111,95,79,63,31,15,1} -- rows 1-8 of the velocity column
 local SHARP={[1]=true,[3]=true,[6]=true,[8]=true,[10]=true} -- pitch classes on the sharps rows
@@ -503,7 +501,6 @@ function GGrid:note_levels()
     lv[COL_TRACKS][y]=y==TP_x and 15 or (track_playing(y) and 4 or 2)
   end
   lv[COL_CONTROLS2][ROW_NOTE]=15
-  lv[COL_CONTROLS2][ROW_REC]=noterec_.level(blink_on())
   lv[COL_CONTROLS2][ROW_SHIFT]=self.shift_held and 15 or 4
   lv[COL_CONTROLS2][ROW_STAG]=params:get("grid_note_layout")==2 and 15 or 4
   lv[COL_CONTROLS2][ROW_ORTH]=params:get("grid_note_layout")==1 and 15 or 4
@@ -531,13 +528,6 @@ function GGrid:note_key(x,y,z)
       params:set("track",y)
       show_message("grid: notes T"..y)
     end
-  elseif x==COL_CONTROLS2 and y==ROW_REC then
-    if z==1 then
-      local tr=tracks[TP_x]
-      -- the pattern playing on the track, else the Project screen's row
-      local row=(playing() and tr.CurrentPtn~=nil) and tr.CurrentPtn or TP_y
-      noterec_.toggle(TP_x,row)
-    end
   elseif x==COL_CONTROLS2 and (y==ROW_STAG or y==ROW_ORTH) then
     if z==1 then
       params:set("grid_note_layout",y==ROW_ORTH and 1 or 2)
@@ -564,7 +554,6 @@ function GGrid:note_pad_on(x,y)
   local t=TP_x
   local vel=VELOCITIES[params:get("grid_note_velocity")] or 127
   self.note_pads[k]={t=t,h=tracks[t]:live_on(n,vel),note=n}
-  noterec_.note_on(t,n,vel)
 end
 
 -- a held pad let go (the track and note it started, whatever the page shows now)
@@ -575,7 +564,6 @@ function GGrid:note_pad_off(k)
   end
   self.note_pads[k]=nil
   tracks[p.t]:live_off(p.h)
-  noterec_.note_off(p.t,p.note)
 end
 
 return GGrid

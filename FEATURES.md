@@ -70,7 +70,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   good copies leave it missing. The message says what happened ("DubTest: found 3, 1 missing"), the
   Instrument screen shows "missing <file>" on the sample row of one still missing, and the console (maiden)
   lists each path, old and new. Save to keep the new paths.
-- **Merging (Project settings > merge).** Brings the songs of another project, or a zxcvbn PSET, into the open
+- **Merging (Project settings > merge)** Brings the songs of another project, or a zxcvbn PSET, into the open
   one, to build a live set: its patterns, the instruments they use and its row names, with new numbers.
   Settings don't come along. The song appears as a box on the Project screen to move to empty rows and drop
   (more under Saving, below).
@@ -159,8 +159,6 @@ For every instrument:
   SHIFT held.
 - **Grid note page** (NOTE, column 15 row 1): play the selected track from the grid, in an orthogonal (an octave
   per row) or staggered (piano-like) layout, with a velocity fader, track select and octave up/down.
-- **Recording notes** into a pattern: REC on the note page or CTRL+R on the Pattern screen arms it; the next
-  pass of the pattern is recorded from the grid and a MIDI keyboard and written as the pattern's text.
 - **Arc**: rings 1–4 turn knobs 1–4 of the selected track; press a ring to see what it controls.
 - **MIDI feedback**: mapped knobs send their value back to the controller after pattern starts, instrument
   loads and arc turns.
@@ -573,7 +571,7 @@ Grid note page:
 ```
          1 ... 12     | 13        14        15     16
    1     notes        | velocity  track 1   NOTE   OCT up
-   2     notes        | 127 at    track 2   REC    OCT down
+   2     notes        | 127 at    track 2   .      OCT down
    3     notes        | the top,  track 3   SHIFT  PLAY
    4-6   notes        | 1 at the  ...       .      .
    7     notes        | bottom    track 7   STAG   .
@@ -588,16 +586,6 @@ Grid note page:
   lasts while its pad is held (mx.samples, trom, infinite pad, crow and clip play one beat).
 - Velocity: a fader, 127, 111, 95, 79, 63, 31, 15, 1; it plays as `v` in dB (127 = 0 dB, 63 = −6 dB).
 - Lit: C bright, notes in the track's scale dim, held pads full.
-
-Recording notes (REC on the note page, CTRL+R on the Pattern screen):
-
-- Arms the track's pattern: on the note page the one playing on the selected track, else the Project
-  screen's row; on the Pattern screen the pattern shown. An empty slot gets a new pattern, an empty pattern
-  a bar of rests, and the slot is queued unless it's playing. REC blinks while armed.
-- Recording starts when that pattern next starts and runs one pass (REC lit); REC or CTRL+R again ends it
-  early, or cancels while armed. Notes come from the grid and from a MIDI keyboard (PARAMETERS > MIDI).
-- The pass is written as the pattern's text, replacing it, in 16ths: one line per beat, chords together
-  (`c4e4g4`), held notes as `-`, velocity as `v`. CTRL+Z on the Pattern screen brings the old text back.
 
 Arc: rings 1–4 turn knobs 1–4 of the selected track (one turn is the whole range); pressing a ring shows what
 it controls.
