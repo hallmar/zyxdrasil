@@ -754,24 +754,21 @@ function clade:redraw()
   end
 end
 
--- the library row: two small fields, save and load; the picked one filled while the row is selected
+-- the library row: two small fields, save and load. The picked one is a chip in the header's colours
+-- while the row is selected; the other is plain text
 function clade:draw_library(y,selected)
   local inst=self:inst()
-  local fields={{x=72,text=self.lib:save_waiting(inst) and "again?" or "save"},{x=100,text="load"}}
+  local fields={{x=78,w=24,text=self.lib:save_waiting(inst) and "again?" or "save"},{x=104,w=24,text="load"}}
   for i,f in ipairs(fields) do
-    local on=selected and self.lib_pick==i
-    if on then
-      screen.level(look.selected)
-      screen.rect(f.x,y-6,27,7)
+    if selected and self.lib_pick==i then
+      screen.level(look.bar)
+      screen.rect(f.x,y-6,f.w,8)
       screen.fill()
-      screen.level(0)
+      screen.level(look.bar_text)
     else
-      screen.level(look.label)
-      screen.rect(f.x+0.5,y-5.5,26,6)
-      screen.stroke()
       screen.level(selected and look.text or look.label)
     end
-    screen.move(f.x+13,y-0.5)
+    screen.move(f.x+f.w/2,y)
     screen.text_center(f.text)
   end
 end
