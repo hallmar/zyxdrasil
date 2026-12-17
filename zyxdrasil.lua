@@ -621,7 +621,9 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     end
     do return end
   elseif k=="ENTER" and screen_ind==4 and (screens[4]:selected()=="in" or screens[4]:selected()=="out") then
-    if v==1 then -- the in / out strip: its AUDIO IN / AUDIO OUT screen
+    if v==1 and screens[4]:selected()=="in" and audioin_external()~=nil then
+      show_message("audio in: T"..audioin_external().." external")
+    elseif v==1 then -- the in / out strip: its AUDIO IN / AUDIO OUT screen
       local n=screens[4]:selected()=="in" and 11 or 12
       screens[n]:open()
       goto_screen(n)
@@ -1055,20 +1057,20 @@ function params_meta()
   end)
 end
 
--- an input a MIDI instrument's external input uses (track:ext_update) is left out of the audio in,
--- so the synth isn't heard twice: its amp goes to 0 in the engine (the param keeps its value)
-function audioin_claimed(lr)
+-- the track whose MIDI instrument has its external input on (track:ext_update), or nil. It takes both
+-- inputs, so the audio in is off meanwhile: its amp goes to 0 in the engine (the param keeps its
+-- value) and the Mixer's in strip can't be changed.
+function audioin_external()
   for _,t in ipairs(tracks or {}) do
-    local i=t.ext_input or 0
-    if i==3 or (lr=="L" and i==1) or (lr=="R" and i==2) then
-      return true
+    if (t.ext_input or 0)>0 then
+      return t.id
     end
   end
-  return false
+  return nil
 end
 
 local function audioin_send(lr,id,v)
-  if id=="amp" and audioin_claimed(lr) then
+  if id=="amp" and audioin_external()~=nil then
     v=0
   end
   engine.audionin_set(lr,id,v)
@@ -1097,7 +1099,7 @@ function audioin_refresh()
       audioin_send(lr,"amp",params:get("audioinamp"..lr))
     end
   end
-  monitor_hold(audioin_claimed("L") or audioin_claimed("R"))
+  monitor_hold(audioin_external()~=nil)
 end
 
 function params_audioin()
@@ -1110,8 +1112,8 @@ function params_audioin()
     {id="senddelay",name="delay send",min=0,max=1,exp=false,div=0.01,default=0,response=1},
     {id="sendflanger",name="flanger send",min=0,max=1,exp=false,div=0.01,default=0,response=1},
   }
-  params:add_group("AUDIO IN",#params_menu*2+1)
-  params:add_option("audioin_linked","audio in",{"mono+mono","stereo"},2)
+  -- stereo only: R follows L, its pan mirrored (width); R's params are hidden
+  params:add_group("AUDIO IN",#params_menu*2)
   local lrs={"L","R"}
   for _,pram in ipairs(params_menu) do
     for lri,lr in ipairs(lrs) do
@@ -1124,15 +1126,9 @@ function params_audioin()
       }
       params:set_action("audioin"..pram.id..lr,function(v)
         audioin_send(lr,pram.id,v)
-        if params:get("audioin_linked")==2 then
-          if pram.id~="pan" then
-            params:set("audioin"..pram.id..lrs[3-lri],v,true)
-            audioin_send(lrs[3-lri],pram.id,v)
-          else
-            params:set("audioin"..pram.id..lrs[3-lri],-v,true)
-            engine.audionin_set(lrs[3-lri],pram.id,-1*v)
-          end
-        end
+        local other=pram.id=="pan" and -v or v
+        params:set("audioin"..pram.id..lrs[3-lri],other,true)
+        audioin_send(lrs[3-lri],pram.id,other)
         if pram.id=="sendreverb" then
           check_reverb() -- the reverb and flanger run while something sends to them
         elseif pram.id=="sendflanger" then
@@ -1143,6 +1139,9 @@ function params_audioin()
   end
   params:set("audioinpanR",1)
   params:set("audioinpanL",-1)
+  for _,pram in ipairs(params_menu) do
+    params:hide("audioin"..pram.id.."R")
+  end
 end
 
 -- the audio in sends to an effect (key: "sendreverb" or "sendflanger"). The input plays whether or

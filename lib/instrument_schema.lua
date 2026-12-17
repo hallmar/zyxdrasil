@@ -123,7 +123,8 @@ Schema.fields={
   midi_cc_enable={label="send cc",kind="toggle",default=1}, -- off: the notes' j<cc>!<value> codes aren't sent
   -- an external instrument: the synth the MIDI goes to comes back in on these norns inputs and plays
   -- through the track (filter, drive, pan, sends, sidechain, volume, mute, meter)
-  midi_audio={label="audio",kind="option",options={"off","in L","in R","in L+R"},default=1},
+  -- stereo only: it takes both inputs, and the Mixer's audio in is off while it runs
+  midi_audio={label="audio",kind="option",options={"off","in L+R"},default=1},
 }
 
 -- oilcan timbre fields, stored in an instrument as "<field>_<timbre>" (e.g. freq_3)

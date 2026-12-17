@@ -11,7 +11,8 @@
 --   CTRL+L               the MASTER FX screen (lib/masterfx.lua); CTRL+L there comes back here
 --   ENTER                on in / out: the AUDIO IN / AUDIO OUT screen (lib/audiopages.lua; keys in zyxdrasil.lua)
 --   ESC                  back to the screen the Mixer was opened from (CTRL+L and ESC: zyxdrasil.lua)
--- in sets the audio in amp (audioinampL; R follows in stereo, and is set too in mono+mono).
+-- in sets the audio in amp (audioinampL; R follows). Off while an external instrument takes the
+-- inputs (audioin_external): shown as "ext", and it can't be changed.
 -- out is the system param output_level, the same as SYSTEM > LEVELS > output; it is not saved with the project.
 local Mixer={}
 
@@ -96,20 +97,23 @@ function Mixer:io_set(which,db)
   if which=="out" then
     params:set("output_level",db)
   else
-    local amp=util.clamp(10^(db/20),0,2)
-    params:set("audioinampL",amp)
-    if params:get("audioin_linked")~=2 then
-      params:set("audioinampR",amp)
-    end
+    params:set("audioinampL",util.clamp(10^(db/20),0,2))
   end
 end
 
 function Mixer:io_text(which)
+  if which=="in" and audioin_external()~=nil then
+    return "ext T"..audioin_external()
+  end
   local db=self:io_db(which)
   return db<=-math.huge and "off" or string.format("%.1f dB",db)
 end
 
 function Mixer:change(i,d,coarse)
+  if i=="in" and audioin_external()~=nil then
+    show_message("audio in: T"..audioin_external().." external")
+    return
+  end
   if i=="in" or i=="out" then
     local db=self:io_db(i)
     if db<IO_MIN then
@@ -234,7 +238,7 @@ function Mixer:redraw()
     local left=strip_left(n)
     local x=left+2
     local which=n==9 and "in" or (n==10 and "out" or nil)
-    local muted=which==nil and params:get(n.."mute")==1
+    local muted=(which==nil and params:get(n.."mute")==1) or (which=="in" and audioin_external()~=nil)
     local selected=(which or n)==sel
     if selected then
       screen.level(look.row_bg)

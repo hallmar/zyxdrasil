@@ -459,6 +459,9 @@ function Instrument.loads(data)
       end
     end
   end
+  if (tonumber(inst.values.midi_audio) or 1)>2 then
+    inst.values.midi_audio=2 -- in L and in R are gone: an external input is stereo
+  end
   inst.knobs=schema.default_knobs(inst.type)
   if type(data.knobs)=="table" then
     -- a knob on a field the type no longer has (midi's cc value) is left empty

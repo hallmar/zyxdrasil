@@ -394,7 +394,7 @@ reverb, delay and flanger sends, "compressing" (drives the sidechain) and "compr
 | drum *(zxcvbn)* | up to 16 slices, BPM, rate, stretch, play through, gate, decimate, drive, compression, a kick under each slice |
 | melodic *(zxcvbn)* | source note, gate, drive; start, loop and end markers (the loop plays back and forth) |
 | clip | BPM of the sample, decimate; loop start and end markers |
-| midi *(zxcvbn)* | device (a norns MIDI slot), channel, send cc (the notes' `j74!40` codes on/off), audio (off, in L, in R, in L+R); with audio on: filter, drive, pan, sidechain, reverb, delay and flanger sends |
+| midi *(zxcvbn)* | device (a norns MIDI slot), channel, send cc (the notes' `j74!40` codes on/off), audio (off, in L+R: stereo); with audio on: filter, drive, pan, sidechain, reverb, delay and flanger sends |
 | crow *(zxcvbn)* | outputs 1+2, 3+4 or Just Friends; gate, sustain |
 
 LFOs (CTRL+I on the Instrument screen; 1–4 or CTRL+LEFT/RIGHT pick one):
@@ -470,7 +470,7 @@ Mixer (CTRL+L):
 
 AUDIO IN (ENTER on the in strip):
 
-- Stereo, or mono+mono with settings for each side.
+- Stereo: one set of settings for both sides (the pan is a width). Off while an external instrument runs.
 - Level (−60..+6 dB, then off), width or pan.
 - Ducks the mix (drives the sidechain) and ducked by the sidechain.
 - Reverb, delay and flanger sends, which work while stopped.
@@ -603,12 +603,12 @@ MIDI:
 - Map any param, including the knobs and track settings (PARAMETERS > MAP) *(zxcvbn)*.
 - MIDI feedback (Project settings): mapped knobs send their value back, for motor faders and LED rings.
 - MIDI instruments play notes, CCs and program and bank changes on any of the norns's 16 MIDI slots.
-- **External instruments**: a MIDI instrument's audio setting (in L, in R or in L+R) brings the synth it plays
-  back in on the norns inputs, through its track like any other voice: volume, mute and solo, the meter,
+- **External instruments**: a MIDI instrument's audio setting (in L+R) brings the synth it plays back in on
+  the norns inputs, in stereo, through its track like any other voice: volume, mute and solo, the meter,
   filter, drive, pan, sends, sidechain, LFOs and knobs, FX throws. Volume is then the input's level, and the
   velocity follows only the note's `v`. The input runs while the instrument is loaded on the track, playing or
-  stopped (stop all leaves it on, so tails come through), and the AUDIO IN strip leaves out the inputs it
-  uses, so the synth isn't heard twice. With 2 inputs: one stereo synth, or two mono ones on two tracks.
+  stopped (stop all leaves it on, so tails come through). Meanwhile the Mixer's audio in is off (its strip
+  shows "ext T3" and can't be changed) and the norns's own monitor is held silent, so the synth is heard once.
   Needs SYSTEM > RESTART after the update.
 - MIDI notes in from a chosen device play the track of the same channel (1–8) *(zxcvbn)*.
 - MIDI start and stop in *(zxcvbn)*.

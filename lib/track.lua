@@ -1041,12 +1041,12 @@ function track:apply_instrument(inst)
   self:sample()
 end
 
--- a MIDI instrument with audio on: start its external input in the engine, or stop it when the
--- track loads something else or audio goes off. It keeps running while the instrument stays loaded,
--- transport stopped or not, so the synth's tails come through. The audio in strip leaves out the
--- inputs it uses (audioin_refresh).
+-- a MIDI instrument with audio on: start its external input in the engine (stereo: both inputs), or
+-- stop it when the track loads something else or audio goes off. It keeps running while the
+-- instrument stays loaded, transport stopped or not, so the synth's tails come through. The Mixer's
+-- audio in is off meanwhile (audioin_refresh).
 function track:ext_update()
-  local input=self.v_type==TYPE_MIDI and (self.v.midi_audio or 1)-1 or 0
+  local input=(self.v_type==TYPE_MIDI and (self.v.midi_audio or 1)>1) and 3 or 0
   if input==self.ext_input then
     return
   end
@@ -1390,7 +1390,7 @@ function track:description()
   elseif t==TYPE_MIDI then
     s=s..string.format(" (%s:%d)",(midi_device_list or {})[self:val("midi_dev")] or "none",self:val("midi_ch"))
     if self.ext_input>0 then
-      s=s.." "..schema.fields.midi_audio.options[self.ext_input+1]
+      s=s.." ext in"
     end
   elseif t==TYPE_CROW then
     s=s..string.format(" (%s)",schema.fields.crow_type.options[self:val("crow_type")] or "?")
