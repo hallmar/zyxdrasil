@@ -632,6 +632,9 @@ function Help.sample_rows(kind)
   else
     item(rows,"ENTER","listen")
   end
+  item(rows,"CTRL+N","normalize on/off")
+  note(rows,"peak to 0 dB, file kept")
+  note(rows,"header: n/ when on")
   item(rows,"TAB","back to fields")
   item(rows,"CTRL+R","record a new one")
   if not melodic then

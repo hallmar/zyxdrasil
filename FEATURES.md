@@ -419,6 +419,8 @@ Sample view (TAB):
 - UP/DOWN (or `=` and `-`) zoom; CTRL+LEFT/RIGHT pick a cursor; LEFT/RIGHT move it, SHIFT for big steps.
 - SPACE listens (clip: loops until you leave).
 - norns: E2 moves the cursor, E3 zooms, K2 goes to the next cursor, K3 listens.
+- CTRL+N normalizes: a gain that brings the sample's peak to 0 dB, saved with the instrument (the file isn't
+  changed). The header shows `n/` before the name while it's on; CTRL+N again turns it off.
 - Drum: up to 16 cursors, kept in time order. ENTER splits a slice; BACKSPACE deletes a cursor; CTRL+G makes
   a grid of equal slices; CTRL+D (or K1+K3) detects onsets; CTRL+S saves the cursors next to the sample. E1
   sets a kick under the slice; the kick's sound is in PARAMETERS > KICK *(zxcvbn)*.

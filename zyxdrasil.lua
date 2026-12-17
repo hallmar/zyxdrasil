@@ -679,6 +679,12 @@ function osc_received(path,args,from)
     else
       print("onsets for instrument "..(id%1000)..", which has no sample")
     end
+  elseif path=="peak" then
+    -- a sample's peak, for normalize: the instrument number, the peak
+    local inst=instruments[math.floor(tonumber(args[1]) or 0)]
+    if inst~=nil and inst.sample_obj~=nil then
+      inst.sample_obj:got_peak(tonumber(args[2]) or 0)
+    end
   elseif path=="/osccpu" then
     cpu_usage[args[1]]=tonumber(args[2]) -- from lib/osccpu: process name, CPU %
   elseif path=="amplitude" then

@@ -1248,7 +1248,7 @@ function track:clip_start(db)
   local s,e=smp:clip_loop()
   local V=function(field) return self:val(field) end
   self.clip_on=true
-  engine.clip_on(self.id,self.id,smp.path,db or 0,clock.get_tempo()/V("bpm"),s,e,0,
+  engine.clip_on(self.id,self.id,smp.path,(db or 0)+(smp.norm_db or 0),clock.get_tempo()/V("bpm"),s,e,0,
     V("attack")/1000,V("release")/1000,hz(V("filter")),V("decimate"),V("pan"),
     V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("send_flanger"),
     self:vol(),params:get(self.id.."mute"),self.locked,smp.id or 0)

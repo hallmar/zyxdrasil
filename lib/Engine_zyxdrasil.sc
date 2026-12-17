@@ -2933,6 +2933,25 @@ Engine_zyxdrasil : CroneEngine {
             });
         });
 
+        // normalize (lib/sample.lua Sample:normalize): the sample's peak, its largest absolute value,
+        // sent back as "peak" with the instrument number
+        this.addCommand("sample_peak","is",{ arg msg;
+            var id=msg[1], filename=msg[2];
+            var measure={ arg buf;
+                buf.loadToFloatArray(action:{ arg a;
+                    NetAddr("127.0.0.1",10111).sendMsg("peak",id,a.as(Signal).peak);
+                });
+            };
+            if (bufs.at(filename).notNil,{
+                measure.value(bufs.at(filename));
+            },{
+                Buffer.read(context.server,filename,action:{ arg buf;
+                    bufs.put(filename,buf);
+                    measure.value(buf);
+                });
+            });
+        });
+
         // stop all (CTRL+SHIFT+ENTER): every sounding note of every track fades out over 20 ms
         // (kill, as voice stealing does), long samples too, and the file picker's preview
         this.addCommand("stop_all","", { arg msg;
