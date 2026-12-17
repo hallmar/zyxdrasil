@@ -1468,6 +1468,17 @@ function track:live_prepare()
   self.live_pc_row=row
 end
 
+-- after a project loads: a stopped track whose highlighted slot has a MIDI instrument with audio on
+-- loads it, so its external input runs (and the Mixer's in strip goes) before anything plays
+function track:ext_prepare()
+  local i=self:live_inst()
+  local inst=i~=nil and instruments[i] or nil
+  if inst~=nil and inst.type==TYPE_MIDI and (tonumber(inst.values.midi_audio) or 1)>1 then
+    self.loaded_inst=0 -- the old project's number may match: load it again all the same
+    self:live_prepare()
+  end
+end
+
 -- a note played live: note as a pattern has it (drum and oilcan: digit+1), with the track's
 -- transpose and scale as in a pattern; vel 1-127 plays as v in dB (127 = 0 dB, 63 = -6 dB).
 -- Returns what it started, for track:live_off (nil: nothing).
