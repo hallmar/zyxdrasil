@@ -448,6 +448,39 @@ function Instrument.dumps(inst)
   return data
 end
 
+-- melodic, drum, clip and midi had a low-pass filter (a cutoff note, the shared filter field); now
+-- they have a DJ filter (djfilter, -100..100). An older instrument's cutoff becomes the low-pass side
+-- at about the same frequency (open: off), and a knob or LFO on the filter moves the DJ filter.
+local DJ_TYPES={[TYPE_MELODIC]=true,[TYPE_DRUM]=true,[TYPE_CLIP]=true,[TYPE_MIDI]=true}
+function Instrument.filter_to_dj(note)
+  note=tonumber(note)
+  if note==nil or note>=134 then
+    return 0
+  end
+  local hz=440*2^((note-69)/12)
+  return util.clamp(-util.round(100*math.log(20000/hz)/math.log(1000)),-100,0)
+end
+
+function Instrument.dj_upgrade(t,values,data)
+  if not DJ_TYPES[t] then
+    return
+  end
+  if values.djfilter==nil and values.filter~=nil then
+    values.djfilter=Instrument.filter_to_dj(values.filter)
+  end
+  for _,kn in pairs(type(data.knobs)=="table" and data.knobs or {}) do
+    if type(kn)=="table" and kn.field=="filter" then
+      local k=schema.knob("djfilter")
+      kn.field,kn.min,kn.max=k.field,k.min,k.max
+    end
+  end
+  for _,l in pairs(type(data.lfos)=="table" and data.lfos or {}) do
+    if type(l)=="table" and l.target=="filter" then
+      l.target="djfilter"
+    end
+  end
+end
+
 function Instrument.loads(data)
   if data==nil or tonumber(data.id)==nil then
     return nil
@@ -462,6 +495,7 @@ function Instrument.loads(data)
   elseif schema.types[data.type]~=nil then
     inst.type=data.type
   end
+  Instrument.dj_upgrade(inst.type,values,data)
   inst.values=Instrument.full_values({type=inst.type,values=values})
   if type(data.option_names)=="table" then
     for k,name in pairs(data.option_names) do

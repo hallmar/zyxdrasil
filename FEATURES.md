@@ -208,6 +208,9 @@ zxcvbn. New or different:
   K1+K2 still mutes and K1+K3 still plays.
 - **CTRL+S.** On the Project screen it saves the project. On the Pattern screen it still re-reads the pattern
   text, as in zxcvbn.
+- **DJ filter on samples and external input.** Melodic, drum, clip and midi's external input have a one-knob
+  DJ filter (low-pass below 0, high-pass above) instead of a resonant low-pass. Their `i` code is now
+  −100..100 on it: an older pattern's `i` on these types sounds different.
 - **Clade becomes instrument type**, chosen per instrument, not per track. Track-level settings (volume,
   probability, transpose, scale, mute groups and so on) stay on the track.
 - **Screen look.** One set of brightness levels across all screens; fonts chosen to fit the small screen.
@@ -341,7 +344,7 @@ Codes after a note:
 | `o` | shift the note later, in pulses | |
 | `r` `s` `t` | arpeggio shape (u d ud du co di codi), length in notes, step in pulses | |
 | `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, pad swell, midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep | |
-| `i` | filter cutoff (note = i+30); zassersby FM low; trom width | 0–105 |
+| `i` | filter cutoff (note = i+30); melodic, drum, clip and midi: DJ filter, below 0 low-pass, above high-pass (−100..100); zassersby FM low; trom width | 0–105 |
 | `k` | attack; zassersby FM high | 5–2000 ms |
 | `l` | release; trom decay; oilcan release | 5–2000 ms |
 | `h` | hold, in pulses (0 = the full note); gate on samples | |
@@ -388,6 +391,11 @@ Per instrument type:
 
 Settings most types share: volume, pan, filter, attack, release, hold (gate), mono release, glide, tune,
 reverb, delay and flanger sends, "compressing" (drives the sidechain) and "compressible" (ducked by it).
+
+Melodic, drum, clip and midi (its external input) have a DJ filter instead of a cutoff: one knob, off at 0,
+low-pass below (LP 1–100 %) and high-pass above (HP 1–100 %), no resonance, as on the M8. Older instruments
+keep their cutoff as the low-pass side, and a knob or LFO on their filter moves the DJ filter. Needs
+SYSTEM > RESTART after the update.
 
 | Type | Its own settings |
 |---|---|

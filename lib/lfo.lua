@@ -82,10 +82,10 @@ Lfo.targets={
     filter=note("lpf"),decimate=lin("decimate"),
   },
   [TYPE_MELODIC]=common{
-    filter=note("filter"),drive=lin("drive"),attack=ms("attack"),release=ms("release"),
+    djfilter=lin("filter",0.01),drive=lin("drive"),attack=ms("attack"),release=ms("release"),
   },
   [TYPE_DRUM]=common{
-    filter=note("filter"),drive=lin("drive"),compression=lin("compression"),decimate=lin("decimate"),
+    djfilter=lin("filter",0.01),drive=lin("drive"),compression=lin("compression"),decimate=lin("decimate"),
     rate={arg="rate",conv=0,mul=drum_rate_mul},attack=ms("attack"),release=ms("release"),
   },
   [TYPE_MXSAMPLES]=common{
@@ -93,11 +93,11 @@ Lfo.targets={
   },
   -- clip: attack is read when the loop starts
   [TYPE_CLIP]=common{
-    filter=note("filter"),decimate=lin("decimate"),release=ms("release"),
+    djfilter=lin("filter",0.01),decimate=lin("decimate"),release=ms("release"),
   },
   -- midi: its external input, while audio is on (Schema.unused hides these while it's off)
   [TYPE_MIDI]=common{
-    filter=note("filter"),drive=lin("drive"),
+    djfilter=lin("filter",0.01),drive=lin("drive"),
   },
 }
 

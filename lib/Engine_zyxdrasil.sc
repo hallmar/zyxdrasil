@@ -1390,7 +1390,7 @@ Engine_zyxdrasil : CroneEngine {
         // volume, mute, sends, sidechain, the track's meter. Runs while the instrument is loaded.
         (1..2).do({arg n;
         SynthDef("extIn"++n,{
-            arg ch=0, pan=0, filter=18000, drive=0, gate=1, mute=0;
+            arg ch=0, pan=0, filter=0, drive=0, gate=1, mute=0;
             var snd, snd2;
             snd=if(n==1,{ SoundIn.ar(ch) },{ SoundIn.ar([0,1]) });
             pan=Lag.kr(pan,0.05);filter=Lag.kr(filter,0.05);drive=Lag.kr(drive,0.05);
@@ -1401,7 +1401,10 @@ Engine_zyxdrasil : CroneEngine {
             snd2 = BHiShelf.ar(BLowShelf.ar(snd2, 500, 1, 10), 3000, 1, 10);
             snd2 = snd2 * -10.dbamp;
             snd = SelectX.ar(drive,[snd,snd2]);
-            snd = RLPF.ar(snd,filter.clip(20,20000),0.707);
+            // DJ filter (lib/instrument_schema.lua djfilter): filter -1..1, 0 off, below 0 low-pass, above
+            // high-pass, no resonance; a linear crossfade from the dry sound over the first 5%
+            snd = snd + ((BLowPass.ar(snd,filter.neg.clip(0,1).linexp(0,1,20000,20),1.41)-snd)*(filter.neg*20).clip(0,1));
+            snd = snd + ((BHiPass.ar(snd,filter.clip(0,1).linexp(0,1,20,20000),1.41)-snd)*(filter*20).clip(0,1));
             snd = if(n==1,{ Pan2.ar(snd,pan) },{ Balance2.ar(snd[0],snd[1],pan) });
             snd = snd * Env.asr(0.02, 1, 0.05).ar(Done.freeSelf, gate);
             snd = snd * (1-Lag.kr(mute,0.02));
@@ -1417,7 +1420,7 @@ Engine_zyxdrasil : CroneEngine {
 
         (1..2).do({arg ch;
         SynthDef("playerInOut"++ch,{
-            arg buf, id=0,amp=1.0, pan=0, filter=18000, rate=1.0,pitch=0,sampleStart=0.0,sampleEnd=1.0,sampleIn=0.0,sampleOut=1.0, watch=0, gate=1, xfade=0.1,
+            arg buf, id=0,amp=1.0, pan=0, filter=0, rate=1.0,pitch=0,sampleStart=0.0,sampleEnd=1.0,sampleIn=0.0,sampleOut=1.0, watch=0, gate=1, xfade=0.1,
             duration=10000,attack=0.001,decay=0.3,sustain=1.0,release=2.0,drive=0;
 
             // vars
@@ -1467,7 +1470,9 @@ Engine_zyxdrasil : CroneEngine {
             snd2 = snd2 * -10.dbamp;
             snd = SelectX.ar(drive,[snd,snd2]);
 
-            snd=LPF.ar(snd,filter);
+            // DJ filter (as extIn)
+            snd = snd + ((BLowPass.ar(snd,filter.neg.clip(0,1).linexp(0,1,20000,20),1.41)-snd)*(filter.neg*20).clip(0,1));
+            snd = snd + ((BHiPass.ar(snd,filter.clip(0,1).linexp(0,1,20,20000),1.41)-snd)*(filter*20).clip(0,1));
             snd = snd * Env.asr(attack, 1, release).ar(Done.freeSelf, gate * ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)) );
             snd = snd * EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             snd=Pan2.ar(snd,0.0);
@@ -1698,7 +1703,7 @@ Engine_zyxdrasil : CroneEngine {
 
         (1..2).do({arg ch;
         SynthDef("slice0"++ch,{
-            arg amp=0, buf=0, rate=1, pos=0, drive=1, compression=0, gate=1, duration=100000, pan=0, send_pos=0, filter=18000, attack=0.01,release=0.01;
+            arg amp=0, buf=0, rate=1, pos=0, drive=1, compression=0, gate=1, duration=100000, pan=0, send_pos=0, filter=0, attack=0.01,release=0.01;
             var snd,snd2;
             // the read position starts at pos as an offset. A reset to pos (Impulse.kr(0) as Phasor's
             // trigger) only happens on SuperCollider 3.12 (the norns): from 3.13 Impulse starts at 1,
@@ -1709,7 +1714,7 @@ Engine_zyxdrasil : CroneEngine {
                 start: 0,
                 end: BufFrames.ir(buf),
             ) + (pos / BufDur.ir(buf) * BufFrames.ir(buf))).wrap(0,BufFrames.ir(buf));
-            pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05); // live values glide
+            pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05);filter=Lag.kr(filter,0.05); // live values glide
             SendReply.kr(Impulse.kr(10)*(send_pos>0),'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf),send_pos]);
             snd = BufRd.ar(ch,buf,snd_pos,interpolation:4);
             snd = snd * Env.asr(attack, 1, release).ar(Done.freeSelf, gate * ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)) );
@@ -1731,7 +1736,10 @@ Engine_zyxdrasil : CroneEngine {
 
             snd = Compander.ar(snd,snd,compression,0.5,clampTime:0.01,relaxTime:0.01);
 
-            snd = RLPF.ar(snd,Lag.kr(filter),0.707) * amp;
+            // DJ filter (as extIn)
+            snd = snd + ((BLowPass.ar(snd,filter.neg.clip(0,1).linexp(0,1,20000,20),1.41)-snd)*(filter.neg*20).clip(0,1));
+            snd = snd + ((BHiPass.ar(snd,filter.clip(0,1).linexp(0,1,20,20000),1.41)-snd)*(filter*20).clip(0,1));
+            snd = snd * amp;
 
             snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
             snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
@@ -1745,7 +1753,7 @@ Engine_zyxdrasil : CroneEngine {
 
         (1..2).do({arg ch;
         SynthDef("slice1"++ch,{
-            arg amp=0, buf=0, rate=1, pos=0, drive=1, compression=0, gate=1, duration=100000, pan=0, send_pos=0, filter=18000, attack=0.01,release=0.01;
+            arg amp=0, buf=0, rate=1, pos=0, drive=1, compression=0, gate=1, duration=100000, pan=0, send_pos=0, filter=0, attack=0.01,release=0.01;
             var snd,snd2;
             // the read position starts at pos as an offset. A reset to pos (Impulse.kr(0) as Phasor's
             // trigger) only happens on SuperCollider 3.12 (the norns): from 3.13 Impulse starts at 1,
@@ -1756,7 +1764,7 @@ Engine_zyxdrasil : CroneEngine {
                 start: 0,
                 end: BufFrames.ir(buf),
             ) + (pos / BufDur.ir(buf) * BufFrames.ir(buf))).wrap(0,BufFrames.ir(buf));
-            pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05); // live values glide
+            pan=Lag.kr(pan,0.05);drive=Lag.kr(drive,0.05);compression=Lag.kr(compression,0.05);filter=Lag.kr(filter,0.05); // live values glide
             SendReply.kr(Impulse.kr(10)*(send_pos>0),'/position',[snd_pos / BufFrames.ir(buf) * BufDur.ir(buf),send_pos]);
             snd = WarpZ.ar(ch,buf,snd_pos/BufFrames.ir(buf),windowSize:0.25,overlaps:8,interp:4);
             snd = snd * Env.asr(attack, 1, release).ar(Done.freeSelf, gate * ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)) );
@@ -1778,7 +1786,10 @@ Engine_zyxdrasil : CroneEngine {
 
             snd = Compander.ar(snd,snd,compression,0.5,clampTime:0.01,relaxTime:0.01);
 
-            snd = RLPF.ar(snd,Lag.kr(filter),0.707) * amp;
+            // DJ filter (as extIn)
+            snd = snd + ((BLowPass.ar(snd,filter.neg.clip(0,1).linexp(0,1,20000,20),1.41)-snd)*(filter.neg*20).clip(0,1));
+            snd = snd + ((BHiPass.ar(snd,filter.clip(0,1).linexp(0,1,20,20000),1.41)-snd)*(filter*20).clip(0,1));
+            snd = snd * amp;
 
             snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
             snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
@@ -1795,7 +1806,7 @@ Engine_zyxdrasil : CroneEngine {
         // rate: song tempo / the sample's bpm. loopstart and loopend can move while it plays.
         (1..2).do({arg ch;
         SynthDef("clip"++ch,{
-            arg amp=1, buf=0, rate=1, loopstart=0, loopend=1, offset=0, pan=0, filter=18000,
+            arg amp=1, buf=0, rate=1, loopstart=0, loopend=1, offset=0, pan=0, filter=0,
                 attack=0.005, release=0.2, gate=1, mute=0, watch=0;
             var snd, ph, u, len, xf, ls, le;
             var sr=BufSampleRate.ir(buf);
@@ -1817,7 +1828,11 @@ Engine_zyxdrasil : CroneEngine {
             snd=Pan2.ar(snd[0],1.neg+(2*pan))+Pan2.ar(snd[1],1+(2*pan));
             snd=Balance2.ar(snd[0],snd[1],pan);
             snd = SelectX.ar(\decimate.kr(0).lag(0.01), [snd, Latch.ar(snd, Impulse.ar(LFNoise2.kr(0.3).exprange(1000,16e3)))]);
-            snd = RLPF.ar(snd,Lag.kr(filter),0.707) * amp;
+            filter=Lag.kr(filter,0.05);
+            // DJ filter (as extIn)
+            snd = snd + ((BLowPass.ar(snd,filter.neg.clip(0,1).linexp(0,1,20000,20),1.41)-snd)*(filter.neg*20).clip(0,1));
+            snd = snd + ((BHiPass.ar(snd,filter.clip(0,1).linexp(0,1,20,20000),1.41)-snd)*(filter*20).clip(0,1));
+            snd = snd * amp;
             snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing, restart, stop all: 20 ms fade
             snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
             Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);

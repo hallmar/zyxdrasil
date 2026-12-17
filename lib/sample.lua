@@ -421,7 +421,7 @@ function Sample:play(d)
   d.gate=d.gate or 1.0
   d.compressing=d.compressing or V("compressing")
   d.compressible=d.compressible or V("compressible")
-  d.filter=musicutil.note_num_to_freq(V("filter"))
+  d.filter=util.clamp(V("djfilter") or 0,-100,100)/100 -- the DJ filter, -1..1 (instrument_schema djfilter)
   d.decimate=d.decimate or V("decimate")
   d.attack=d.attack or V("attack")/1000
   d.release=d.release or V("release")/1000

@@ -11,6 +11,8 @@ STATE_LOADSCREEN=3
 -- when a note starts. A shortcode on a note sets that note only and locks those args for it.
 -- (m, the LFO shortcode, is the exception: the LFOs are the track's; see track:lfo_shortcodes.)
 local function hz(v) return musicutil.note_num_to_freq(v) end
+-- the DJ filter (melodic, drum, clip, midi's external input): -100..100 % to the engine's -1..1
+local function dj(v) return util.clamp(v or 0,-100,100)/100 end
 local function ratio(v) return 2^(v/12) end -- semitones -> frequency ratio
 local function arg_fn(name,conv)
   return function(t,v) return {{name,conv~=nil and conv(v) or v}} end
@@ -79,11 +81,11 @@ local LIVE={
     decimate=arg_fn("decimate"),
   },
   [TYPE_MELODIC]=with_release(with_compression(with_common{
-    filter=arg_fn("filter",hz),
+    djfilter=arg_fn("filter",dj),
     drive=arg_fn("drive"),
   })),
   [TYPE_DRUM]=with_release(with_compression(with_common{
-    filter=arg_fn("filter",hz),
+    djfilter=arg_fn("filter",dj),
     drive=arg_fn("drive"),
     compression=arg_fn("compression"),
     decimate=arg_fn("decimate"),
@@ -95,13 +97,13 @@ local LIVE={
   [TYPE_MXSAMPLES]=with_release(with_compression(with_common{})),
   -- clip: its speed follows the tempo (track:lfo_tempo_changed sends it again when the tempo moves)
   [TYPE_CLIP]=with_release(with_compression(with_common{
-    filter=arg_fn("filter",hz),
+    djfilter=arg_fn("filter",dj),
     decimate=arg_fn("decimate"),
     bpm=function(t,v) return {{"rate",clock.get_tempo()/v}} end,
   })),
   -- midi: its external input (audio on), see track:ext_update
   [TYPE_MIDI]=with_compression(with_common{
-    filter=arg_fn("filter",hz),
+    djfilter=arg_fn("filter",dj),
     drive=arg_fn("drive"),
   }),
 }
@@ -1057,7 +1059,7 @@ function track:ext_update()
       self.live_sent[k]=nil
     end
     local V=function(field) return self:val(field) end
-    engine.ext_on(self.id,input,V("pan"),hz(V("filter")),V("drive"),V("compressible"),V("compressing"),
+    engine.ext_on(self.id,input,V("pan"),dj(V("djfilter")),V("drive"),V("compressible"),V("compressing"),
       V("send_reverb"),V("send_delay"),V("send_flanger"),self:vol(),params:get(self.id.."mute"))
   end
   if audioin_refresh~=nil then
@@ -1250,7 +1252,7 @@ function track:clip_start(db)
   local V=function(field) return self:val(field) end
   self.clip_on=true
   engine.clip_on(self.id,self.id,smp.path,(db or 0)+(smp.norm_db or 0),clock.get_tempo()/V("bpm"),s,e,0,
-    V("attack")/1000,V("release")/1000,hz(V("filter")),V("decimate"),V("pan"),
+    V("attack")/1000,V("release")/1000,dj(V("djfilter")),V("decimate"),V("pan"),
     V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("send_flanger"),
     self:vol(),params:get(self.id.."mute"),self.locked,smp.id or 0)
 end
