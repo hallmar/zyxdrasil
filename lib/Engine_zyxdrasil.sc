@@ -1541,8 +1541,11 @@ Engine_zyxdrasil : CroneEngine {
             // tape slow
             snd = SelectX.ar(VarLag.kr(tape_slow>0,1,warp:\sine),[snd,PlayBuf.ar(2,tape_buf,Lag.kr(1/(tape_slow+1),1),startPos:tapePosRec-10,loop:1,trigger:Trig.kr(tape_slow>0))]);
 
-            // reduce stereo spread in the bass
-            snd = BHiPass.ar(snd,200)+Pan2.ar(BLowPass.ar(snd[0]+snd[1],200));
+            // reduce stereo spread in the bass: below 200 Hz mono. A Linkwitz-Riley crossover (two
+            // Butterworth stages each side) adds back up flat; the mono part is (L+R)/2, so a centred
+            // sound keeps its level. (A single stage with Pan2 gave -8 dB at 200-300 Hz and +3 dB below.)
+            snd = BHiPass.ar(BHiPass.ar(snd,200,2.sqrt),200,2.sqrt)
+                + (BLowPass.ar(BLowPass.ar((snd[0]+snd[1])*0.5,200,2.sqrt),200,2.sqrt)!2);
 
             // DJ filter, as on the M8: one knob, djf -1..1. 0 is off, below 0 the low side, above 0 the
             // high side. djtype 0: low-pass/high-pass, 1: low-pass/band-stop, 2: band-stop/high-pass.
