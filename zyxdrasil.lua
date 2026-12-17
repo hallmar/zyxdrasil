@@ -411,6 +411,7 @@ function rerun()
 end
 
 function cleanup()
+  monitor_hold(false) -- the norns's monitor back as it was set
   os.execute("pkill -f oscconnect")
   os.execute("pkill -f osccpu")
 end
@@ -1073,6 +1074,22 @@ local function audioin_send(lr,id,v)
   engine.audionin_set(lr,id,v)
 end
 
+-- the norns's own monitor (SYSTEM > AUDIO > monitor, 0 dB by default) sends the inputs straight to
+-- the output. While an external input runs it is held silent, so the synth is heard only through its
+-- track; it goes back to the monitor setting when none runs and when the script stops.
+local monitor_held=false
+function monitor_hold(on)
+  if on==monitor_held then
+    return
+  end
+  monitor_held=on
+  if on then
+    audio.level_monitor(0)
+  elseif params.lookup["monitor_level"]~=nil then
+    audio.level_monitor(util.dbamp(params:get("monitor_level")))
+  end
+end
+
 -- an external input started or stopped: send both amps again
 function audioin_refresh()
   for _,lr in ipairs({"L","R"}) do
@@ -1080,11 +1097,12 @@ function audioin_refresh()
       audioin_send(lr,"amp",params:get("audioinamp"..lr))
     end
   end
+  monitor_hold(audioin_claimed("L") or audioin_claimed("R"))
 end
 
 function params_audioin()
   local params_menu={
-    {id="amp",name="amp",min=0,max=2,exp=false,div=0.01,default=1.0},
+    {id="amp",name="amp",min=0,max=2,exp=false,div=0.01,step=0,default=1.0}, -- step 0: the Mixer sets it in dB
     {id="pan",name="pan",min=-1,max=1,exp=false,div=0.01,default=-1,response=1},
     {id="compressing",name="compressing",min=0,max=1,exp=false,div=1,default=0.0,response=1,formatter=function(param) return param:get()==1 and "yes" or "no" end},
     {id="compressible",name="compressible",min=0,max=1,exp=false,div=1,default=0.0,response=1,formatter=function(param) return param:get()==1 and "yes" or "no" end},
@@ -1101,7 +1119,7 @@ function params_audioin()
         type="control",
         id="audioin"..pram.id..lr,
         name=pram.name.." "..lr,
-        controlspec=controlspec.new(pram.min,pram.max,pram.exp and "exp" or "lin",pram.div,pram.default,pram.unit or "",pram.div/(pram.max-pram.min)),
+        controlspec=controlspec.new(pram.min,pram.max,pram.exp and "exp" or "lin",pram.step or pram.div,pram.default,pram.unit or "",pram.div/(pram.max-pram.min)),
         formatter=pram.formatter,
       }
       params:set_action("audioin"..pram.id..lr,function(v)
