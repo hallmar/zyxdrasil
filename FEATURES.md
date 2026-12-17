@@ -306,6 +306,9 @@ pattern number and how far through the pattern play is.
 - CTRL+C copies the line, CTRL+V pastes it above the cursor's line, CTRL+X deletes the line; CTRL+SHIFT+C and CTRL+SHIFT+V
   copy and paste the whole pattern; CTRL+Q empties it *(zxcvbn)*.
 - CTRL+UP and CTRL+DOWN move the notes on the line up or down an octave *(zxcvbn)*.
+- CTRL+SHIFT+UP and CTRL+SHIFT+DOWN move them a semitone, written with sharps (`c4` → `c#4`, `b4` → `c5`);
+  chords move their root and bass (`Am/e;5` → `A#m/f;5`). Drum and oilcan lines move each digit by one;
+  a digit already at the end leaves the line as it is. CTRL+S applies it, as with typing.
 - CTRL+S reads the text in, so the pattern plays what is written *(zxcvbn)*.
 - TAB shows the instrument's sample, when it has one.
 - norns: K2 and K3 go to the previous and next track; K1+K2 mutes; K1+K3 plays and stops. E1 is the track's
