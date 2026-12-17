@@ -276,7 +276,8 @@ On every screen:
 - 8 track columns by 255 rows of slots, rows numbered 01–FF. A slot holds a pattern number.
 - Arrows move; holding UP or DOWN keeps going.
 - CTRL+LEFT/RIGHT step through the existing patterns (on an empty slot: starts from the last one used).
-- CTRL+SHIFT+RIGHT puts a new empty pattern in the slot; CTRL+SHIFT+C clones the slot's pattern.
+- CTRL+SHIFT+RIGHT puts a new empty pattern in the slot; pressed again on that empty pattern it takes the
+  next free number above, CTRL+SHIFT+LEFT the next below. CTRL+SHIFT+C clones the slot's pattern.
 - SHIFT+arrows select a box of slots from where the cursor was (a plain arrow or ESC drops it).
 - CTRL+C copies the box (or the slot), CTRL+X cuts it; CTRL+V pastes with its top-left on the cursor, over
   what's there (empty slots too; past track 8 or row FF is left out). CTRL+SHIFT+V pastes copies: each

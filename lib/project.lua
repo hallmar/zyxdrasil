@@ -74,9 +74,30 @@ function Project.browse_slot(t,row,d)
 end
 
 -- CTRL+SHIFT+RIGHT: a new empty pattern (lowest free number, fresh settings) in the slot. The
--- pattern that was there stays wherever else it is placed.
-function Project.new_slot_pattern(t,row)
-  local n=pattern_.free_number()
+-- pattern that was there stays wherever else it is placed. When the slot already holds an empty
+-- pattern, CTRL+SHIFT+RIGHT takes the next free number above it and CTRL+SHIFT+LEFT the next below, so
+-- presses count up or down (the one left behind is free again, so the lowest free would flip between
+-- two numbers).
+function Project.new_slot_pattern(t,row,d)
+  d=d or 1
+  local cur=track_patterns[t][row] or 0
+  local n
+  if cur~=0 and patterns[cur]~=nil and patterns[cur]:is_empty() then
+    local m=cur+d
+    while m>=1 and m<=255 and not pattern_.is_free(m) do
+      m=m+d
+    end
+    if m<1 or m>255 then
+      show_message(d>0 and "no free pattern above" or "no free pattern below")
+      return
+    end
+    n=m
+  elseif d<0 then
+    show_message("CTRL+SHIFT+RIGHT: new pattern")
+    return
+  else
+    n=pattern_.free_number()
+  end
   if n==nil then
     show_message("no free pattern")
     return
@@ -741,9 +762,9 @@ function Project:keyboard_inner(k,v)
       Project.browse_slot(TP_x,TP_y,1)
     end
     do return end
-  elseif k=="CTRL+SHIFT+RIGHT" then
+  elseif k=="CTRL+SHIFT+RIGHT" or k=="CTRL+SHIFT+LEFT" then
     if v==1 then
-      Project.new_slot_pattern(TP_x,TP_y)
+      Project.new_slot_pattern(TP_x,TP_y,k=="CTRL+SHIFT+RIGHT" and 1 or -1)
     end
     do return end
   elseif k=="CTRL+SHIFT+BACKSPACE" then
