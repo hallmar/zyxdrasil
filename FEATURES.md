@@ -438,6 +438,10 @@ Recording (CTRL+R):
 - Source: the norns inputs, or what the norns plays (resample).
 - Start now, or on the next launch (it then starts and stops like a queued pattern).
 - Level −24..+12 dB, also while recording, with meters that show clipping. Up to 60 s.
+- Metronome (Project settings, saved with the project): off, on or count-in, and its level. A click on each
+  beat of the norns clock while armed and recording, higher on the bar's first beat; count-in gives a take
+  that starts now 4 clicks first. Off for resample sources, which would record it. Needs SYSTEM > RESTART
+  after the update.
 - Then trim with start and end markers, listen (SPACE), and keep it (ENTER) or throw it away (BACKSPACE).
   Kept takes go to `audio/zyxdrasil/recordings`.
 

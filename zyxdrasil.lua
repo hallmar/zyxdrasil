@@ -206,10 +206,16 @@ function init2()
   params:add_option("swing","swing",SWING_OPTIONS,1)
   params:add_option("midi_feedback","MIDI feedback",{"off","on"},1)
   params:set_action("midi_feedback",function(v) midifb_.reset() end) -- on: send all of it
+  -- the record page's metronome (lib/recorder.lua): a click on each beat while armed and recording;
+  -- count-in: a bar of clicks before a take that starts now. Never with resample (it would be recorded)
+  params:add_option("metronome","metronome",{"off","on","count-in"},1)
+  params:add_control("metronome_level","metronome level",controlspec.new(-40,6,"lin",0.5,-12,"dB"))
   -- on the Project settings page (CTRL+U) only; still saved with the project and PSETs
   params:hide("launch_quant")
   params:hide("swing")
   params:hide("midi_feedback")
+  params:hide("metronome")
+  params:hide("metronome_level")
   params:add_binary("debug_log","debug log","toggle",0)
   params:set_action("debug_log",function(v)
     DEBUG=v==1

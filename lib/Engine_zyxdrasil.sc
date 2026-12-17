@@ -1322,6 +1322,14 @@ Engine_zyxdrasil : CroneEngine {
         }).add;
 
 
+        // the record page's metronome (lib/recorder.lua): a short blip straight to the output, past
+        // the mixer and the FX; accent (the bar's first beat) higher
+        SynthDef("metroClick",{ arg amp=0.25, accent=0;
+            var env=EnvGen.ar(Env.perc(0.001,0.05),doneAction:2);
+            var snd=SinOsc.ar(Select.kr(accent>0,[1000,1600]))*env*amp;
+            Out.ar(0,[snd,snd]);
+        }).add;
+
         (1..2).do({arg ch;
         SynthDef("playerOneShot"++ch,{
             arg bufnum, id=0.0,amp=0.25, rate=1.0,sampleStart=0.0,sampleEnd=1.0, watch=0.0, xfade=0.01,t_free=0,attack=0.005,release=1000000;
@@ -2950,6 +2958,11 @@ Engine_zyxdrasil : CroneEngine {
                     measure.value(buf);
                 });
             });
+        });
+
+        // the metronome's click (lib/recorder.lua): amp, accent (1 on the bar's first beat)
+        this.addCommand("metro_click","ff",{ arg msg;
+            Synth.new(\metroClick,[\amp,msg[1],\accent,msg[2]],nil,\addToTail);
         });
 
         // stop all (CTRL+SHIFT+ENTER): every sounding note of every track fades out over 20 ms
