@@ -1414,6 +1414,7 @@ function midi_receive(k,data)
   elseif msg.type=="note_on" then
     if params:get("midi_dev_note")==k+1 then
       local i=util.clamp(msg_ch,1,8)
+      tracks[i]:live_prepare() -- stopped: the highlighted slot's instrument, as on the grid
       local fn=tracks[i].play_fn[tracks[i]:type()]
       if fn~=nil then
         fn.note_on(d,mods)

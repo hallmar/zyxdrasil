@@ -971,8 +971,9 @@ function track:pattern_start(ptn)
       self.loaded_inst=n
     end
     self:apply_instrument(inst)
-    if self.pc_row~=self.CurrentPtn then
+    if self.pc_row~=self.CurrentPtn or self.live_pc_row~=nil then
       self.pc_row=self.CurrentPtn
+      self.live_pc_row=nil
       if inst.type==TYPE_MIDI then
         self:send_program(ptn)
       end
@@ -1418,10 +1419,60 @@ local LIVE_RELEASE={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_EINRADDA]=t
   [TYPE_MELODIC]=true,[TYPE_MIDI]=true}
 local LIVE_LONG,LIVE_SHORT=768,24
 
+-- the slot live notes take their sound from: nil while the track plays a pattern (it keeps the playing
+-- pattern's instrument); else the slot being recorded into, or the Project screen's highlighted row,
+-- so the instrument heard is the one on the Instrument screen
+function track:live_row()
+  if params:get("play")==1 and self.CurrentPtn~=nil and patterns[track_patterns[self.id][self.CurrentPtn]]~=nil then
+    return nil
+  end
+  local armed=noterec_.armed_row(self.id)
+  return armed or TP_y
+end
+
+-- the instrument number live notes play with (nil: the one loaded)
+function track:live_inst()
+  local row=self:live_row()
+  local n=row~=nil and track_patterns[self.id][row] or 0
+  local ptn=(n~=nil and n~=0) and patterns[n] or nil
+  local i=ptn~=nil and (ptn.instrument or 0) or 0
+  return i>=1 and i or nil,ptn,row
+end
+
+-- the type live notes play (the grid lights its pads by it)
+function track:live_type()
+  local i=self:live_inst()
+  if i~=nil and instruments[i]~=nil then
+    return instruments[i].type
+  end
+  return self.v_type
+end
+
+-- load the instrument live notes play with, when it isn't loaded; a MIDI pattern's program change
+-- goes out once for the slot
+function track:live_prepare()
+  local i,ptn,row=self:live_inst()
+  if i==nil then
+    return
+  end
+  local inst=get_instrument(i)
+  if i~=self.loaded_inst or inst.type~=self.v_type then
+    self:release_notes()
+    self.knob_touched={false,false,false,false}
+    self.loaded_inst=i
+    self:apply_instrument(inst)
+  end
+  if self.live_pc_row~=row and inst.type==TYPE_MIDI then
+    self:send_program(ptn)
+  end
+  self.live_pc_row=row
+end
+
 -- a note played live: note as a pattern has it (drum and oilcan: digit+1), with the track's
 -- transpose and scale as in a pattern; vel 1-127 plays as v in dB (127 = 0 dB, 63 = -6 dB).
 -- Returns what it started, for track:live_off (nil: nothing).
 function track:live_on(note,vel)
+  self:live_prepare()
   local fn=self.play_fn[self.v_type]
   if fn==nil then
     return nil

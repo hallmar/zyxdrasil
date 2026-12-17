@@ -215,6 +215,14 @@ function NoteRec.finish()
   show_message(string.format("recorded P%02X: %d notes",rec.n,#rec.events))
 end
 
+-- the row armed or recording on track t, else nil (track:live_row)
+function NoteRec.armed_row(t)
+  if NoteRec.state~=nil and rec.t==t then
+    return rec.row
+  end
+  return nil
+end
+
 -- for the grid's REC pad
 function NoteRec.level(blink)
   if NoteRec.state=="recording" then

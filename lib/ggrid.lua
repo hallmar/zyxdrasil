@@ -431,8 +431,9 @@ function GGrid:set_note_mode(on)
   show_message(on and ("grid: notes T"..TP_x) or "grid: patterns")
 end
 
+-- the pads follow the type the track's live notes play (track:live_type)
 local function hex_type(t)
-  local ty=tracks[t]:type()
+  local ty=tracks[t]:live_type()
   return ty==TYPE_DRUM or ty==TYPE_OILCAN
 end
 
@@ -444,7 +445,7 @@ function GGrid:pad_note(x,y)
       return nil
     end
     local digit=(y-1)*8+x-1
-    if tracks[TP_x]:type()==TYPE_OILCAN and digit>6 then
+    if tracks[TP_x]:live_type()==TYPE_OILCAN and digit>6 then
       return nil
     end
     return digit+1
@@ -475,7 +476,11 @@ function GGrid:note_levels()
   for x=1,16 do lv[x]={} for y=1,8 do lv[x][y]=0 end end
   local tr=tracks[TP_x]
   local hex=hex_type(TP_x)
-  local smp=tr:type()==TYPE_DRUM and tr:sample() or nil
+  local li=tr:live_inst()
+  local smp=nil
+  if hex then
+    smp=li~=nil and instruments[li]~=nil and instrument_.sample(instruments[li]) or (tr:type()==TYPE_DRUM and tr:sample() or nil)
+  end
   for x=1,NOTE_COLS do
     for y=1,8 do
       local n=self:pad_note(x,y)
