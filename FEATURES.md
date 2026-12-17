@@ -470,7 +470,7 @@ Mixer (CTRL+L):
 
 AUDIO IN (ENTER on the in strip):
 
-- Stereo: one set of settings for both sides (the pan is a width). Off while an external instrument runs.
+- Stereo: one set of settings for both sides (the pan is a width). Off, and its Mixer strip hidden, while an external instrument runs.
 - Level (−60..+6 dB, then off), width or pan.
 - Ducks the mix (drives the sidechain) and ducked by the sidechain.
 - Reverb, delay and flanger sends, which work while stopped.
@@ -608,7 +608,7 @@ MIDI:
   filter, drive, pan, sends, sidechain, LFOs and knobs, FX throws. Volume is then the input's level, and the
   velocity follows only the note's `v`. The input runs while the instrument is loaded on the track, playing or
   stopped (stop all leaves it on, so tails come through). Meanwhile the Mixer's audio in is off (its strip
-  shows "ext T3" and can't be changed) and the norns's own monitor is held silent, so the synth is heard once.
+  is hidden) and the norns's own monitor is held silent, so the synth is heard once.
   Needs SYSTEM > RESTART after the update.
 - MIDI notes in from a chosen device play the track of the same channel (1–8) *(zxcvbn)*.
 - MIDI start and stop in *(zxcvbn)*.
