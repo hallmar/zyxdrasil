@@ -2268,7 +2268,9 @@ Engine_zyxdrasil : CroneEngine {
 
         // a MIDI instrument's external input on a track (lib/track.lua track:ext_update). input:
         // 1 in L, 2 in R, 3 in L+R. One per track: a new one replaces it (the old fades out).
-        this.addCommand("ext_on","sifffffffffff",{ arg msg;
+        // track, input (3: both), pan, filter, drive, compressible, compressing, sendreverb, senddelay,
+        // sendflanger, vol, mute: 12 (lib/track.lua track:ext_update)
+        this.addCommand("ext_on","siffffffffff",{ arg msg;
             var track=msg[1].asString;
             var input=msg[2];
             var key=("ext"++track);
