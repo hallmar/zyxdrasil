@@ -162,8 +162,8 @@ Schema.types={
   [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"attack","release","pan","send_reverb"}},
   [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","filter","decimate","drive","compression","attack","release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","filter"}},
   [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
-  -- audio (midi_audio) off: a plain MIDI instrument, the fields after it are hidden (Schema.unused)
-  [TYPE_MIDI]={name="midi",fields={"volume","midi_dev","midi_ch","gate_note","midi_cc_enable","midi_audio","filter","drive","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","drive","pan","send_reverb"}},
+  -- audio (midi_audio, right under the type) off: a plain MIDI instrument, its input's fields are hidden (Schema.unused)
+  [TYPE_MIDI]={name="midi",fields={"midi_audio","volume","midi_dev","midi_ch","gate_note","midi_cc_enable","filter","drive","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","drive","pan","send_reverb"}},
   -- clip: plays its loop (the sample screen's start and end markers) from the slot launch on,
   -- looping by itself; any note restarts it. bpm: the sample's tempo (speed = song tempo / bpm).
   [TYPE_CLIP]={name="clip",sample=true,fields={"volume","bpm","filter","decimate","attack","release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","decimate","bpm","release"}},
