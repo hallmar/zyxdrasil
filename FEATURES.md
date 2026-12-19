@@ -83,6 +83,10 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   Settings don't come along. The song appears as a box on the Project screen to move to empty rows and drop
   (more under Saving, below).
 - **New project (Project settings).** Starts an empty project; settings stay.
+- **Save all instruments (Project settings).** Every instrument of the project into the instrument library
+  at once; unnamed ones are named after the project and their number.
+- **Clean up (Project settings).** Deletes every pattern that isn't in a slot, then every instrument that
+  no pattern left and no track uses.
 - **Row names (CTRL+N).** Each Project screen row can have a name of up to 4 characters, shown on the right.
 
 ### Playing live
@@ -274,7 +278,7 @@ Hold CTRL+H on any screen for the same keys on the norns itself.
 | Mixer | CTRL+L | levels, knobs, mute, solo |
 | MASTER FX | CTRL+L on the Mixer | DJ filter |
 | AUDIO IN, AUDIO OUT | ENTER on the Mixer's in or out strip | input and output settings |
-| Project settings | CTRL+U | save, load, bundles, merge, new project, tempo, launch quantize, swing, MIDI feedback |
+| Project settings | CTRL+U | save, load, bundles, merge, new project, save all instruments, clean up, tempo, launch quantize, swing, MIDI feedback |
 | Help | hold CTRL+H | the screen's keys; on the Pattern screen, the instrument's codes and the editor keys. The Project help starts with the list of screens |
 
 On every screen:
@@ -593,6 +597,15 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
   project loads as `name-2`.
 - PARAMETERS > META > load default on startup: opens the last project when the script starts.
 - New project (ENTER twice): no patterns, instruments, slots or row names, and no name yet; the settings stay.
+- Save all instruments (ENTER twice; the row shows how many): every instrument the project keeps (edited,
+  named or assigned) goes into the instrument library (`data/zyxdrasil/instruments`), as the Instrument
+  screen's save does one. One without a name is named `<project>-NN` (`zyx-NN` before the first save), on
+  the instrument too; two with the same name: the later is saved as `<name>-NN`. Library entries with the
+  same name are replaced (the first ENTER says how many).
+- Clean up (ENTER twice; the row shows what goes, "5 pat 3 inst"): deletes every pattern in no slot, then
+  every instrument that no remaining pattern uses and no track has loaded (a track's loaded instrument
+  plays its patterns without one, so it stays). No undo, and the Project screen's undo list and clipboard
+  are emptied; the saved project still has them until the next save, so loading it brings them back.
 - Merge: pick a saved project, or a zxcvbn PSET from `data/zxcvbn`, to bring into the open project.
   - Comes along: the block of rows from the source's first filled slot to its last (all 8 tracks), its
     patterns, the instruments they use and its row names. Patterns and instruments get the lowest free

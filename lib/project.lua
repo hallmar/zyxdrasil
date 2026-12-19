@@ -333,6 +333,63 @@ local function placed(n)
   return false
 end
 
+-- Project settings > clean up: the patterns in no slot, then the instruments that no pattern left
+-- uses and no track has loaded (a track's loaded one plays its patterns without an instrument).
+-- counted: the instruments among them that are real (edited, named or assigned): untouched ones,
+-- made by browsing on the Instrument screen, go too without being counted.
+function Project.cleanup_plan()
+  local in_slot={}
+  for t=1,8 do
+    for _,m in pairs(track_patterns[t] or {}) do
+      if (m or 0)>0 then
+        in_slot[m]=true
+      end
+    end
+  end
+  local plan={patterns={},instruments={},counted=0}
+  local used={}
+  local assigned={}
+  for n,ptn in pairs(patterns) do
+    local i=ptn.instrument or 0
+    if i>0 then
+      assigned[i]=true
+    end
+    if not in_slot[n] then
+      table.insert(plan.patterns,n)
+    elseif i>0 then
+      used[i]=true
+    end
+  end
+  for _,t in ipairs(tracks or {}) do
+    if (t.loaded_inst or 0)>0 then
+      used[t.loaded_inst]=true
+    end
+  end
+  for n,inst in pairs(instruments) do
+    if not used[n] then
+      table.insert(plan.instruments,n)
+      if inst.dirty or assigned[n] then
+        plan.counted=plan.counted+1
+      end
+    end
+  end
+  table.sort(plan.patterns)
+  table.sort(plan.instruments)
+  return plan
+end
+
+-- delete what the plan lists. No undo: the saved project keeps them until the next save. The
+-- Project screen's undo list and clipboard go (they could put a deleted number back in a slot).
+function Project.cleanup(plan)
+  for _,n in ipairs(plan.patterns) do
+    patterns[n]=nil
+  end
+  for _,n in ipairs(plan.instruments) do
+    instruments[n]=nil
+  end
+  Project.forget_edits(true)
+end
+
 -- CTRL+Z: the last cut, paste or clear is taken back. A slot or row name changed since keeps the
 -- change. Copies a paste made go again when no slot holds them any more.
 function Project.undo()
