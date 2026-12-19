@@ -41,8 +41,9 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   paste from track 1. CTRL+Z undoes cuts, pastes and BACKSPACE, the last first.
 - **Instruments.** Up to 255, created on demand, numbered in hex. An instrument holds every setting of its
   sound engine, like an LSDJ or M8 instrument, and is assigned to a pattern (CTRL+I, then ENTER). Many
-  patterns can share one instrument. Instruments can be named and cloned (CTRL+SHIFT+C). Switching an
-  instrument's type and back restores its settings for that type.
+  patterns can share one instrument. Instruments can be named, cloned (CTRL+SHIFT+C) and made new
+  (CTRL+SHIFT+RIGHT: the next free number). Switching an instrument's type and back restores its settings
+  for that type.
 - **Instrument screen (CTRL+I).** Shows the highlighted pattern's instrument. When it isn't assigned to the
   current pattern, the header says how many patterns use it ("I05 3 pat").
 - **Instrument library.** The Instrument screen's top row saves the shown instrument on its own, or loads a
@@ -415,6 +416,9 @@ CTRL+O on the Pattern screen; CTRL+O, ESC or TAB go back to the text.
 - Up to 255 instruments, numbered 01–FF, shared by any number of patterns.
 - CTRL+LEFT/RIGHT browse; ENTER assigns the shown one to the pattern; CTRL+SHIFT+C clones to the next free
   number; on the name row, typing names it.
+- CTRL+SHIFT+RIGHT shows a new instrument: the lowest free number (never edited and used by no pattern).
+  Pressed again on that new one it takes the next free number above, CTRL+SHIFT+LEFT the next below. Like
+  a clone it isn't assigned until ENTER.
 - The header shows how many patterns use the instrument when it isn't the current pattern's.
 - Changing the type and back restores that type's settings (until a restart).
 - Changes reach notes already sounding.
