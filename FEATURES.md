@@ -56,6 +56,11 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   - **Tempo**: the BPM to switch to when the pattern starts (off by default).
   - **MIDI program change and bank select** (MIDI instruments): program, bank MSB (CC 0) and bank LSB
     (CC 32), sent the first time the pattern plays after being queued.
+- **MIDI import (CTRL+O on the Pattern screen).** Turns a `.mid` file into the pattern's text: pick the
+  file (from `data/zyxdrasil/midi/`), its track, the bars, the grid (1/8, 1/16, 1/16T, 1/32) and whether
+  velocity comes along. One line per beat, notes snapped to the grid, lengths written as holds and rests,
+  notes that ring over the next ones held with `h`. Drum patterns take notes 36–51 as slices 0–f. CTRL+Z
+  undoes it.
 - **Islands.** Neighbouring filled slots in a column form an island. With no follow actions set, a pattern
   moves on to the next one in its island, and the island wraps back to its first pattern. A pattern on its
   own repeats.
@@ -263,6 +268,7 @@ Hold CTRL+H on any screen for the same keys on the norns itself.
 | Sample view | TAB on the Instrument or Pattern screen | cursors, slices, loop markers |
 | Record | CTRL+R on the Instrument screen or sample view | record a sample |
 | File picker | CTRL+O on the Instrument screen | load a sample (oilcan: its kits) |
+| MIDI import | CTRL+O on the Pattern screen | a .mid file into the pattern's text |
 | Track | CTRL+J | the selected track's settings |
 | Mixer | CTRL+L | levels, knobs, mute, solo |
 | MASTER FX | CTRL+L on the Mixer | DJ filter |
@@ -318,6 +324,7 @@ pattern number and how far through the pattern play is.
   a digit already at the end leaves the line as it is. CTRL+S applies it, as with typing.
 - CTRL+S reads the text in, so the pattern plays what is written *(zxcvbn)*.
 - TAB shows the instrument's sample, when it has one.
+- CTRL+O imports a MIDI file into the pattern (below).
 - norns: K2 and K3 go to the previous and next track; K1+K2 mutes; K1+K3 plays and stops. E1 is the track's
   volume, E2 and E3 its knobs 1 and 2.
 
@@ -366,6 +373,30 @@ Per instrument type:
 - Oilcan: one digit per timbre, `0`–`6`; `03` plays timbres together.
 - Clip: `0` (or any note) restarts the loop; an empty pattern is one bar.
 - Everything else: notes and chords.
+
+### MIDI import
+
+CTRL+O on the Pattern screen; CTRL+O, ESC or TAB go back to the text.
+
+- The files: `.mid` files and folders, starting in `data/zyxdrasil/midi/` (copy them there); it can go
+  anywhere in dust. UP/DOWN choose, ENTER or RIGHT open, LEFT or BACKSPACE go up.
+- Then the options (UP/DOWN pick, LEFT/RIGHT change, SHIFT for 4 bars at a time):
+  - track: each track of the file with notes, split by channel when it has several, or all tracks;
+  - from bar and bars: the whole track by default, up to 64 bars;
+  - grid: 1/8, 1/16 (default), 1/16 triplets or 1/32;
+  - velocity: off (default), or a `v` code on each note, in dB from the loudest.
+- ENTER replaces the pattern's text and plays it; the bottom line says how many notes go in. CTRL+Z gets
+  the old text back (then CTRL+S). BACKSPACE goes back to the files.
+- What's written: a `#` line naming the file, then one line per beat (`p24`; `p12` in bars like 7/8), a
+  blank line between bars. Notes snap to the nearest step; lengths are `-` holds and `.` rests. Notes that
+  start together are one element (`c4e4g4`), as long as the longest of them; a note still ringing when the
+  next starts gets `h` so it isn't cut.
+- Drum patterns: notes 36–51 (C1–D#2 in most DAWs: a 16-pad layout) are slices `0`–`f`; oilcan: notes 36–42
+  are timbres `0`–`6`; each hit is followed by rests. Other notes are left out, and counted. Clip patterns
+  take no notes.
+- Left out: tempo changes (the pattern plays at the project's tempo), pitch bend, CCs.
+- norns: E2 picks, E3 changes, K3 opens and imports, K2 goes back (out, from the start folder). E1 and K1
+  combinations stay the track's.
 
 ### Pattern settings
 
