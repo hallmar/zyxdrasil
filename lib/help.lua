@@ -148,7 +148,8 @@ function Help.pattern_rows(inst)
     note(rows,"looping by itself")
     item(rows,"0","restart the loop")
     note(rows,"any note restarts it")
-    note(rows,"empty pattern: one bar")
+    note(rows,"empty pattern: the loop's")
+    note(rows,"length (no clip: one bar)")
   else
     item(rows,"c4 f#","note, octave")
     item(rows,"ceg","notes together")
@@ -631,7 +632,12 @@ function Help.sample_rows(kind)
   heading(rows,kind.." sample")
   item(rows,"CTRL+L/R","which cursor")
   item(rows,"LEFT RIGHT","move it")
-  item(rows,"SHIFT+L/R","big steps")
+  if kind=="clip" then
+    note(rows,"on a 1/16 grid at its bpm")
+    item(rows,"SHIFT+L/R","a beat")
+  else
+    item(rows,"SHIFT+L/R","big steps")
+  end
   item(rows,"UP DOWN","zoom")
   note(rows,"or = and -")
   if kind=="clip" then

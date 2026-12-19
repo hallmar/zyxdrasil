@@ -188,7 +188,7 @@ zxcvbn. New or different:
   (`j74!20:80`, `j74!20,40,60`). The instrument's send cc turns them all on or off.
 - `N` is glide on the synths.
 - Drum patterns use one hex digit per slice (0–F, 16 slices); oilcan one digit per timbre (0–6); clip
-  patterns can be empty (one bar).
+  patterns can be empty (as long as the clip's loop).
 - CTRL+H on the Pattern screen lists every code the pattern's instrument understands, with its range.
 
 ## Bug fixes (bugs zxcvbn has)
@@ -371,7 +371,9 @@ Per instrument type:
 
 - Drum: one hex digit per slice, `0`–`F`; `03` plays slices together.
 - Oilcan: one digit per timbre, `0`–`6`; `03` plays timbres together.
-- Clip: `0` (or any note) restarts the loop; an empty pattern is one bar.
+- Clip: `0` (or any note) restarts the loop. An empty pattern is as long as the clip's loop (at the clip's
+  BPM, as the bpm knob moves it), so the progress, follow actions and launches go round with the sound;
+  with no clip loaded it is one bar.
 - Everything else: notes and chords.
 
 ### MIDI import
@@ -480,8 +482,11 @@ Sample view (TAB):
   sets a kick under the slice; the kick's sound is in PARAMETERS > KICK *(zxcvbn)*.
 - Loading a drum sample by hand asks for automatic or manual slicing.
 - Melodic: start, ping (loop start), pong (loop end) and end markers *(zxcvbn)*.
-- Clip: start and end markers; the header shows the loop's length in beats at the clip's BPM; moves are heard
-  at once.
+- Clip: start and end markers, moving on a 1/16 grid at the clip's BPM (SHIFT: a beat); the end can also sit
+  on the file's end. The header shows the loop's length in beats at the clip's BPM, with `~` when it isn't
+  whole 1/16s (markers from before, or a BPM changed since: moving a marker snaps it). Moves are heard at
+  once. An empty pattern's loop on the grid runs free; off the grid it restarts each time the pattern
+  starts again, so the two can't drift apart.
 
 Recording (CTRL+R):
 
