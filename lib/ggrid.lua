@@ -4,7 +4,7 @@
 --
 --          1  2  3  4  5  6  7  8 | 9    10-14 15    16
 --   1      slots, tracks 1-8      | row    .   NOTE  UP
---   2      slots                  | row    .   .     DOWN
+--   2      slots                  | row    .   KNOB  DOWN
 --   3      slots                  | row    .   SHIFT PLAY
 --   4      slots                  | row    .   MARK  GO
 --   5      slots                  | row    .   THROW .
@@ -38,7 +38,7 @@
 --
 --          1 ... 12        | 13        14        15     16
 --   1      notes           | velocity  track 1   NOTE   OCT up
---   2      notes           | (a fader: track 2   .      OCT down
+--   2      notes           | (a fader: track 2   KNOB   OCT down
 --   3      notes           | 127 at    track 3   SHIFT  PLAY
 --   4-6    notes           | the top,  ...       .      .
 --   7      notes           | 1 at the  track 7   STAG   .
@@ -52,6 +52,24 @@
 --   velocity  the velocity of the pads, lit from the bottom up to it (v in dB: 127 = 0 dB)
 --   track     the track the pads play (CTRL+1-8)
 --   OCT       move every row an octave up or down
+--
+-- KNOB (column 15, row 2) switches to the knob page and back, from either page. It sets the
+-- selected track's knobs 1-4 (the same knob params as the arc, the Mixer and MIDI) and its volume:
+--
+--          1 ... 12        | 13   14        15     16
+--   1      knob 1          | .    track 1   NOTE   .
+--   2      knob 2          | .    track 2   KNOB   .
+--   3      knob 3          | .    track 3   SHIFT  PLAY
+--   4      knob 4          | .    track 4   .      .
+--   5      volume          | .    track 5   .      .
+--   6-8    .               | .    track 6-8 .      .
+--
+--   knob      12 steps, 0 % at the left, 100 % at the right: a tap sets it there. With SHIFT held the
+--             two end pads move it one step down (column 1) or up (column 12). Lit up to its live
+--             value, the pad at the value bright; dark when the knob does nothing on this instrument.
+--   volume    the track's volume (v): -48, -36, -27, -21, -16, -12, -9, -6, -3, 0, +3, +6 dB;
+--             SHIFT and the end pads move it 0.5 dB.
+--   track     the track the page sets (CTRL+1-8)
 local GGrid={}
 
 local SLOT_ROWS=6
@@ -71,6 +89,12 @@ local ROW_STAG,ROW_ORTH=7,8 -- column 15
 local ROW_OCT_UP,ROW_OCT_DOWN=1,2 -- column 16
 local VELOCITIES={127,111,95,79,63,31,15,1} -- rows 1-8 of the velocity column
 local SHARP={[1]=true,[3]=true,[6]=true,[8]=true,[10]=true} -- pitch classes on the sharps rows
+-- the knob page
+local ROW_KNOB=2 -- column 15, on every page
+local FADER_COLS=12
+local ROW_VOLUME=5
+local VOLUME_STEPS={-48,-36,-27,-21,-16,-12,-9,-6,-3,0,3,6} -- dB, columns 1-12
+local VOLUME_FINE=0.5 -- dB, SHIFT + an end pad
 
 -- the note page's settings, saved with the project
 function GGrid.add_params()
@@ -99,6 +123,7 @@ function GGrid:init()
   self.retrig_held={} -- track -> true: retrig holds started here
   self.shown={} -- the levels last sent, so the grid is only refreshed when something changed
   self.note_mode=false -- the note page is shown
+  self.knob_mode=false -- the knob page is shown
   self.note_pads={} -- "x,y" -> {t=track,h=live_on's handle,note=}: note pads held
   self.g.key=function(x,y,z) self:key(x,y,z) end
   clock.run(function()
@@ -149,10 +174,13 @@ end
 function GGrid:levels()
   if self.note_mode then
     return self:note_levels()
+  elseif self.knob_mode then
+    return self:knob_levels()
   end
   local lv={}
   for x=1,16 do lv[x]={} for y=1,8 do lv[x][y]=0 end end
   lv[COL_CONTROLS2][ROW_NOTE]=4
+  lv[COL_CONTROLS2][ROW_KNOB]=4
   local shift=project_.view_shift()
   local repeats=self:repeat_layer()
   local throws=self:throw_layer()
@@ -230,8 +258,14 @@ function GGrid:key(x,y,z)
     end
     return
   end
-  if self.note_mode then
-    if self:note_key(x,y,z) then
+  if x==COL_CONTROLS2 and y==ROW_KNOB then
+    if z==1 then
+      self:set_knob_mode(not self.knob_mode)
+    end
+    return
+  end
+  if self.note_mode or self.knob_mode then
+    if (self.note_mode and self:note_key(x,y,z)) or (self.knob_mode and self:knob_key(x,y,z)) then
       return
     end
     -- SHIFT and PLAY work as on the launcher; nothing else does here
@@ -421,6 +455,9 @@ end
 
 function GGrid:set_note_mode(on)
   self.note_mode=on
+  if on then
+    self.knob_mode=false
+  end
   if not on then
     for k,_ in pairs(self.note_pads) do
       self:note_pad_off(k)
@@ -501,6 +538,7 @@ function GGrid:note_levels()
     lv[COL_TRACKS][y]=y==TP_x and 15 or (track_playing(y) and 4 or 2)
   end
   lv[COL_CONTROLS2][ROW_NOTE]=15
+  lv[COL_CONTROLS2][ROW_KNOB]=4
   lv[COL_CONTROLS2][ROW_SHIFT]=self.shift_held and 15 or 4
   lv[COL_CONTROLS2][ROW_STAG]=params:get("grid_note_layout")==2 and 15 or 4
   lv[COL_CONTROLS2][ROW_ORTH]=params:get("grid_note_layout")==1 and 15 or 4
@@ -564,6 +602,117 @@ function GGrid:note_pad_off(k)
   end
   self.note_pads[k]=nil
   tracks[p.t]:live_off(p.h)
+end
+
+-- the knob page -------------------------------------------------------------
+
+function GGrid:set_knob_mode(on)
+  if on and self.note_mode then
+    self:set_note_mode(false) -- lets go of any notes still held
+  end
+  self.knob_mode=on
+  show_message(on and ("grid: knobs T"..TP_x) or "grid: patterns")
+end
+
+-- the column (1-12) a 0-1 position lights up to
+local function fader_col(x)
+  return util.round(util.clamp(x,0,1)*(FADER_COLS-1))+1
+end
+
+-- the volume column: the step nearest the track's volume
+local function volume_col(db)
+  local best,dist=1,math.huge
+  for i,v in ipairs(VOLUME_STEPS) do
+    if math.abs(v-db)<dist then
+      best,dist=i,math.abs(v-db)
+    end
+  end
+  return best
+end
+
+function GGrid:knob_levels()
+  local lv={}
+  for x=1,16 do lv[x]={} for y=1,8 do lv[x][y]=0 end end
+  local t=TP_x
+  local tr=tracks[t]
+  local function fader(y,col)
+    for x=1,col do
+      lv[x][y]=x==col and 15 or 4
+    end
+  end
+  for k=1,KNOB_COUNT do
+    local pos=tr:knob_position(k)
+    if pos~=nil then
+      fader(k,fader_col(pos))
+    end
+  end
+  fader(ROW_VOLUME,volume_col(params:get(t.."db")))
+  for y=1,8 do
+    lv[COL_TRACKS][y]=y==t and 15 or (track_playing(y) and 4 or 2)
+  end
+  lv[COL_CONTROLS2][ROW_NOTE]=4
+  lv[COL_CONTROLS2][ROW_KNOB]=15
+  lv[COL_CONTROLS2][ROW_SHIFT]=self.shift_held and 15 or 4
+  lv[COL_CONTROLS][ROW_PLAY]=playing() and 15 or 4
+  return lv
+end
+
+-- knob k of the selected track to x (0-1). Setting the param to the value it already has does
+-- nothing, while the live value may have moved since (a pattern start, an instrument): then it is
+-- applied directly.
+local function set_knob(t,k,x)
+  local id=t.."knob"..k
+  x=util.clamp(x,0,1)
+  if math.abs(params:get(id)-x)<0.001 then
+    tracks[t]:knob_moved(k)
+  else
+    params:set(id,x)
+  end
+end
+
+-- a key on the knob page; false: not one of its keys (SHIFT and PLAY go on to the launcher's)
+function GGrid:knob_key(x,y,z)
+  local t=TP_x
+  if x<=FADER_COLS and y<=KNOB_COUNT then
+    if z==1 then
+      local tr=tracks[t]
+      local pos=tr:knob_position(y)
+      if pos==nil then
+        show_message(a_~=nil and a_:text(y) or ("T"..t.." K"..y.." nothing"))
+        return true
+      end
+      if self.shift_held then
+        if x==1 or x==FADER_COLS then
+          set_knob(t,y,pos+(x==1 and -0.01 or 0.01))
+        end
+      else
+        set_knob(t,y,(x-1)/(FADER_COLS-1))
+      end
+      show_message(a_~=nil and a_:text(y) or ("T"..t.." K"..y))
+    end
+  elseif x<=FADER_COLS and y==ROW_VOLUME then
+    if z==1 then
+      local id=t.."db"
+      if self.shift_held then
+        if x==1 or x==FADER_COLS then
+          params:set(id,params:get(id)+(x==1 and -VOLUME_FINE or VOLUME_FINE))
+        end
+      else
+        params:set(id,VOLUME_STEPS[x])
+      end
+      show_message(string.format("T%d volume %.1f dB",t,params:get(id)))
+    end
+  elseif x<=FADER_COLS then
+    -- rows 6-8: nothing yet
+  elseif x==COL_TRACKS then
+    if z==1 then
+      params:set("track",y)
+      show_message("grid: knobs T"..y)
+    end
+  else
+    return false
+  end
+  return true
 end
 
 return GGrid

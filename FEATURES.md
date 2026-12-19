@@ -161,6 +161,8 @@ For every instrument:
   SHIFT held.
 - **Grid note page** (NOTE, column 15 row 1): play the selected track from the grid, in an orthogonal (an octave
   per row) or staggered (piano-like) layout, with a velocity fader, track select and octave up/down.
+- **Grid knob page** (KNOB, column 15 row 2): knobs 1–4 and the volume of the selected track as five
+  12-step faders, with track select.
 - **Arc**: rings 1–4 turn knobs 1–4 of the selected track; press a ring to see what it controls.
 - **MIDI feedback**: mapped knobs send their value back to the controller after pattern starts, instrument
   loads and arc turns.
@@ -571,7 +573,7 @@ Grid (16 × 8):
 ```
          1  2  3  4  5  6  7  8 | 9    10-14  15     16
    1     slots, tracks 1-8      | row    .    NOTE   UP
-   2     slots                  | row    .    .      DOWN
+   2     slots                  | row    .    KNOB   DOWN
    3     slots                  | row    .    SHIFT  PLAY
    4     slots                  | row    .    MARK   GO
    5     slots                  | row    .    THROW  .
@@ -585,14 +587,14 @@ Grid (16 × 8):
 - Lit: playing bright, queued blinking, marked half, holding a pattern dim.
 - SHIFT held: the slots are beat repeats (column = track, row = repeat 1–6); SHIFT+PLAY plays and stops.
 - THROW held: slot row 1 is delay throws, row 2 reverb throws (column = track).
-- NOTE switches to the note page and back.
+- NOTE switches to the note page and back; KNOB to the knob page and back.
 
 Grid note page:
 
 ```
          1 ... 12     | 13        14        15     16
    1     notes        | velocity  track 1   NOTE   OCT up
-   2     notes        | 127 at    track 2   .      OCT down
+   2     notes        | 127 at    track 2   KNOB   OCT down
    3     notes        | the top,  track 3   SHIFT  PLAY
    4-6   notes        | 1 at the  ...       .      .
    7     notes        | bottom    track 7   STAG   .
@@ -607,6 +609,24 @@ Grid note page:
   lasts while its pad is held (mx.samples, trom, infinite pad, crow and clip play one beat).
 - Velocity: a fader, 127, 111, 95, 79, 63, 31, 15, 1; it plays as `v` in dB (127 = 0 dB, 63 = −6 dB).
 - Lit: C bright, notes in the track's scale dim, held pads full.
+
+Grid knob page (KNOB, column 15 row 2, from either page):
+
+```
+         1 ... 12     | 13   14        15     16
+   1     knob 1       | .    track 1   NOTE   .
+   2     knob 2       | .    track 2   KNOB   .
+   3     knob 3       | .    track 3   SHIFT  PLAY
+   4     knob 4       | .    track 4   .      .
+   5     volume       | .    track 5   .      .
+   6-8   .            | .    track 6-8 .      .
+```
+
+- Knobs 1–4 of the selected track (column 14, or CTRL+1–8), the same knobs as the arc, the Mixer and MIDI:
+  12 steps, 0 % at the left, 100 % at the right. A tap sets the knob there; the screen shows what it did.
+- Volume: −48, −36, −27, −21, −16, −12, −9, −6, −3, 0, +3, +6 dB.
+- SHIFT held: the two end pads move a knob one step (1 %) or the volume 0.5 dB down or up.
+- Lit up to the live value, the pad at the value bright; a knob with nothing to do on this instrument is dark.
 
 Arc: rings 1–4 turn knobs 1–4 of the selected track (one turn is the whole range); pressing a ring shows what
 it controls.
