@@ -311,6 +311,10 @@ On every screen:
 - CTRL+S saves the project (the first time, it asks for a name).
 - What it shows: track numbers lit while the track plays and dim while muted, a pixel under each that flashes
   when the track triggers, queued slots blinking on the beat, marked slots, and SuperCollider's CPU load.
+- The launch line: one pixel along the bottom, under the slot columns. It fills from the left through the
+  launch quantize length and starts again at each launch point (its right end), like NerdSeq's clock bar.
+  While a launch is queued the fill is bright and the end blinks on the beat; it flashes as the launch
+  happens. "pattern end" follows the highlighted track's pattern; "none" has no line.
 - norns: hold K2 for a delay throw and K3 for a reverb throw on the selected track; K1+K2 mutes it; K1+K3
   plays and stops. E1 is the track's volume, E2 and E3 its knobs 1 and 2.
 
