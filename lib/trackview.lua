@@ -3,6 +3,7 @@
 --   UP/DOWN, E2          select a row (PAGE UP/DOWN: PAGE_ROWS at a time)
 --   LEFT/RIGHT, E3       change the value by one step (SHIFT: coarse)
 --   + / _                add / take off one step
+--   BACKSPACE            back to its default
 --   CTRL+LEFT/RIGHT      previous / next track
 --   CTRL+M               mute the track
 --   retrig hold row:     hold RIGHT (or ENTER) to hold
@@ -17,6 +18,13 @@ local ROWS={
   {param="mute",label="mute"},
   {param="mute_group",label="mute group"},
   {param="probability",label="probability",coarse=10},
+  -- the track's own sends, pan and hold (track:own): "inst" leaves the field to the instrument
+  {heading="own (inst: the instrument's)"},
+  {param="own_reverb",label="reverb send",coarse=10},
+  {param="own_delay",label="delay send",coarse=10},
+  {param="own_flanger",label="flanger send",coarse=10},
+  {param="own_pan",label="pan",coarse=10},
+  {param="own_hold",label="hold",coarse=12},
   {heading="pitch"},
   {param="pitch",label="note",coarse=10},
   {param="transpose",label="transpose",coarse=12},
@@ -121,6 +129,14 @@ function trackview:keyboard(k,v)
     if v==1 then
       params:set(TP_x.."mute",1-params:get(TP_x.."mute"))
       show_message((params:get(TP_x.."mute")==1 and "muted" or "unmuted").." track "..TP_x)
+    end
+  elseif k=="BACKSPACE" then
+    -- back to its default (an own row: "inst")
+    if v==1 and not r.hold then
+      local p=params:lookup_param(self:id(r))
+      if p~=nil and p.set_default~=nil then
+        p:set_default()
+      end
     end
   elseif k=="CTRL+LEFT" then
     self:browse(-1)

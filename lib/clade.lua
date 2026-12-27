@@ -119,6 +119,8 @@ function clade:rows()
     if inst.knobs[k]~=nil and inst.knobs[k].field~=nil then
       table.insert(rows,{kind="knob_min",k=k,label="  min"})
       table.insert(rows,{kind="knob_max",k=k,label="  max"})
+      -- where the field jumps while the knob is punched (the grid's THROW rows 3-6, a mapped "punch" param)
+      table.insert(rows,{kind="knob_punch",k=k,label="  punch"})
     end
   end
   if inst.type==TYPE_MIDI then
@@ -220,6 +222,9 @@ function clade:row_value(r)
   elseif r.kind=="knob_min" or r.kind=="knob_max" then
     local a=inst.knobs[r.k]
     return schema.format_for(inst.type,self:getter(),a.field,r.kind=="knob_min" and a.min or a.max)
+  elseif r.kind=="knob_punch" then
+    local a=inst.knobs[r.k]
+    return schema.format_for(inst.type,self:getter(),a.field,a.punch~=nil and a.punch or a.max)
   elseif r.kind=="action" then
     return r.value or ""
   end
@@ -276,11 +281,13 @@ function clade:change(r,d,coarse)
     end
     idx=util.clamp(idx+d,1,#choices)
     instrument_.set_knob(inst,r.k,idx==1 and {} or schema.knob(choices[idx]))
-  elseif r.kind=="knob_min" or r.kind=="knob_max" then
+  elseif r.kind=="knob_min" or r.kind=="knob_max" or r.kind=="knob_punch" then
     local a=instrument_.copy(inst.knobs[r.k])
     local f=schema.field(a.field)
     if r.kind=="knob_min" then
       a.min=schema.delta(f,a.min,d,coarse)
+    elseif r.kind=="knob_punch" then
+      a.punch=schema.delta(f,a.punch~=nil and a.punch or a.max,d,coarse)
     else
       a.max=schema.delta(f,a.max,d,coarse)
     end

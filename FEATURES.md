@@ -55,7 +55,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
     many times the pattern plays first. Actions: next, previous, first, last, again, any, other, jump to a
     row, stop, none.
   - **Tempo**: the BPM to switch to when the pattern starts (off by default).
-  - **MIDI program change and bank select** (MIDI instruments): program, bank MSB (CC 0) and bank LSB
+  - **MIDI program change and bank select** (MIDI instruments): program, bank MSB (CC 0) and bank LSBtabpanel-12
     (CC 32), sent the first time the pattern plays after being queued.
 - **MIDI import (CTRL+O on the Pattern screen).** Turns a `.mid` file into the pattern's text: pick the
   file (from `data/zyxdrasil/midi/`), its track, the bars, the grid (1/8, 1/16, 1/16T, 1/32) and whether
@@ -88,6 +88,17 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 - **Clean up (Project settings).** Deletes every pattern that isn't in a slot, then every instrument that
   no pattern left and no track uses.
 - **Row names (CTRL+N).** Each Project screen row can have a name of up to 4 characters, shown on the right.
+- **Track names (CTRL+SHIFT+N).** Up to 3 characters, shown in place of the track's number.
+- **Whole rows.** INSERT puts an empty row at the cursor, CTRL+DELETE takes the row out, ALT+UP/DOWN move it,
+  CTRL+D duplicates it right below (CTRL+SHIFT+D: as new patterns). With rows selected they work on all of
+  them. Names, what plays or waits, marks and follow-action jump rows go along. CTRL+Z undoes them, and
+  CTRL+Y redoes what was undone.
+- **Where used (CTRL+F).** A list of the slots that hold the pattern (Project and Pattern screens), or of
+  the patterns that play the instrument (Instrument screen); ENTER goes to the slot.
+- **Rewriting lines (CTRL+B on the Pattern screen).** A list of ways to write a line again: invert, reverse,
+  rotate, shuffle, strip codes, mirror, octave fold and scatter, chords to notes, arp to notes, euclid, to
+  scale, ramp a code. SHIFT+UP/DOWN mark several lines first.
+- **Template (Project settings).** A saved project that "new project" starts as a copy of.
 
 ### Playing live
 
@@ -104,6 +115,14 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   go picks up where the pattern would have been.
 - **FX throws.** Hold K2 (delay) or K3 (reverb) on the Project screen, or THROW plus a grid pad, and the track's
   send opens to the throw level, also for notes already sounding. Throw levels are on the FX screen.
+- **Throws from the keyboard.** ALT+SHIFT+1–8 open a track's reverb send and ALT+SHIFT+Q–I (the keys under
+  the digits) its delay send, while held, on any screen.
+- **A track's own sends, pan and hold** (Track screen): they stand in for those of whatever instrument
+  plays on the track, until set back to "inst".
+- **Knob punches.** Each knob has a punch value on the Instrument screen: while THROW and a pad of grid rows
+  3–6 are held (or a mapped "punch" param), the knob's field jumps there, and back on letting go.
+- **Lap timer** (Project settings): the time since a named row started to play, in the Project screen's
+  top right corner.
 - **Mixer (CTRL+L).** Level meters and volume for 8 tracks, the audio input and the output; pages for the four
   knobs of every track; mute (M) and solo (SHIFT+M); quick keys 1–8 and Q–I to raise and lower tracks.
 - **CPU readout** of SuperCollider in the corner of the Project screen.
@@ -192,6 +211,10 @@ zxcvbn. New or different:
   have several (`c j74!40 j71!90`), and the value takes random ranges and lists like other codes
   (`j74!20:80`, `j74!20,40,60`). The instrument's send cc turns them all on or off.
 - `N` is glide on the synths.
+- `"` is the note or chord before it, again: `c4 c5 " .` plays `c4 c5 c5 .`. Only the note is repeated;
+  codes after a `"` are its own. The note before can be on an earlier line.
+- `q50!2`: the chance, and only on every 2nd round of the pattern since its slot started, the first round
+  first (`!2`–`!255`; `q!2` alone: always, on those rounds).
 - Drum patterns use one hex digit per slice (0–F, 16 slices); oilcan one digit per timbre (0–6); clip
   patterns can be empty (as long as the clip's loop).
 - CTRL+H on the Pattern screen lists every code the pattern's instrument understands, with its range.
@@ -278,7 +301,8 @@ Hold CTRL+H on any screen for the same keys on the norns itself.
 | Mixer | CTRL+L | levels, knobs, mute, solo |
 | MASTER FX | CTRL+L on the Mixer | DJ filter |
 | AUDIO IN, AUDIO OUT | ENTER on the Mixer's in or out strip | input and output settings |
-| Project settings | CTRL+U | save, load, bundles, merge, new project, save all instruments, clean up, tempo, launch quantize, swing, MIDI feedback |
+| Project settings | CTRL+U | save, load, bundles, merge, new project, template, save all instruments, clean up, tempo, launch quantize, swing, lap timer, MIDI feedback |
+| Where used | CTRL+F on the Project, Pattern or Instrument screen | the slots of a pattern, the patterns of an instrument |
 | Help | hold CTRL+H | the screen's keys; on the Pattern screen, the instrument's codes and the editor keys. The Project help starts with the list of screens |
 
 On every screen:
@@ -302,9 +326,31 @@ On every screen:
   and the paste starts at track 1. Loading or starting a project empties the clipboard.
 - BACKSPACE clears the slot, or the selected box; CTRL+SHIFT+BACKSPACE, pressed twice, deletes the pattern
   and empties every slot that held it (no undo).
-- CTRL+Z undoes the last cut, paste or BACKSPACE, then the one before (up to 32). A slot changed since keeps
-  its change; copies a paste made go when undone.
+- CTRL+Z undoes the last cut, paste, BACKSPACE, clone or move of rows, then the one before (up to 32). A slot
+  changed since keeps its change; copies a paste made go when undone. CTRL+Y or CTRL+SHIFT+Z redo what was
+  undone, until the next edit.
+- Whole rows, all 8 tracks; with rows selected (SHIFT+UP/DOWN), all of them:
+  - INSERT: an empty row at the cursor; that row and the ones below move down. Refused when the last row
+    (FF) is in use.
+  - CTRL+DELETE: the row goes and the rows below move up.
+  - ALT+UP/DOWN: the row changes places with the one above or below; held, it is carried along (one step
+    to undo).
+  - CTRL+D: the row again in the rows right below, over what is there. CTRL+SHIFT+D: with new patterns.
+  - The row's name goes along, and so does what points at a row: a slot that plays or waits, a mark, a
+    follow action's jump row, the lap timer's lap.
+- HOME and END go to the first and last row with a pattern; CTRL+HOME to the row that plays (or waits) on
+  the cursor's track; PAGE UP/DOWN move 6 rows.
+- CTRL+F lists the slots that hold the cursor's pattern, with their row names and which of them plays:
+  UP/DOWN pick, ENTER goes to that slot, ESC comes back (norns: E2, K3, K2). On the Instrument screen it
+  lists the patterns that play the instrument shown, each with its slots.
 - CTRL+N names the row (up to 4 characters, shown on the right; ENTER or ESC when done).
+- CTRL+SHIFT+N names the selected track (up to 3 characters, in the small font where its number was;
+  saved as `track_names`, as Zyxi does: a longer name from a Zyxi project is kept and shown cut).
+- Lap timer (Project settings > lap timer, off by default): a lap starts when a slot of a named row starts
+  to play. The top right corner shows the lap's time; when the next lap starts, a message says how long
+  the last one was; the Project settings row shows the total. The clocks wait while stopped; only stop
+  all (CTRL+SHIFT+ENTER) sets them to zero. With it on, the CPU load shows in the corner only from 80 %,
+  every other beat.
 - SPACE marks a slot (one per track; an empty slot marks a stop); CTRL+SPACE queues the marks, or the
   highlighted slot when nothing is marked; CTRL+SHIFT+SPACE queues the whole row.
 - CTRL+M mutes the track, SHIFT+M solos it.
@@ -325,17 +371,46 @@ pattern number and how far through the pattern play is.
 
 - Arrows, HOME, END, PAGE UP/DOWN, BACKSPACE, DELETE *(zxcvbn)*.
 - CTRL+Z undo, CTRL+Y redo *(zxcvbn)*.
-- CTRL+C copies the line, CTRL+V pastes it above the cursor's line, CTRL+X deletes the line; CTRL+SHIFT+C and CTRL+SHIFT+V
-  copy and paste the whole pattern; CTRL+Q empties it *(zxcvbn)*.
-- CTRL+UP and CTRL+DOWN move the notes on the line up or down an octave *(zxcvbn)*.
+- SHIFT+UP/DOWN mark lines, from the cursor's on; ESC or any other edit drops the marks.
+- CTRL+C copies the line (or the marked lines), CTRL+X cuts them, CTRL+V pastes above the cursor's line;
+  CTRL+D duplicates them below; ALT+UP/DOWN move them. CTRL+SHIFT+C and CTRL+SHIFT+V copy and paste the
+  whole pattern; CTRL+Q empties it *(zxcvbn, one line)*.
+- CTRL+UP and CTRL+DOWN move the notes on the line (or the marked lines) up or down an octave *(zxcvbn)*.
+- CTRL+B opens the rewrite list (below).
 - CTRL+SHIFT+UP and CTRL+SHIFT+DOWN move them a semitone, written with sharps (`c4` → `c#4`, `b4` → `c5`);
   chords move their root and bass (`Am/e;5` → `A#m/f;5`). Drum and oilcan lines move each digit by one;
   a digit already at the end leaves the line as it is. CTRL+S applies it, as with typing.
+  With lines marked, all of them move.
 - CTRL+S reads the text in, so the pattern plays what is written *(zxcvbn)*.
 - TAB shows the instrument's sample, when it has one.
 - CTRL+O imports a MIDI file into the pattern (below).
 - norns: K2 and K3 go to the previous and next track; K1+K2 mutes; K1+K3 plays and stops. E1 is the track's
   volume, E2 and E3 its knobs 1 and 2.
+
+### Rewriting lines (CTRL+B)
+
+A list over the right of the Pattern screen, from Zyxi. UP/DOWN pick, ENTER does it to the cursor's line (or
+the marked lines), SHIFT+ENTER to every line, LEFT/RIGHT change a setting (SHIFT: bigger steps), ESC or
+CTRL+B close it (norns: E2 picks, E3 changes, K3 does, K2 closes). The text changes as an edit does: nothing
+is heard until CTRL+S, and CTRL+Z takes it back; both work with the list open.
+
+| Row | What it does |
+|---|---|
+| invert | every note becomes a rest, every rest the note next to it: `c3 . c3 .` becomes `. c3 . c3` |
+| reverse | the line back to front; a note keeps the holds after it |
+| rotate left, right | every step one place on, the last one round to the start |
+| shuffle | the same notes in another order, on the steps notes are on now |
+| strip codes | the notes and the rhythm only: every code goes but the line's length (`p`) |
+| mirror | the melody upside down round the line's first note; chords stay |
+| octave fold | every note into the octave of the line's first note |
+| octave scatter | every note where it is, or an octave up or down, by chance |
+| chords to notes | a chord written out: `Cmaj7` becomes `c4e4g4b4` |
+| arp to notes | an arp (`r`) written out as the notes it plays, the line as long as it was |
+| euclid | the line's notes spread evenly over **steps** steps of 6 pulses, turned by **rotation**; the line gets the `p` for it |
+| to scale | the notes go to the nearest note of **scale** on **root** (the track's, when it has one); chords and digits stay |
+| ramp a code | one **code** on every note, its value going evenly from **first** to **last**: `c4 e4 g4 c5` with `v`, -12 and 0 becomes `c4 v-12 e4 v-8 g4 v-4 c5 v0` |
+
+Drum and oilcan lines (digits) take the ones that don't need notes; clip patterns none.
 
 ### Pattern language
 
@@ -345,6 +420,7 @@ From zxcvbn's TLI *(zxcvbn)*, except one word:
 - `c4`, `f#` notes with or without an octave; `ceg` notes together; `Cmaj7` chords; `Am/e;5` a chord over e,
   in octave 5.
 - `( )` groups into one step; `.` rest; `-` holds the previous; `#` comment.
+- `"` is the note or chord before it, again (only the note, not its codes); with none before it, a rest.
 - `p48` sets the pulses per line (24 pulses = 1 beat); `m96 h48 q24 s12 e6` are the note values; `p2*q`
   multiplies.
 - `chain a b` plays phrases in order.
@@ -356,7 +432,7 @@ Codes after a note:
 | Code | Sets | Range |
 |---|---|---|
 | `v` | volume, ± dB | |
-| `q` | probability | 0–100 % |
+| `q` | probability; `q50!2`: and only on every 2nd round of the pattern (`!2`–`!255`), counted from when its slot started, the first round first | 0–100 % |
 | `n` | note offset | −24..24 |
 | `y` | transpose | −127..127 |
 | `x` | retrig: `x3` is 3 hits | |
@@ -479,6 +555,10 @@ Knobs:
 - 4 per track. The instrument chooses which field each knob moves (each type has defaults).
 - Turned from PARAMETERS > TRACK n, MIDI maps, the Mixer's K1–K4 pages, the arc and E2/E3.
 - Knob positions aren't saved with the project.
+- Punch: under each knob's min and max on the Instrument screen is its punch value (the max until it is
+  set). While the knob is punched, its field jumps there, at once, and back when it is let go: the grid's
+  THROW held and a pad of rows 3–6 (knobs 1–4, column = track), or PARAMETERS > TRACK n > punch 1–4 mapped
+  to a controller's button.
 
 ### Samples
 
@@ -527,6 +607,13 @@ Track screen (CTRL+J), also in PARAMETERS > TRACK n:
 - Repeat 1–6: the lengths of the grid's beat repeats (defaults 1, 1/2, 1/3, 1/4, 1/6 and 1/8 beat).
 - Decay: each repeat this many dB quieter than the last (0–24, off by default; gone at -60 dB).
 - Pitch: each repeat this many semitones higher or lower than the last (-12 to +12, off by default).
+- Own reverb send, delay send, flanger send, pan and hold: each reads "inst" at first, and the instrument's
+  value is used. Moved up from there (by hand or a mapped controller), the value stands in for that field
+  of whatever instrument plays on the track, through every pattern, and is saved with the project.
+  BACKSPACE (or all the way down) gives "inst" again. Nothing is written into the instrument. A code on a
+  note (`z`, `Z`, `w`, `h`) still has that note; a knob on the same field has it from when it is turned
+  until the track's next pattern starts; a throw is on top. A mapped controller's lowest value is "inst".
+- BACKSPACE sets any row back to its default.
 
 ### Mixer and audio
 
@@ -583,7 +670,9 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
 - Swing: off; 16th at 58, 67 or 75 %; 8th at 54, 58, 63, 67, 71 or 75 %.
 - Mute, solo and mute groups.
 - Beat repeat (grid) and retrig hold (grid, Track screen).
-- FX throws (K2/K3, grid).
+- FX throws: K2/K3, the grid, and from the keyboard on any screen: ALT+SHIFT+1–8 open that track's reverb
+  send, ALT+SHIFT+Q W E R T Y U I its delay send, for as long as the key is held; several can be held.
+- Knob punches (grid, mapped controller) and the lap timer (Project screen).
 - Knobs, from MIDI, the arc, the Mixer and the encoders.
 
 ### Saving
@@ -601,6 +690,9 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
   project loads as `name-2`.
 - PARAMETERS > META > load default on startup: opens the last project when the script starts.
 - New project (ENTER twice): no patterns, instruments, slots or row names, and no name yet; the settings stay.
+- Template: ENTER on the row, then pick a saved project. From then on "new project" opens a copy of it
+  (its settings too) with no name, so the first save asks for one and the template is never written over.
+  BACKSPACE on the row: none. Kept on this norns (`data/zyxdrasil/meta/template`).
 - Save all instruments (ENTER twice; the row shows how many): every instrument the project keeps (edited,
   named or assigned) goes into the instrument library (`data/zyxdrasil/instruments`), as the Instrument
   screen's save does one. One without a name is named `<project>-NN` (`zyx-NN` before the first save), on
@@ -647,7 +739,7 @@ Grid (16 × 8):
 - Lit: playing bright, queued blinking, marked half, holding a pattern dim.
 - SHIFT held: the slots are beat repeats (column = track, row = repeat 1–6).
 - Stop: hold SHIFT and tap a track's stop pad, so it isn't hit by accident; a tap alone shows a hint.
-- THROW held: slot row 1 is delay throws, row 2 reverb throws (column = track).
+- THROW held: slot row 1 is delay throws, row 2 reverb throws, rows 3–6 punch knobs 1–4 (column = track).
 - A hold (MARK, THROW, a throw, a repeat, retrig) ends when you let go, even if the page has changed since.
 
 Grid note page (NOTE):
