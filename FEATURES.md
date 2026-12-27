@@ -55,7 +55,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
     many times the pattern plays first. Actions: next, previous, first, last, again, any, other, jump to a
     row, stop, none.
   - **Tempo**: the BPM to switch to when the pattern starts (off by default).
-  - **MIDI program change and bank select** (MIDI instruments): program, bank MSB (CC 0) and bank LSB
+  - **MIDI program change and bank select** (MIDI instruments): program, bank MSB (CC 0) and bank LSBtabpanel-12
     (CC 32), sent the first time the pattern plays after being queued.
 - **MIDI import (CTRL+O on the Pattern screen).** Turns a `.mid` file into the pattern's text: pick the
   file (from `data/zyxdrasil/midi/`), its track, the bars, the grid (1/8, 1/16, 1/16T, 1/32) and whether
