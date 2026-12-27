@@ -98,6 +98,18 @@ function pattern:instrument_type()
   return TYPE_MXSYNTHS
 end
 
+-- drum and oilcan patterns are digits, not notes: true and the highest digit (CTRL+B and
+-- CTRL+SHIFT+UP/DOWN on the Pattern screen ask)
+function pattern:hex()
+  local it=self:instrument_type()
+  if it==TYPE_DRUM then
+    return true,15
+  elseif it==TYPE_OILCAN then
+    return true,6
+  end
+  return false
+end
+
 -- cloning ---------------------------------------------------------------------
 
 -- no text: nothing but spaces and blank lines (a # comment counts as text)
@@ -189,7 +201,8 @@ function pattern:parse_tli()
   local itype=self:instrument_type()
   local is_hex=itype==TYPE_DRUM or itype==TYPE_OILCAN or itype==TYPE_CLIP
   local t=self:track_id()
-  tli_parsed,err=tli:parse_tli(text,is_hex)
+  -- '"' (the note before, again) is written out first: the parser has no such word
+  tli_parsed,err=tli:parse_tli(patternops_.expand_repeats(text),is_hex)
   if err~=nil then
     print("error: "..err)
     local foo=string.split(err,":")
@@ -256,24 +269,14 @@ function pattern:keyboard(k,v)
   local t=self:track_id()
   if k=="CTRL+SHIFT+UP" or k=="CTRL+SHIFT+DOWN" then
     if v>0 then
-      -- the line's notes a semitone (drum, oilcan: a digit) up or down; CTRL+S applies it, as typing does
+      -- the line's notes (the marked lines') a semitone (drum, oilcan: a digit) up or down; CTRL+S
+      -- applies it, as typing does
       local it=self:instrument_type()
       if it==TYPE_CLIP then
         show_message("clip: no notes to move")
       else
-        local vt=self.states[STATE_VTERM]
-        local row=vt.cursor.row
-        local line=vt.lines[row]
-        if line~=nil then
-          local hex=it==TYPE_DRUM or it==TYPE_OILCAN
-          local new,edge=vt.transpose_line(line,k=="CTRL+SHIFT+UP" and 1 or -1,hex,it==TYPE_OILCAN and 6 or 15)
-          if edge then
-            show_message(k=="CTRL+SHIFT+UP" and "a digit is at the top" or "a digit is at 0")
-          elseif new~=line then
-            vt.lines[row]=new
-            vt.history_dirty=true
-          end
-        end
+        local hex,top=self:hex()
+        self.states[STATE_VTERM]:semitone(k=="CTRL+SHIFT+UP" and 1 or -1,hex,top)
       end
     end
     do return end

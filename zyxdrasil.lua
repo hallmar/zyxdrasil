@@ -45,6 +45,10 @@ fxview_=include("lib/fxview") -- the FX screen (CTRL+K on the Project screen): r
 masterfx_=include("lib/masterfx") -- the MASTER FX screen (CTRL+L on the Mixer): the DJ filter
 audiopages_=include("lib/audiopages") -- the AUDIO IN and AUDIO OUT screens (ENTER on the Mixer's in / out)
 patternview_=include("lib/patternview") -- the Pattern settings screen (CTRL+P on the Pattern screen); after pattern: uses FOLLOW_ACTIONS
+scales_=include("lib/scales") -- the scales "to scale" brings a line's notes to, in norns' order
+patternops_=include("lib/patternops") -- the rewrite list (CTRL+B on the Pattern screen) and the '"' repeat
+lap_=include("lib/lap") -- the lap timer of the Project screen
+uses_=include("lib/uses") -- where a pattern or an instrument is used (CTRL+F)
 vterm_=include("lib/vterm")
 sample_=include("lib/sample")
 viewselect_=include("lib/viewselect")
@@ -116,6 +120,7 @@ function init()
   table.insert(screens,masterfx_.new()) -- 10: MASTER FX screen (CTRL+L on the Mixer)
   table.insert(screens,audiopages_.new_in()) -- 11: AUDIO IN screen (ENTER on the Mixer's in strip)
   table.insert(screens,audiopages_.new_out()) -- 12: AUDIO OUT screen (ENTER on the Mixer's out strip)
+  table.insert(screens,uses_:new()) -- 13: where it is used (CTRL+F on the Project, Pattern and Instrument screens)
 
   -- startupclock
   clock.run(function()
@@ -129,6 +134,7 @@ function init()
       recorder:tick() -- the 60 s limit, previews, files being written
       midifb_.tick() -- MIDI feedback: knob values back to the controller
       bundle_.tick() -- a bundle being zipped or unzipped
+      lap_.tick() -- the lap timer
       clock.sleep(1/15)
       redraw()
     end
@@ -200,6 +206,7 @@ function init2()
         tracks[i].queuedRow=nil
         tracks[i].queuedPtn=nil
         tracks[i].play_count=0
+        tracks[i].round_row=nil -- and so do the rounds of its pattern (q100!2)
       end
     end
     check_reverb()
@@ -211,6 +218,9 @@ function init2()
   params:set_action("midi_feedback",function(v) midifb_.reset() end) -- on: send all of it
   -- the record page's metronome (lib/recorder.lua): a click on each beat while armed and recording;
   -- count-in: a bar of clicks before a take that starts now. Never with resample (it would be recorded)
+  -- the lap timer (lib/lap.lua): the time since a named row started to play, on the Project screen
+  params:add_option("lap_timer","lap timer",{"off","on"},1)
+  params:hide("lap_timer")
   params:add_option("metronome","metronome",{"off","on","count-in"},1)
   params:add_control("metronome_level","metronome level",controlspec.new(-40,6,"lin",0.5,-12,"dB"))
   -- on the Project settings page (CTRL+U) only; still saved with the project and PSETs
@@ -431,6 +441,14 @@ function reset_clocks()
   tli:reset()
 end
 
+-- the keys of the keyboard throws (ALT+SHIFT held): key -> {track, kind}
+KBD_THROW_KEYS={}
+for i,letter in ipairs({"Q","W","E","R","T","Y","U","I"}) do
+  KBD_THROW_KEYS[tostring(i)]={i,"reverb"}
+  KBD_THROW_KEYS[letter]={i,"delay"}
+end
+kbd_throws={} -- key -> {track, kind}: the throws held now
+
 function keyboard.code(k,v) --here lots of stuff happens, for example switching screens!!
   -- print(codes_keyboard[k])
   --print(alt_on)
@@ -475,6 +493,24 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   if norns_keyboard>0 then
     -- osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
     -- do return end
+  end
+  -- FX throws from the keyboard: ALT+SHIFT with 1-8 opens that track's reverb send, with Q W E R T Y U I
+  -- (the keys under the digits) its delay send, for as long as the key is held; several can be held.
+  -- The key's release ends it whatever the modifiers are by then.
+  if kbd_throws[k]~=nil then
+    if v==0 then
+      local th=kbd_throws[k]
+      kbd_throws[k]=nil
+      tracks[th[1]]:throw(th[2],"kbd",false)
+    end
+    do return end -- (its repeats do nothing, with the modifiers let go too)
+  elseif alt_on and shift_on and not ctrl_on and KBD_THROW_KEYS[k]~=nil and tracks~=nil then
+    if v==1 and kbd_throws[k]==nil then
+      local th=KBD_THROW_KEYS[k]
+      kbd_throws[k]=th
+      tracks[th[1]]:throw(th[2],"kbd",true)
+    end
+    do return end
   end
   if alt_on and tonumber(k)~=nil and tonumber(k)>=0 and tonumber(k)<=9 then
     if v==1 then
@@ -581,6 +617,24 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
         goto_screen(3)
       else
         show_message("no pattern here")
+      end
+    end
+    do return end
+  elseif k=="CTRL+F" then -- where it is used: the pattern under the cursor, or the instrument shown
+    if v==1 then
+      if screen_ind==13 then
+        goto_screen(screens[13].back)
+      elseif screen_ind==2 or (screen_ind==3 and screens[3].mode=="vterm") then
+        local n=track_patterns[TP_x][TP_y]
+        if n==0 or patterns[n]==nil then
+          show_message("no pattern here")
+        else
+          screens[13]:ask("pattern",n,screen_ind)
+          goto_screen(13)
+        end
+      elseif screen_ind==5 and screens[5].mode=="fields" then
+        screens[13]:ask("instrument",screens[5]:inst().id,5)
+        goto_screen(13)
       end
     end
     do return end
@@ -760,6 +814,7 @@ function stop_all()
     tracks[i]:release_notes() -- also forgets the notes it holds
   end
   engine.stop_all()
+  lap_.reset() -- the lap timer starts over
   if file_picker~=nil and file_picker.is_playing then
     file_picker:audition(false)
   end
@@ -938,11 +993,25 @@ function redraw()
 
   -- SuperCollider's CPU use, top-right of the Project screen (the other screens have a header bar there).
   -- Dim while it's low, brightening from 50% to full at 90%.
+  -- With the lap timer on (Project settings) the corner is the lap's time, in the small font; the CPU
+  -- load takes it back every other beat from 80%.
   local cpu=cpu_usage["scsynth"]
-  if screen_ind==2 and cpu~=nil and cpu>0 then
+  local show_cpu=cpu~=nil and cpu>0
+  if lap_.on() then
+    show_cpu=show_cpu and cpu>=80 and clock.get_beats()%2<1
+  end
+  if screen_ind==2 and show_cpu then
     screen.move(127,6)
     screen.level(math.floor(util.linlin(50,90,4,15,cpu)))
     screen.text_right(string.format("%d%%",cpu))
+  elseif screen_ind==2 and lap_.on() then
+    screen.font_face(SMALL_FONT[1])
+    screen.font_size(SMALL_FONT[2])
+    screen.move(128,6)
+    screen.level(lap_.lap~=nil and 15 or look.off)
+    screen.text_right(lap_.lap~=nil and lap_.text(lap_.lap.time) or "-:--")
+    screen.font_face(1)
+    screen.font_size(8)
   end
   screen.update()
 end

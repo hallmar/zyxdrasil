@@ -112,6 +112,20 @@ local LIVE_GAP=0.02 -- seconds between two sends of one engine arg; the last val
 local HELD_TYPES={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_OILCAN]=true}
 
 KNOB_COUNT=4
+-- the track's own sends, pan and hold (track:own): the param's id and range, the instrument field it
+-- stands in for, and what one step of the param is in the field's units
+local function own_pct(v) return v.."%" end
+OWN_FIELDS={
+  {id="own_reverb",field="send_reverb",label="reverb send",min=0,max=100,scale=0.01,fmt=own_pct},
+  {id="own_delay",field="send_delay",label="delay send",min=0,max=100,scale=0.01,fmt=own_pct},
+  {id="own_flanger",field="send_flanger",label="flanger send",min=0,max=100,scale=0.01,fmt=own_pct},
+  {id="own_pan",field="pan",label="pan",min=-100,max=100,scale=0.01,fmt=function(v) return string.format("%.2f",v/100) end},
+  {id="own_hold",field="gate_note",label="hold",min=0,max=384,scale=1,fmt=function(v) return v==0 and "full" or (v.." pls") end},
+}
+OWN_BY_FIELD={}
+for _,o in ipairs(OWN_FIELDS) do
+  OWN_BY_FIELD[o.field]=o
+end
 
 function string.split(pString,pPattern)
   local Table={} -- NOTE: use {n = 0} in Lua-5.0
@@ -148,6 +162,9 @@ function track:init()
   self.queuedPtn=nil
   self.queuedRow=nil -- row queued with CTRL+SPACE, plays next instead of the follow action
   self.play_count=0 -- how many times the current pattern has played (for follow "after")
+  self.round=0 -- which round of its pattern the track is on, from 0 (a note's q100!2), and the row it counts for
+  self.round_row=nil
+  self.punches={} -- knob punches held: knob -> {source -> true} (track:punch)
   self.pc_row=nil -- the row whose MIDI program change was sent; nil = send at the next pattern start
   self.tempo_row=nil -- the row whose pattern tempo was set; nil = set it at the next pattern start
   self.swing_wait={} -- steps held back by swing: {left=pulses to go, t=the step's notes}
@@ -198,7 +215,7 @@ function track:init()
   self.midi_notes={}
 
   -- track params: the only per-track params. Everything else lives in the instrument.
-  params:add_group("TRACK "..self.id,14+BEAT_REPEAT_COUNT)
+  params:add_group("TRACK "..self.id,14+BEAT_REPEAT_COUNT+#OWN_FIELDS+KNOB_COUNT)
   params:add{type="control",id=self.id.."db",name="track volume (v)",
     controlspec=controlspec.new(-48,12,"lin",0.1,-6,"dB",0.1/60),
     action=function(v) self:push_live("volume") end}
@@ -270,6 +287,24 @@ function track:init()
     if params.set_save~=nil then
       params:set_save(self.id.."knob"..k,false)
     end
+  end
+
+  -- knob punches: while held, the knob's field jumps to the instrument's punch value (track:punch).
+  -- For a mapped controller's button; the grid's THROW rows 3-6 do the same.
+  for k=1,KNOB_COUNT do
+    params:add{type="binary",id=self.id.."punch"..k,name="punch "..k,behavior="momentary",
+      action=function(v) self:punch(k,"param",v==1) end}
+  end
+
+  -- the track's own sends, pan and hold (Track screen): "inst" (the lowest value) leaves the field to
+  -- whatever instrument plays on the track; any other value stands in for it, through every pattern
+  for _,o in ipairs(OWN_FIELDS) do
+    params:add{type="number",id=self.id..o.id,name="own "..o.label,min=o.min-1,max=o.max,default=o.min-1,
+      formatter=function(param)
+        local v=param:get()
+        return v<o.min and "inst" or o.fmt(v)
+      end,
+      action=function() self:own_changed(o.field) end}
   end
 
   -- shortcodes are per note, like a tracker: they set the note they are on and nothing else
@@ -670,6 +705,115 @@ function track:val(field)
   return self:thrown(field,v)
 end
 
+-- the track's own sends, pan and hold ---------------------------------------------
+-- Five params of the track (OWN_FIELDS, the Track screen's "own" rows). One below its range a param
+-- reads "inst": the instrument's value is used. Above that it stands in for that field of whatever
+-- instrument plays on the track, and is saved with the project. Nothing is written into the
+-- instrument. A code on a note still has that note; a knob on the same field has it from when it is
+-- turned until the track's next pattern starts; a throw is on top, as always.
+
+-- the track's own value of a field, or nil: the instrument's
+function track:own(field)
+  local o=OWN_BY_FIELD[field]
+  if o==nil or params.lookup[self.id..o.id]==nil then
+    return nil
+  end
+  local v=params:get(self.id..o.id)
+  if v<o.min then
+    return nil
+  end
+  return v*o.scale
+end
+
+-- a field's value before a punch: the instrument's, a moved knob's, the track's own
+function track:base_value(field)
+  local inst=instruments[self.loaded_inst]
+  local v=nil
+  if inst~=nil then
+    v=instrument_.full_values(inst)[field]
+  else
+    v=schema.defaults(self.v_type)[field]
+  end
+  for k=1,KNOB_COUNT do
+    local a=self:knob_assign(k)
+    if self.knob_touched[k] and a~=nil and a.field==field then
+      v=self:knob_value(k,params:get(self.id.."knob"..k)) or v
+    end
+  end
+  local own=self:own(field)
+  if own~=nil then
+    v=own
+  end
+  return v
+end
+
+-- an own param was moved (or set back to "inst")
+function track:own_changed(field)
+  if not zyx_ready or self.v==nil or self.v[field]==nil then
+    return -- the type has no such field (crow has no sends)
+  end
+  local v=self:base_value(field)
+  if v~=nil then
+    self:set(field,v)
+  end
+end
+
+-- the own values over track.v (apply_instrument)
+function track:apply_own()
+  for _,o in ipairs(OWN_FIELDS) do
+    local v=self:own(o.field)
+    if v~=nil and self.v[o.field]~=nil then
+      self.v[o.field]=v
+    end
+  end
+end
+
+-- knob punches -------------------------------------------------------------------
+-- While a punch of knob k is held (the grid's THROW rows 3-6, a mapped "punch k" param), the knob's
+-- field jumps to the instrument's punch value (the row under the knob's max; the max until it is
+-- set), and back when it is let go. At once, with no quantize.
+-- source: who holds it, so two holders don't end each other
+function track:punch(k,source,on)
+  local held=self.punches[k] or {}
+  local was=next(held)~=nil
+  held[source]=on and true or nil
+  self.punches[k]=held
+  local now=next(held)~=nil
+  if was==now then
+    return
+  end
+  local a=self:knob_assign(k)
+  if a==nil or a.field==nil or self.v==nil or self.v[a.field]==nil then
+    return
+  end
+  if now then
+    self:set(a.field,a.punch~=nil and a.punch or a.max)
+  else
+    local v=self:base_value(a.field)
+    if v~=nil then
+      self:set(a.field,v)
+    end
+  end
+end
+
+function track:punching(k)
+  return self.punches[k]~=nil and next(self.punches[k])~=nil
+end
+
+-- the punches held over track.v (apply_instrument: a pattern that starts leaves them held)
+function track:apply_punches()
+  for k=1,KNOB_COUNT do
+    if self:punching(k) then
+      local a=self:knob_assign(k)
+      if a~=nil and a.field~=nil and self.v[a.field]~=nil then
+        local f=schema.field(a.field)
+        local v=a.punch~=nil and a.punch or a.max
+        self.v[a.field]=f~=nil and schema.clamp(f,v) or v
+      end
+    end
+  end
+end
+
 -- FX throws: while one is held, the track's delay or reverb send is at least the throw level
 -- (FX screen: "delay throw", "reverb throw"). Never saved; letting go brings the send back.
 local THROW_PARAM={send_delay="delay_throw",send_reverb="reverb_throw"}
@@ -1026,6 +1170,8 @@ function track:apply_instrument(inst)
       self:apply_knob(k)
     end
   end
+  self:apply_own() -- the track's own sends, pan and hold, in place of the instrument's
+  self:apply_punches()
   self.lfo_over=nil
   self:apply_lfos(inst)
   self:ext_update()
@@ -1090,6 +1236,9 @@ function track:instrument_edited(field)
       -- a moved knob keeps control of this field
       return
     end
+  end
+  if self:own(field)~=nil then
+    return -- and so does the track's own value
   end
   self:set(field,instrument_.value(inst,field))
   if field=="midi_audio" then
@@ -1671,6 +1820,7 @@ function track:launch_queued()
     self.queuedRow=nil
     self.queuedPtn=nil
     self.play_count=0
+    self.round_row=nil -- a launch starts the pattern's rounds over
     patterns[track_patterns[self.id][row]].play_percent=0
   else
     self:stop_playing()
@@ -1684,6 +1834,7 @@ function track:slot_cleared(row)
     self.CurrentPtn=nil
     self.PlayIndex=0
     self.play_count=0
+    self.round_row=nil
     self.pc_row=nil
     self.tempo_row=nil
   end
@@ -1720,6 +1871,7 @@ function track:stop_playing()
   self.queuedPtn=nil
   self.queuedRow=nil
   self.play_count=0
+  self.round_row=nil
 end
 
 --parse tli was here
@@ -1834,7 +1986,7 @@ function track:emit()
     for _,w in ipairs(waiting) do
       w.left=w.left-1
       if w.left<=0 then
-        self:play_step(w.t,w.ptn,w.rep)
+        self:play_step(w.t,w.ptn,w.rep,w.round)
       else
         table.insert(self.swing_wait,w)
       end
@@ -1846,6 +1998,13 @@ function track:emit()
   if ptn.tli~=nil and ptn.track~=nil and n>0 then
     local i=(self.PlayIndex-1)%n+1
     if i==1 then
+      -- the rounds of the pattern since its slot started: 0, 1, 2... (a note's q100!2)
+      if self.round_row==self.CurrentPtn then
+        self.round=self.round+1
+      else
+        self.round_row=self.CurrentPtn
+        self.round=0
+      end
       if self.br~=nil then
         self.br.missed_start=true -- beat repeat: the repeat keeps its sound; applied when it ends
       else
@@ -1899,9 +2058,9 @@ function track:emit()
     -- the pattern the step is from, for a look ahead (thrir's slides); none in a beat repeat
     local from=br==nil and ptn or nil
     if wait>0 then
-      table.insert(self.swing_wait,{left=wait,t=t,ptn=from,rep=rep})
+      table.insert(self.swing_wait,{left=wait,t=t,ptn=from,rep=rep,round=self.round})
     else
-      self:play_step(t,from,rep)
+      self:play_step(t,from,rep,self.round)
     end
     self:clip_launch()
   end
@@ -1945,7 +2104,8 @@ end
 -- the notes of one step of a pattern (ptn.track[i]): shortcodes, scale, mute, probability.
 -- ptn: the pattern they're from (nil in a beat repeat), for a look ahead (track:thrir_slide_gap)
 -- rep: in a beat repeat, how many times the slice has come round (its decay and pitch)
-function track:play_step(t,ptn,rep)
+-- round: which round of its pattern the track is on, from 0 (q100!2: only on every 2nd round)
+function track:play_step(t,ptn,rep,round)
   self.step_ptn=ptn
   local rep_db=0
   local rep_pitch=nil
@@ -1975,6 +2135,14 @@ function track:play_step(t,ptn,rep)
           mods.cc=mods.cc or {}
           table.insert(mods.cc,{tonumber(cc),util.clamp(math.floor(tonumber(v)),0,127)})
         end
+      elseif vvv[1]=="q" and type(vvv[2])=="string" and vvv[2]:find("!") then
+        -- q50!2: the chance, and only on one round in 2 of the pattern, the first one first (!2-!255).
+        -- q!2 alone: every time on those rounds
+        local chance,every=vvv[2]:match("^(.-)!(%d+)$")
+        if every~=nil then
+          mods.q_every=util.clamp(math.floor(tonumber(every)),1,255)
+          mods.q=chance~="" and (tli.numdashcomr(chance) or tonumber(chance)) or 100
+        end
       elseif schema.takes_text(self.v_type,vvv[1]) then
         mods[vvv[1]]=vvv[2] -- read whole: thrir's M<slide>:<accent> isn't a random range
       else
@@ -1996,8 +2164,9 @@ function track:play_step(t,ptn,rep)
     if note_to_emit==nil or params:get(self.id.."mute")==1 then
       do return end
     end
-    -- q: this note's probability
-    if math.random(0,100)<=(tonumber(mods.q) or params:get(self.id.."probability")) then
+    -- q: this note's probability; with !n only on every nth round (its retrigs are skipped with it)
+    local on_round=mods.q_every==nil or (round or 0)%mods.q_every==0
+    if on_round and math.random(0,100)<=(tonumber(mods.q) or params:get(self.id.."probability")) then
       d.note_to_emit=note_to_emit
       local fn=self.play_fn[self.v_type]
       if fn~=nil then
@@ -2059,6 +2228,7 @@ function track:playPtn(y) --this queues a pattern. An empty slot queues a stop.
     self.pc_row=nil
     self.tempo_row=nil
     self.clip_row=nil
+    self.round_row=nil
     self.PtnStart=y
     self.CurrentPtn=y
     self.queuedRow=nil

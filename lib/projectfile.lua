@@ -168,7 +168,7 @@ end
 
 function Projectfile.data_dump()
   local data={tracks={},track_patterns=track_patterns,patterns={},instruments={},
-    row_names=project_.row_names_dump(),settings={show_follow_summary=show_follow_summary}}
+    row_names=project_.row_names_dump(),track_names=project_.track_names_dump(),settings={show_follow_summary=show_follow_summary}}
   for i,track in ipairs(tracks) do
     data.tracks[i]=track:dumps()
   end
@@ -235,6 +235,7 @@ function Projectfile.data_apply(data)
     end
   end
   project_.row_names_load(data.row_names) -- every load: an older project has none
+  project_.track_names_load(data.track_names)
   if data.patterns~=nil then
     patterns={}
     for _,p in ipairs(data.patterns) do
@@ -382,7 +383,7 @@ function Projectfile.save(name)
     end
   end
   local values,names=Projectfile.params_dump()
-  local data={tracks={},track_patterns=track_patterns,row_names=project_.row_names_dump(),
+  local data={tracks={},track_patterns=track_patterns,row_names=project_.row_names_dump(),track_names=project_.track_names_dump(),
     settings={show_follow_summary=show_follow_summary}}
   for i,track in ipairs(tracks) do
     data.tracks[i]=track:dumps()
@@ -449,9 +450,42 @@ function Projectfile.read(name)
   return doc,bad
 end
 
+-- the template (Project settings): the saved project a new project starts as, kept for this norns in
+-- data/zyxdrasil/meta/template. nil: none, a new project is empty.
+local function template_file()
+  return _path.data.."zyxdrasil/meta/template"
+end
+
+function Projectfile.template()
+  local f=io.open(template_file(),"rb")
+  if f==nil then
+    return nil
+  end
+  local name=Projectfile.clean_name(f:read("*a"))
+  f:close()
+  if Projectfile.exists(name) then
+    return name
+  end
+end
+
+function Projectfile.set_template(name)
+  if name==nil then
+    os.remove(template_file())
+    return
+  end
+  util.make_dir(_path.data.."zyxdrasil/meta")
+  local f=io.open(template_file(),"w")
+  if f~=nil then
+    f:write(name)
+    f:close()
+  end
+end
+
 -- returns true (and a note about files it skipped or samples it misses), or false and why.
 -- Nothing changes when project.json can't be read.
-function Projectfile.load(name)
+-- as_template: the project is opened as a copy with no name (new project), so the first save asks for
+-- one and the template itself is never written over
+function Projectfile.load(name,as_template)
   name=Projectfile.clean_name(name)
   local doc,bad=Projectfile.read(name)
   if doc==nil then
@@ -463,7 +497,11 @@ function Projectfile.load(name)
   end
   Projectfile.params_apply(doc.params,doc.param_options)
   Projectfile.data_apply(data)
-  remember(name)
+  if as_template then
+    Projectfile.current=nil
+  else
+    remember(name)
+  end
   -- samples that aren't where the project says (a project from another norns, moved files): looked
   -- for by name (instrument.find_missing)
   local missing=instrument_.samples_text(instrument_.find_missing())
@@ -475,7 +513,18 @@ end
 
 -- Project settings > new project: no patterns, instruments, slots or row names, and no name yet
 -- (the first save asks one). Settings (params) and track settings stay as they are.
+-- With a template set: a copy of that project instead, settings and all, with no name. Returns the
+-- template's name when it was used, and a note as load gives.
 function Projectfile.new_project()
+  local template=Projectfile.template()
+  if template~=nil then
+    local ok,why=Projectfile.load(template,true)
+    if ok then
+      queue_marks={}
+      return template,why
+    end
+    print("project: template "..template..": "..tostring(why))
+  end
   if params:get("play")==1 then
     stop()
   end
