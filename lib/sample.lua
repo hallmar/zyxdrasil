@@ -529,13 +529,17 @@ function Sample:play(d)
   else
     if d.on and self.cursors~=nil and #self.cursors>0 then
       d.ci=(d.ci-1)%#self.cursors+1
+      -- a rate below 0 (u-100) plays the slice backwards: from its end, which is the next slice's
+      -- start, or for the last slice its own end (before: the sample's first slice). Its length
+      -- and its kick stay the slice's own (before: the next slice's)
+      local pos=self.cursors[d.ci]
       if d.rate<0 then
-        d.ci=d.ci+1
-        if d.ci>#self.cursors then
-          d.ci=1
+        if d.ci<#self.cursors then
+          pos=self.cursors[d.ci+1]
+        else
+          pos=math.max(pos+(self.cursor_durations[d.ci] or 0)-0.001,0)
         end
       end
-      local pos=self.cursors[d.ci]
       d.duration_slice=d.duration or self.cursor_durations[d.ci]
       d.duration_total=d.duration_slice
       if play_through==2 and d.duration_slice>self.cursor_durations[d.ci] then

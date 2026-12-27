@@ -46,6 +46,10 @@ Schema.fields={
     return (v<0 and "LP " or "HP ")..math.abs(v).."%"
   end},
   pan={label="pan",min=-1,max=1,step=0.01,default=0,fmt=num2},
+  -- each note has its own place left or right of the pan (track:next_place), and is tuned a little by it
+  spread={label="spread",min=0,max=100,step=1,default=0,fmt=function(v) return v==0 and "off" or string.format("%d%%",v) end},
+  spread_order={label="spread order",kind="option",options={"round","random"},default=1},
+  voice_detune={label="voice detune",min=0,max=50,step=1,default=0,fmt=function(v) return v==0 and "off" or string.format("%d cents",v) end},
   attack={label="attack",min=5,max=2000,step=5,default=5,exp=true,fmt=ms},
   release={label="release",min=5,max=2000,step=5,default=200,exp=true,fmt=ms},
   monophonic_release={label="mono release",min=0,max=2000,step=10,default=0,fmt=ms},
@@ -113,15 +117,18 @@ Schema.fields={
   trom_lfo_speed={label="lfo speed",min=0.4,max=50,step=0.1,default=6,exp=true,fmt=function(v) return string.format("%.1f Hz",v) end},
   trom_lfo_shape={label="lfo shape",kind="option",options={"triangle","square"},default=1},
   trom_sh={label="s/h",kind="toggle",default=0},
-  -- thrir (a TB-303-style bass): cutoff is the shared filter field (a note). Per note, M<slide>:<accent>
-  -- turns slide and accent on (M1:1); an accented note gets the accent level. slide on the
+  -- thrir (a TB-303-style bass): cutoff is the shared filter field (a note). Per note, M<slide>!<accent>
+  -- turns slide and accent on (M1!1); an accented note gets the accent level. slide on the
   -- instrument: every note slides.
   thrir_wave={label="wave",kind="option",options={"saw","square"},default=1},
   thrir_res={label="resonance",min=0,max=1,step=0.01,default=0.6,fmt=pct},
   thrir_envmod={label="env mod",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  -- the cutoff moves with the note, c3 where "filter" says: at 100 % by as much as the note is above
+  -- or below c3, at 0 % (as new, and what a 303 does) not at all
+  thrir_keyfollow={label="key follow",min=0,max=1,step=0.01,default=0,fmt=pct},
   thrir_decay={label="decay",min=30,max=3000,step=10,default=300,exp=true,fmt=ms},
   thrir_accent={label="accent level",min=0,max=1,step=0.01,default=0.5,fmt=pct},
-  thrir_acc={label="accent",kind="toggle",default=0}, -- per note only (M<slide>:1), not on the Instrument screen
+  thrir_acc={label="accent",kind="toggle",default=0}, -- per note only (M<slide>!1), not on the Instrument screen
   thrir_slide={label="slide",kind="toggle",default=0},
   thrir_slidetime={label="slide time",min=10,max=1000,step=1,default=60,exp=true,fmt=ms},
   crow_type={label="outputs",kind="option",options={"1+2","3+4","jf"},default=1},
@@ -134,7 +141,26 @@ Schema.fields={
   -- through the track (filter, drive, pan, sends, sidechain, volume, mute, meter)
   -- stereo only: it takes both inputs, and the Mixer's audio in is off while it runs
   midi_audio={label="audio",kind="option",options={"off","in L+R"},default=1},
+  -- the instrument's messages this much later than the norns' own sound, for a synth that answers
+  -- early next to it. Zyxi's goes sooner too (below 0); here a message can't go out before it is
+  -- made, so a Zyxi project's "early" loads as 0.
+  midi_timing={label="timing",min=0,max=50,step=1,default=0,fmt=function(v)
+    v=math.floor(v+0.5)
+    return v==0 and "0 ms" or string.format("%d ms late",v)
+  end},
 }
+-- midi: four controllers the instrument sends by itself (from Zyxi). "cc n" is the controller's
+-- number (off: none; past 127: pitch bend, where a value of 64 is no bend, then channel aftertouch),
+-- "cc n value" what it is sent as: a field like any other, so an LFO or a track knob can move it.
+MIDI_CCS=4
+MIDI_CC_BEND=128
+MIDI_CC_AFTERTOUCH=129
+for n=1,MIDI_CCS do
+  Schema.fields["midi_cc"..n]={label="cc "..n,min=-1,max=129,step=1,default=-1,fmt=function(v)
+    return v<0 and "off" or v==MIDI_CC_BEND and "pitch bend" or v==MIDI_CC_AFTERTOUCH and "aftertouch" or string.format("%d",v)
+  end}
+  Schema.fields["midi_cc"..n.."_val"]={label="cc "..n.." value",min=0,max=127,step=1,default=64}
+end
 
 -- oilcan timbre fields, stored in an instrument as "<field>_<timbre>" (e.g. freq_3)
 Schema.oilcan_fields={
@@ -157,27 +183,59 @@ for _,f in ipairs(Schema.oilcan_fields) do
   Schema.oilcan_by_id[f.id]=f
 end
 
+-- a sound at random for an oilcan timbre (from Zyxi): {field=value}, the fields without the timbre's
+-- number. Not rolled evenly: each row has its own odds, so that most rolls are of use. What sets the
+-- pitch and the level stays (freq, gain, headroom). rnd: a function that gives 0..1 (math.random
+-- when left out). nil: not for the type
+function Schema.random_sound(t,rnd)
+  rnd=rnd or math.random
+  local function u() return rnd() end
+  local function pick(n) return math.min(n,math.floor(u()*n)+1) end
+  if t~=TYPE_OILCAN then
+    return nil
+  end
+  local ratios={0.5,1,1.41,2,2.5,3,3.5,4,5,7}
+  local v={sweep_time=0.1*600^u(),
+    sweep_ix=u()<0.3 and (u()*2-1)*0.05 or (u()*2-1)*0.5,
+    atk=u()<0.8 and 0 or u()*0.1,
+    car_rel=math.min(2,0.05*40^u()),
+    mod_rel=5*40^u(),
+    mod_ix=u()^1.5,
+    mod_ratio=u()<0.5 and ratios[pick(#ratios)] or 0.2*60^u(),
+    fb=u()<0.6 and 0 or u()^2*4,
+    fold=u()<0.6 and 0 or u()^2*20,
+    routing=u()}
+  -- each onto its row's steps, within its range
+  for id,x in pairs(v) do
+    local f=Schema.oilcan_by_id[id]
+    local step=f.step or 0.01
+    x=math.floor(x/step+0.5)*step
+    v[id]=math.max(f.min,math.min(f.max,x))
+  end
+  return v
+end
+
 -- types, in screen order. Every type starts with volume. knobs are the default knob fields 1-4.
 Schema.types={
-  [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","bend","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","mod1","mod2","release"}},
+  [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","bend","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","mod1","mod2","release"}},
   -- defaults: this type's own defaults where they differ from the field's (pads were always compressed)
-  [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"swell","filter","attack","release"},defaults={compressible=1}},
-  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","send_reverb","send_delay","send_flanger"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
+  [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"swell","filter","attack","release"},defaults={compressible=1}},
+  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","send_reverb","send_delay","send_flanger"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
   -- mono out of the box (mono release); mono release 0 lets notes overlap, so chords play
-  [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
-  [TYPE_TROM]={name="trom",fields={"volume","trom_mode","trom_sweep","trom_sweep_dir","trom_sweep_speed","trom_decay","trom_width","trom_lfo","trom_lfo_speed","trom_lfo_shape","trom_sh","bend","monophonic_release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"trom_sweep","trom_sweep_speed","trom_decay","trom_width"},defaults={monophonic_release=10}},
+  [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
+  [TYPE_TROM]={name="trom",fields={"volume","trom_mode","trom_sweep","trom_sweep_dir","trom_sweep_speed","trom_decay","trom_width","trom_lfo","trom_lfo_speed","trom_lfo_shape","trom_sh","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"trom_sweep","trom_sweep_speed","trom_decay","trom_width"},defaults={monophonic_release=10}},
   [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay","send_flanger"},knobs={"oil_release","decimate","filter","pan"}},
-  [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","djfilter","drive","attack","release","monophonic_release","gate_note","gate","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","attack","release"}},
-  [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"attack","release","pan","send_reverb"}},
-  [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","djfilter","decimate","drive","compression","attack","release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","djfilter"}},
+  [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","djfilter","drive","attack","release","monophonic_release","gate_note","gate","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","attack","release"}},
+  [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"attack","release","pan","send_reverb"}},
+  [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","djfilter","decimate","drive","compression","attack","release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","djfilter"}},
   [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
   -- audio (midi_audio, right under the type) off: a plain MIDI instrument, its input's fields are hidden (Schema.unused)
-  [TYPE_MIDI]={name="midi",fields={"midi_audio","volume","midi_dev","midi_ch","gate_note","midi_cc_enable","djfilter","drive","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","pan","send_reverb"}},
+  [TYPE_MIDI]={name="midi",fields={"midi_audio","volume","midi_dev","midi_ch","midi_timing","gate_note","midi_cc_enable","midi_cc1","midi_cc1_val","midi_cc2","midi_cc2_val","midi_cc3","midi_cc3_val","midi_cc4","midi_cc4_val","djfilter","drive","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","pan","send_reverb"}},
   -- clip: plays its loop (the sample screen's start and end markers) from the slot launch on,
   -- looping by itself; any note restarts it. bpm: the sample's tempo (speed = song tempo / bpm).
-  [TYPE_CLIP]={name="clip",sample=true,fields={"volume","bpm","djfilter","decimate","attack","release","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","decimate","bpm","release"}},
+  [TYPE_CLIP]={name="clip",sample=true,fields={"volume","bpm","djfilter","decimate","attack","release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","decimate","bpm","release"}},
   -- mono; filter: a fairly closed cutoff, so env mod is heard
-  [TYPE_THRIR]={name="thrir",fields={"volume","thrir_wave","filter","thrir_res","thrir_envmod","thrir_decay","thrir_accent","thrir_slide","thrir_slidetime","drive","gate_note","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","thrir_res","thrir_envmod","thrir_decay"},defaults={filter=48}},
+  [TYPE_THRIR]={name="thrir",fields={"volume","thrir_wave","filter","thrir_res","thrir_keyfollow","thrir_envmod","thrir_decay","thrir_accent","thrir_slide","thrir_slidetime","drive","gate_note","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","thrir_res","thrir_envmod","thrir_decay"},defaults={filter=48}},
 }
 -- the order the Instrument screen cycles through: synths, then samples and percussion, then external
 Schema.type_order={TYPE_MXSYNTHS,TYPE_EINRADDA,TYPE_THRIR,TYPE_ZASSERSBY,TYPE_INFINITEPAD,TYPE_MXSAMPLES,TYPE_OILCAN,TYPE_TROM,TYPE_DRUM,TYPE_MELODIC,TYPE_CLIP,TYPE_MIDI,TYPE_CROW}
@@ -229,6 +287,15 @@ end
 -- take the synth's names
 function Schema.label_for(t,get,field)
   local f=Schema.field(field)
+  -- a cc row's value under its controller's number: "  cc 74"
+  local cc=string.match(field or "","^midi_cc(%d)_val$")
+  if cc~=nil and get~=nil and (tonumber(get("midi_cc"..cc)) or -1)>=0 then
+    local num=tonumber(get("midi_cc"..cc))
+    if num>=MIDI_CC_BEND then
+      return num==MIDI_CC_BEND and "  pitch bend" or "  aftertouch"
+    end
+    return string.format("  cc %d",num)
+  end
   local synth=mx_synth(t,get)
   local m=mod_index(field)
   if synth~=nil and m~=nil then
@@ -251,6 +318,11 @@ function Schema.unused(t,get,field)
     return not CROW_JF_USES[field]
   end
   if t==TYPE_MIDI then
+    -- a cc row's value while the row is off
+    local n=string.match(field or "","^midi_cc(%d)_val$")
+    if n~=nil then
+      return get~=nil and (tonumber(get("midi_cc"..n)) or -1)<0
+    end
     return MIDI_AUDIO_FIELDS[field]==true and (get==nil or get("midi_audio")==1)
   end
   local synth=mx_synth(t,get)
@@ -473,13 +545,14 @@ Schema.shortcodes={
     [TYPE_EINRADDA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_TROM]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
   },
-  -- M: trom's mode, 1-6 = A-F; thrir: M<slide>:<accent>, each on above 0 (M1:1, M1 = M1:0, M:1)
+  -- M: trom's mode, 1-6 = A-F; thrir: M<slide>!<accent>, each on above 0 (M1!1, M1 = M1!0, M!1).
+  -- (":" as the divider, as it was written before, is still read)
   M={
     [TYPE_TROM]=function(x) return {{"trom_mode",util.clamp(math.floor(x),1,6)}} end,
     [TYPE_THRIR]=function(x)
       local slide,accent=x,0
       if type(x)~="number" then
-        local a,b=tostring(x):match("^(%-?[%d%.]*):?(%-?[%d%.]*)$")
+        local a,b=tostring(x):match("^(%-?[%d%.]*)[!:]?(%-?[%d%.]*)$")
         slide=a~=nil and tonumber(a) or 0
         accent=b~=nil and tonumber(b) or 0
       end
@@ -514,7 +587,7 @@ Schema.shortcode_hints={
   ["N.glide"]={range="0-1000 ms"},
   ["T.bend"]={label="tune",range="-200..200",note="cents"},
   ["M.trom_mode"]={range="1-6",note="A-F"},
-  ["M.thrir_slide"]={label="slide:accent",range="0-1:0-1",note="M1 slide, M0:1 accent"},
+  ["M.thrir_slide"]={label="slide!accent",range="0-1!0-1",note="M1 slide, M0!1 accent"},
 }
 
 -- the instrument shortcodes in the order the help page and the Instrument screen list them
@@ -546,7 +619,7 @@ function Schema.shortcode_letters(t,field)
   return letters_cache[key][field]
 end
 
--- codes whose value is read whole, as text (thrir's M1:1): not a random list or range
+-- codes whose value is read whole, as text (thrir's M1!1): not a random list or range
 Schema.text_shortcodes={M={[TYPE_THRIR]=true}}
 function Schema.takes_text(t,letter)
   local tx=Schema.text_shortcodes[letter]

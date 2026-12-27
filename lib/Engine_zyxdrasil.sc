@@ -238,6 +238,8 @@ Engine_zyxdrasil : CroneEngine {
 
 
         bufs.put("tape",Buffer.alloc(context.server, context.server.sampleRate * 18.0, 2));
+        // a take of one track alone (lib/recorder.lua, the "track" sources): up to 60 s
+        bufs.put("rectrack",Buffer.alloc(context.server, context.server.sampleRate * 61.0, 2));
         // a sample voice's play position (seconds) and the instrument it plays (its watch arg): the
         // sample screen draws the playhead of its own instrument only
         oscs.put("position",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("progress",msg[3],msg[4]); }, '/position'));
@@ -256,6 +258,17 @@ Engine_zyxdrasil : CroneEngine {
         ); }, '/amplitude'));
 
         context.server.sync;
+
+        // one track's bus into the take buffer (lib/recorder.lua): what its voices play, at the
+        // track's volume, without its sends. mono: both channels are the two mixed. It ends by
+        // itself when the buffer is full.
+        SynthDef("rectrack",{
+            arg bus=0,buf=0,gain=1,mono=0;
+            var snd=In.ar(bus,2)*Lag.kr(gain,0.02);
+            var mid=(snd[0]+snd[1])*0.5;
+            snd=Select.ar(mono>0,[snd,[mid,mid]]);
+            RecordBuf.ar(snd,buf,loop:0,doneAction:2);
+        }).add;
 
         // mixer
         SynthDef("mixer",{
@@ -1201,7 +1214,8 @@ Engine_zyxdrasil : CroneEngine {
         // env mod sets how far it opens (up to +60 semitones over cutoff, a note). Like the 303, the
         // volume holds while the gate is open (a slide chain stays loud) and fades out over 12 ms when
         // it closes. accent (0/1, the note's) by acclevel (the instrument's, live): louder, the filter
-        // opens further and decays faster.
+        // opens further and decays faster. keyfollow (0-1): the cutoff moves with the note, along a
+        // slide too, by that much of how far the note is from c3 (48).
         // The voice is freed 30 ms after its envelope ends, so the limiter's lookahead plays out
         // (freed at once, its last few ms were cut off: a click).
         // The gate stays open for "duration" seconds after the last
@@ -1209,7 +1223,7 @@ Engine_zyxdrasil : CroneEngine {
         // keeps the gate open for the new note's duration, so neither envelope starts again.
         SynthDef("thrir",{
             arg hz=110,slidetime=0.06,amp=1,wave=0,cutoff=48,res=0.6,envmod=0.5,decay=0.3,accent=0,
-                acclevel=0.5,drive=0,duration=1,pan=0,gate=1;
+                acclevel=0.5,drive=0,duration=1,pan=0,gate=1,keyfollow=0;
             var freq,open,env,fenv,acc,dec,snd,cut,r;
             freq=Lag.kr(hz,slidetime);
             open=gate*(Sweep.kr(\t_hold.tr(0))<duration);
@@ -1219,7 +1233,7 @@ Engine_zyxdrasil : CroneEngine {
             FreeSelf.kr(TDelay.kr(Done.kr(env),0.03));
             fenv=EnvGen.kr(Env.perc(0.002,dec,1,-4));
             snd=Select.ar(wave.round.clip(0,1),[Saw.ar(freq),Pulse.ar(freq,0.5)])*0.5;
-            cut=(Lag.kr(cutoff,0.01)+(fenv*((Lag.kr(envmod,0.01)*60)+(acc*24)))).clip(12,130).midicps.min(18000);
+            cut=(Lag.kr(cutoff,0.01)+(fenv*((Lag.kr(envmod,0.01)*60)+(acc*24)))+((freq.cpsmidi-48)*Lag.kr(keyfollow,0.01))).clip(12,130).midicps.min(18000);
             r=Lag.kr(res,0.01);
             snd=MoogFF.ar(snd,cut,r*3.9)*(1+(r*1.5));
             snd=SelectX.ar(Lag.kr(drive,0.01),[snd,(snd*8).tanh*0.5]);
@@ -1507,8 +1521,12 @@ Engine_zyxdrasil : CroneEngine {
         SynthDef(\main, {
             arg outBus=0,inBusNSC,inSC,inDelay,lpshelf=60,lpgain=0,sidechain_mult=2,compress_thresh=0.1,compress_level=0.1,compress_attack=0.01,compress_release=1,inBus,
             tape_buf,tape_slow=0,tape_stretch=0,delay_bufs=#[0,1],delay_time=0.25,delay_feedback=0.5,
-            djf=0,djres=0,djtype=0;
+            djf=0,djres=0,djtype=0,
+            delay_mode=1,delay_type=1,delay_pitch=12,delay_wow=0,delay_saturation=0,delay_tone=100,
+            eq_low=0,eq_mid=0,eq_mid_freq=1000,eq_high=0,
+            limiter=1,limiter_ceiling= -0.3,limiter_release=0.1;
             var snd,sndSC,sndNSC,sndDelay,tapePosRec,tapePosStretch,local,djLow,djHigh,djRes,djRq,djBw,djGain,djLp,djHp,djType,djMix;
+            var pong,waver,dtime,round,shifted,sat,satDrive,satMix,tone,toneCoef,sendMono,limCeil,limEnv,limited;
             snd=In.ar(inBus,2);
             sndNSC=In.ar(inBusNSC,2);
             sndSC=In.ar(inSC,2);
@@ -1520,15 +1538,39 @@ Engine_zyxdrasil : CroneEngine {
             snd = snd + sndNSC;
 
             // tape delay
+            // delay_mode 2, ping pong: the send goes in on the left as one, and each side feeds the other
+            // (no turning then: the sides stay apart)
+            pong = Lag.kr(delay_mode>1.5,0.02);
             local = LocalIn.ar(2);
             local = OnePole.ar(local,0.4);
             local = OnePole.ar(local, -0.08);
-            local = Rotate2.ar(local[0],local[1],0.2);
-            local = BufDelayL.ar(delay_bufs,local,Lag.kr(delay_time),mul:EnvGen.ar(Env.new([1,0.1,0.1,1],[0.01,0.01,0.01]),Trig.kr(Changed.kr(delay_time))));
+            // repeat tone: one more low-pass each time round, from 400 Hz at 0 %; at 100 % only the
+            // tape's own darkening
+            tone = (delay_tone/100).clip(0,1);
+            toneCoef = (tone<0.995)*((2pi.neg*400*(50**tone)/SampleRate.ir).exp);
+            local = OnePole.ar(local,Lag.kr(toneCoef,0.05));
+            local = Rotate2.ar(local[0],local[1],0.2*(1-pong));
+            // wow and flutter: the tape's speed wavers, slowly by up to 1 % and quickly by up to 0.3 %
+            waver = Lag.kr((delay_wow/100).clip(0,1),0.1);
+            dtime = (Lag.kr(delay_time) + (waver*((SinOsc.ar(0.55)*(0.01/(2pi*0.55))) + (SinOsc.ar(6.3)*(0.003/(2pi*6.3)))))).max(0.001);
+            local = BufDelayL.ar(delay_bufs,local,dtime,mul:EnvGen.ar(Env.new([1,0.1,0.1,1],[0.01,0.01,0.01]),Trig.kr(Changed.kr(delay_time))));
             local = LeakDC.ar(local);
             // the send goes in at full level (the first echo as loud as the send); only the repeats are turned
             // down, each by the feedback gain, so the feedback time sets just the tail's length
-            LocalOut.ar((local*Clip.kr((36.neg.dbamp.log/(delay_feedback/delay_time+1)).exp,0,0.99999)) + sndDelay);
+            round = local*Clip.kr((36.neg.dbamp.log/(delay_feedback/delay_time+1)).exp,0,0.99999);
+            // delay_type 2, pitch: what goes round is moved by an interval each time, so the repeats climb or fall
+            shifted = PitchShift.ar(round,0.1,delay_pitch.clip(-24,24).midiratio,0,0.002);
+            round = round + ((shifted-round)*Lag.kr(delay_type>1.5,0.02));
+            // saturation: the tape takes only so much, and what goes round is pushed into it
+            sat = (delay_saturation/100).clip(0,1);
+            satDrive = 1+(sat*11);
+            satMix = (sat*10).clip(0,1);
+            round = round + ((((round*satDrive).tanh/satDrive)-round)*satMix);
+            sendMono = (sndDelay[0]+sndDelay[1])*0.7071;
+            LocalOut.ar([
+                ((round[0]+sndDelay[0])*(1-pong)) + ((round[1]+sendMono)*pong),
+                ((round[1]+sndDelay[1])*(1-pong)) + (round[0]*pong)
+            ]);
             snd = snd + local;
 
             snd = LeakDC.ar(snd);
@@ -1546,6 +1588,12 @@ Engine_zyxdrasil : CroneEngine {
             // sound keeps its level. (A single stage with Pan2 gave -8 dB at 200-300 Hz and +3 dB below.)
             snd = BHiPass.ar(BHiPass.ar(snd,200,2.sqrt),200,2.sqrt)
                 + (BLowPass.ar(BLowPass.ar((snd[0]+snd[1])*0.5,200,2.sqrt),200,2.sqrt)!2);
+
+            // the EQ of everything: low under 100 Hz, high over 8 kHz, mid a bell at eq_mid_freq; a band
+            // at 0 dB changes nothing
+            snd = BLowShelf.ar(snd,100,1,Lag.kr(eq_low.clip(-18,18),0.1));
+            snd = BPeakEQ.ar(snd,Lag.kr(eq_mid_freq.clip(100,10000),0.1),1/0.7,Lag.kr(eq_mid.clip(-18,18),0.1));
+            snd = BHiShelf.ar(snd,8000,1,Lag.kr(eq_high.clip(-18,18),0.1));
 
             // DJ filter, as on the M8: one knob, djf -1..1. 0 is off, below 0 the low side, above 0 the
             // high side. djtype 0: low-pass/high-pass, 1: low-pass/band-stop, 2: band-stop/high-pass.
@@ -1571,6 +1619,14 @@ Engine_zyxdrasil : CroneEngine {
             snd = snd + ((djMix - snd) * K2A.ar((djLow*20).clip(0,1)));
             djMix = Select.ar((djType-1).abs<0.5,[BHiPass.ar(snd,djHp,djRq)*djGain,BBandStop.ar(snd,djHp.clip(30,16000),djBw)]);
             snd = snd + ((djMix - snd) * K2A.ar((djHigh*20).clip(0,1)));
+
+            // the limiter, last of all (limiter 2: on): it looks 2 ms ahead, turns the mix down to the
+            // ceiling and lets go over limiter_release seconds; nothing gets past the ceiling. Off: the
+            // mix as it is, not delayed.
+            limCeil = limiter_ceiling.clip(-24,0).dbamp;
+            limEnv = Amplitude.ar(max(snd[0].abs,snd[1].abs),0.0004,limiter_release.clip(0.005,2));
+            limited = (DelayN.ar(snd,0.004,0.002)*(limCeil/limEnv.max(limCeil))).clip2(limCeil);
+            snd = [Select.ar(limiter>1.5,[snd[0],limited[0]]),Select.ar(limiter>1.5,[snd[1],limited[1]])];
 
             Out.ar(outBus,snd*EnvGen.ar(Env.new([0,1],[1])));
         }).send(context.server);
@@ -1602,17 +1658,37 @@ Engine_zyxdrasil : CroneEngine {
         // \out, where it meets their dry sound. rate: Hz. depth: 0-1 of the delay. delay: ms, the
         // centre. feedback: -0.95..0.95 (below 0 hollower). width: 0-1, the right LFO's phase (1 = half
         // a cycle). gate 0 fades it out and pauses it: idle while no track sends to it.
+        // type 2 chorus and 3 ensemble, after the ones in Mutable Instruments' Rings (MIT, Emilie
+        // Gillet), written out in UGens. Chorus: the send as one, two taps a side around 25 and 17 ms,
+        // moved up to 8 ms at 0.2 and 0.26 Hz. Ensemble: each side three taps at 21 ms (two of its own,
+        // one of the other side), moved by three LFOs a third of a turn apart, slow (0.75 Hz) with a
+        // tenth as much fast (6.6 Hz) on top. Each gives its own sound only, at the send's level.
         SynthDef("flanger", {
-            arg in=0,out=0,gate=1,rate=0.25,depth=0.7,delay=3,feedback=0.5,width=0.5,level=1;
-            var snd,lfo,dt,fb,env;
+            arg in=0,out=0,gate=1,rate=0.25,depth=0.7,delay=3,feedback=0.5,width=0.5,level=1,
+            type=1,chorus_depth=0.5,ensemble_depth=0.5;
+            var snd,lfo,dt,fb,env,dry,mono,cd,ed,chorus,ens,emod;
             env = EnvGen.kr(Env.asr(0.05,1,0.5),gate,doneAction:1);
             snd = In.ar(in,2);
+            dry = snd;
+            mono = (dry[0]+dry[1])*0.5;
+            cd = Lag.kr(chorus_depth.clip(0,1),0.1)*0.008;
+            chorus = [
+                (DelayC.ar(mono,0.05,0.025+(SinOsc.ar(0.2)*cd)) + DelayC.ar(mono,0.05,0.016667+(SinOsc.ar(0.26)*cd)))*0.5,
+                (DelayC.ar(mono,0.05,0.016667+(SinOsc.ar(0.2,0.5pi)*cd)) + DelayC.ar(mono,0.05,0.025+(SinOsc.ar(0.26,0.5pi)*cd)))*0.5
+            ];
+            ed = Lag.kr(ensemble_depth.clip(0,1),0.1)*(128/48000);
+            emod = 3.collect({ arg k; (SinOsc.ar(0.754,k*2pi/3)*ed) + (SinOsc.ar(6.576,k*2pi/3)*ed*0.1) + (1024/48000) });
+            ens = [
+                (DelayC.ar(dry[0],0.05,emod[0]) + DelayC.ar(dry[0],0.05,emod[1]) + DelayC.ar(dry[1],0.05,emod[2]))*0.33,
+                (DelayC.ar(dry[1],0.05,emod[0]) + DelayC.ar(dry[1],0.05,emod[1]) + DelayC.ar(dry[0],0.05,emod[2]))*0.33
+            ];
             fb = Lag.kr(feedback.clip(-0.95,0.95),0.1);
             lfo = SinOsc.ar(Lag.kr(rate.clip(0.01,20),0.1),[0,Lag.kr(width.clip(0,1),0.1)*pi]);
             dt = (Lag.kr(delay.clip(0.1,12),0.1)/1000)*(1+(Lag.kr(depth.clip(0,1),0.1)*0.95*lfo));
             // a comb with feedback fb: decay time = delay * log(0.001) / log(|fb|), its sign the feedback's
             snd = CombC.ar(snd,0.03,dt,dt*(0.001.log/fb.abs.max(0.001).log)*((fb>=0)*2-1));
             snd = LeakDC.ar(snd)*(1-(fb*fb)).sqrt; // the comb's loudness kept about even
+            snd = [Select.ar((type-1).round.clip(0,2),[snd[0],chorus[0],ens[0]]),Select.ar((type-1).round.clip(0,2),[snd[1],chorus[1],ens[1]])];
             Out.ar(out,snd*env*Lag.kr(level,0.05));
         }).send(context.server);
 
@@ -2728,13 +2804,13 @@ Engine_zyxdrasil : CroneEngine {
         // envelopes), and is now the new note's for engine.note_off. The track holds the note before a
         // slide until it comes (track:thrir_slide_gap), so the voice is still open then. Its voice is kept under id++"thrir",
         // so a track that changed type never slides into another type's voice.
-        this.addCommand("thrir_note_on","sffffffffffffffffffffs",{ arg msg;
+        this.addCommand("thrir_note_on","sfffffffffffffffffffffs",{ arg msg;
             var id=msg[1].asString;
             var note=msg[2], lastnote=msg[3], db=msg[4], slide=msg[5], slidetime=msg[6], wave=msg[7];
             var cutoff=msg[8], res=msg[9], envmod=msg[10], decay=msg[11], accent=msg[12], acclevel=msg[13];
             var drive=msg[14], duration=msg[15], pan=msg[16], compressible=msg[17], compressing=msg[18];
-            var sendReverb=msg[19], sendDelay=msg[20], vol=msg[21];
-            var locked=this.lockSet(msg[22]);
+            var sendReverb=msg[19], sendDelay=msg[20], vol=msg[21], keyfollow=msg[22];
+            var locked=this.lockSet(msg[23]);
             var key=id++"thrir";
             var old=syns.at(key);
             var syn;
@@ -2753,7 +2829,7 @@ Engine_zyxdrasil : CroneEngine {
                 syn=Synth.new("thrir",this.withLfo(id,[
                     hz: note.midicps, slidetime: slidetime, amp: db.dbamp, wave: wave,
                     cutoff: cutoff, res: res, envmod: envmod, decay: decay, accent: accent, acclevel: acclevel,
-                    drive: drive,
+                    drive: drive, keyfollow: keyfollow,
                     duration: duration, pan: pan,
                     out: buses.at("busCompressible"), outsc: buses.at("busCompressing"),
                     outnsc: buses.at("busNotCompressible"), outreverb: buses.at("busReverb"),
@@ -3032,6 +3108,40 @@ Engine_zyxdrasil : CroneEngine {
                     syns.put("audition",Synth.head(server,"playerOneShot"++bufs.at("audition").numChannels,[\bufnum,bufs.at("audition"),\sampleStart,0,\sampleEnd,bufs.at("audition").duration,\xfade,0,\watch,15]));
                     NodeWatcher.register(syns.at("audition"));
                 });
+            });
+        });
+
+        // a take of one track (lib/recorder.lua). rec_track_start: track, gain, mono (0/1).
+        // rec_track_gain: the level, while it runs. rec_track_stop: path, seconds: the take so far is
+        // written there (24 bit; "" or 0 s: thrown away).
+        this.addCommand("rec_track_start","sff", { arg msg;
+            var id=msg[1].asString;
+            if (syns.at("rectrack").notNil,{
+                if (syns.at("rectrack").isRunning,{ syns.at("rectrack").free; });
+            });
+            if (buses.at("bus"++id).notNil,{
+                syns.put("rectrack", Synth.new("rectrack", [
+                    bus: buses.at("bus"++id), buf: bufs.at("rectrack"), gain: msg[2], mono: msg[3],
+                ], syns.at("reverb"), \addAfter));
+                NodeWatcher.register(syns.at("rectrack"));
+            });
+        });
+
+        this.addCommand("rec_track_gain","f", { arg msg;
+            if (syns.at("rectrack").notNil,{
+                if (syns.at("rectrack").isRunning,{ syns.at("rectrack").set(\gain,msg[1]); });
+            });
+        });
+
+        this.addCommand("rec_track_stop","sf", { arg msg;
+            var path=msg[1].asString;
+            var frames=(msg[2]*context.server.sampleRate).asInteger.min(bufs.at("rectrack").numFrames);
+            if (syns.at("rectrack").notNil,{
+                if (syns.at("rectrack").isRunning,{ syns.at("rectrack").free; });
+                syns.removeAt("rectrack");
+            });
+            if ((path.size>0) and: { frames>0 },{
+                bufs.at("rectrack").write(path,"wav","int24",frames,0);
             });
         });
 

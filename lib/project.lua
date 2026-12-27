@@ -857,7 +857,13 @@ end
 
 -- queue/unqueue one slot (CTRL+SPACE with nothing marked, a grid slot). An empty slot queues a stop.
 -- quiet: no message (CTRL+SPACE: the screen shows the queued slot blinking)
+-- On the slot whose launch (or stop) waits: the launch is taken back.
 function queue_slot(t,row,quiet)
+  if params:get("play")==1 and tracks[t].queuedRow==row then
+    tracks[t]:unqueue()
+    show_message("track "..t..": launch taken back")
+    return
+  end
   tracks[t]:playPtn(row)
   if quiet then
     return
@@ -1131,7 +1137,18 @@ function Project:keyboard_inner(k,v)
     do return end
   end
     if k=="TAB" then
-
+      -- the sample of the slot's instrument (the Pattern screen's sample view); TAB there comes back
+      if v==1 then
+        if patterns[track_patterns[TP_x][TP_y]]==nil then
+          show_message("no pattern here")
+        elseif screens[3]:sample()==nil then
+          show_message("no sample for this instrument")
+        else
+          screens[3].mode="sample"
+          goto_screen(3)
+          screens[3].sample_from=2
+        end
+      end
     do return end
   elseif k=="CTRL+N" then -- name the cursor's row
     if v==1 then

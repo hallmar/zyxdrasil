@@ -47,7 +47,9 @@ audiopages_=include("lib/audiopages") -- the AUDIO IN and AUDIO OUT screens (ENT
 patternview_=include("lib/patternview") -- the Pattern settings screen (CTRL+P on the Pattern screen); after pattern: uses FOLLOW_ACTIONS
 scales_=include("lib/scales") -- the scales "to scale" brings a line's notes to, in norns' order
 patternops_=include("lib/patternops") -- the rewrite list (CTRL+B on the Pattern screen) and the '"' repeat
+instundo_=include("lib/instundo") -- undo and redo on the Instrument screen
 lap_=include("lib/lap") -- the lap timer of the Project screen
+launchpad_=include("lib/launchpad") -- a Launchpad Pro: the grid's pages on 8 by 8 pads
 uses_=include("lib/uses") -- where a pattern or an instrument is used (CTRL+F)
 vterm_=include("lib/vterm")
 sample_=include("lib/sample")
@@ -115,12 +117,25 @@ function init()
   table.insert(screens,clade_:new()) -- 5: Instrument screen
   table.insert(screens,trackview_:new()) -- 6: Track screen
   table.insert(screens,patternview_:new()) -- 7: Pattern settings screen
-  table.insert(screens,fxview_:new()) -- 8: FX screen
+  table.insert(screens,fxview_:new({build=fxview_.fx_rows,ROWS={}})) -- 8: FX screen
   table.insert(screens,projectmenu_:new()) -- 9: project menu (save, load)
   table.insert(screens,masterfx_.new()) -- 10: MASTER FX screen (CTRL+L on the Mixer)
   table.insert(screens,audiopages_.new_in()) -- 11: AUDIO IN screen (ENTER on the Mixer's in strip)
   table.insert(screens,audiopages_.new_out()) -- 12: AUDIO OUT screen (ENTER on the Mixer's out strip)
   table.insert(screens,uses_:new()) -- 13: where it is used (CTRL+F on the Project, Pattern and Instrument screens)
+
+  -- the LFOs on MIDI instruments' cc rows run in Lua, 50 times a second (track:cc_tick)
+  clock.run(function()
+    while true do
+      clock.sleep(0.02)
+      for _,t in ipairs(tracks or {}) do
+        local ok,err=pcall(t.cc_tick,t)
+        if not ok then
+          print("cc lfo: "..tostring(err))
+        end
+      end
+    end
+  end)
 
   -- startupclock
   clock.run(function()
@@ -240,11 +255,13 @@ function init2()
   params_midi()
   params_audioin()
   ggrid_.add_params()
+  launchpad_.add_params()
   params_sidechain()
   params_reverb()
   params_flanger()
   params_throws()
   params_djfilter()
+  params_mixfx()
   params_kick()
   params_mixer()
 
@@ -395,6 +412,8 @@ if (test == 1) then
   g_=ggrid_:new()
   -- setup arc
   a_=garc_:new()
+  -- a Launchpad Pro, when one is plugged in
+  launchpad_.init()
 
   -- DEBUG DEBUG
   -- params:set("1play",1 )
@@ -431,6 +450,10 @@ function rerun()
 end
 
 function cleanup()
+  launchpad_.cleanup() -- the Launchpad back to its own layout
+  for _,t in ipairs(tracks or {}) do
+    t:midi_flush() -- MIDI that waited for an instrument's timing
+  end
   monitor_hold(false) -- the norns's monitor back as it was set
   os.execute("pkill -f oscconnect")
   os.execute("pkill -f osccpu")
@@ -719,6 +742,9 @@ function goto_screen(n)
     screens[2]:stop_naming() -- a row name being typed is done when you leave the Project screen
     screens[2]:release_throws() -- and K2/K3 throws end
     screens[2]:cancel_placing() -- and so does placing a merge
+  end
+  if screen_ind==3 then
+    screens[3].sample_from=nil -- the sample view opened from the Project screen: TAB is the Pattern screen's again
   end
   if screen_ind==6 then
     screens[6]:release_hold() -- a retrig hold started on the Track screen ends when you leave it
@@ -1309,6 +1335,7 @@ function params_throws()
 end
 
 -- the flanger: a send effect (each instrument's "flanger send"). Its rows are on the FX screen.
+FLANGER_TYPES={"flanger","chorus","ensemble"}
 function params_flanger()
   local function pct(param) return string.format("%d%%",math.floor(param:get()+0.5)) end
   local function div100(v) return v/100 end
@@ -1322,8 +1349,13 @@ function params_flanger()
       formatter=function(param) return string.format("%+d%%",math.floor(param:get()+0.5)) end,conv=div100},
     {id="flanger_width",key="width",name="stereo width",spec=controlspec.new(0,100,"lin",1,50,"%",0.01),formatter=pct,conv=div100},
     {id="flanger_level",key="level",name="level",spec=controlspec.new(0,200,"lin",1,100,"%",1/200),formatter=pct,conv=div100},
+    -- the send's other types (flanger_type): a chorus and an ensemble, each with one depth
+    {id="chorus_depth",key="chorus_depth",name="chorus depth",spec=controlspec.new(0,100,"lin",1,50,"%",0.01),formatter=pct,conv=div100},
+    {id="ensemble_depth",key="ensemble_depth",name="ensemble depth",spec=controlspec.new(0,100,"lin",1,50,"%",0.01),formatter=pct,conv=div100},
   }
-  params:add_group("FLANGER",#params_menu+1)
+  params:add_group("FLANGER",#params_menu+2)
+  params:add_option("flanger_type","type",FLANGER_TYPES,1)
+  params:set_action("flanger_type",function(v) engine.flanger_set("type",v) end)
   -- on while a track sends to it (check_flanger); not saved with a project
   params:add{type="control",id="flanger_on",name="flanger",controlspec=controlspec.new(0,1,"lin",1,0,"",1),
     formatter=function(param) return param:get()==1 and "ON" or "OFF" end}
@@ -1339,11 +1371,51 @@ function params_flanger()
       for _,pram in ipairs(params_menu) do
         send(pram,params:get(pram.id))
       end
+      engine.flanger_set("type",params:get("flanger_type"))
     end
   end)
   for _,pram in ipairs(params_menu) do
     params:add{type="control",id=pram.id,name=pram.name,controlspec=pram.spec,formatter=pram.formatter}
     params:set_action(pram.id,function(v) send(pram,v) end)
+  end
+end
+
+-- more on the delay (FX screen) and on the whole mix (MASTER FX): the delay's mode, type, wow and
+-- flutter, saturation and repeat tone; an EQ of three bands; a limiter, last of all. The engine's
+-- main synth takes each by its id.
+function params_mixfx()
+  local function pct(param) return string.format("%d%%",math.floor(param:get()+0.5)) end
+  local function db1(param) return string.format("%+.1f dB",param:get()) end
+  local list={
+    {id="delay_mode",name="delay mode",options={"stereo","ping pong"}},
+    {id="delay_type",name="delay type",options={"tape","pitch"}},
+    {id="delay_pitch",name="delay repeat pitch",spec=controlspec.new(-24,24,"lin",1,12,"st",1/48),
+      formatter=function(param) return string.format("%+d st",math.floor(param:get()+0.5)) end},
+    {id="delay_wow",name="delay wow and flutter",spec=controlspec.new(0,100,"lin",1,0,"%",0.01),formatter=pct},
+    {id="delay_saturation",name="delay saturation",spec=controlspec.new(0,100,"lin",1,0,"%",0.01),formatter=pct},
+    {id="delay_tone",name="delay repeat tone",spec=controlspec.new(0,100,"lin",1,100,"%",0.01),formatter=pct},
+    {id="eq_low",name="eq low",spec=controlspec.new(-18,18,"lin",0.5,0,"dB",0.5/36),formatter=db1},
+    {id="eq_mid",name="eq mid",spec=controlspec.new(-18,18,"lin",0.5,0,"dB",0.5/36),formatter=db1},
+    {id="eq_mid_freq",name="eq mid freq",spec=controlspec.new(100,10000,"exp",0,1000,"Hz",0.01),
+      formatter=function(param)
+        local v=param:get()
+        return v>=1000 and string.format("%.1f kHz",v/1000) or string.format("%d Hz",math.floor(v+0.5))
+      end},
+    {id="eq_high",name="eq high",spec=controlspec.new(-18,18,"lin",0.5,0,"dB",0.5/36),formatter=db1},
+    {id="limiter",name="limiter",options={"off","on"}},
+    {id="limiter_ceiling",name="limiter ceiling",spec=controlspec.new(-12,0,"lin",0.1,-0.3,"dB",0.1/12),
+      formatter=function(param) return string.format("%.1f dB",param:get()) end},
+    {id="limiter_release",name="limiter release",spec=controlspec.new(10,500,"lin",10,100,"ms",10/490),
+      formatter=function(param) return string.format("%d ms",math.floor(param:get()+0.5)) end,conv=function(v) return v/1000 end},
+  }
+  params:add_group("DELAY EQ LIMITER",#list)
+  for _,p in ipairs(list) do
+    if p.options~=nil then
+      params:add_option(p.id,p.name,p.options,1)
+    else
+      params:add{type="control",id=p.id,name=p.name,controlspec=p.spec,formatter=p.formatter}
+    end
+    params:set_action(p.id,function(v) engine.main_set(p.id,p.conv~=nil and p.conv(v) or v) end)
   end
 end
 
@@ -1496,6 +1568,9 @@ function refresh_midi_names()
 end
 
 function midi_receive(k,data)
+  if launchpad_.slot==k then
+    return -- the Launchpad's pads and buttons (lib/launchpad.lua hears them): not notes
+  end
   local msg=midi.to_msg(data)
   if msg.type=="cc" then
     midifb_.heard(k,msg.ch or 1,msg.cc,msg.val) -- the controller shows it already
@@ -1538,7 +1613,7 @@ function midi_receive(k,data)
 end
 
 function add_midi_devs()
-  midi_device={{name="none",note_on=function()end,note_off=function()end,start=function()end,stop=function()end,cc=function()end,program_change=function()end,}}
+  midi_device={{name="none",note_on=function()end,note_off=function()end,start=function()end,stop=function()end,cc=function()end,program_change=function()end,pitchbend=function()end,channel_pressure=function()end,}}
   midi_device_list={"none"}
   for k=1,MIDI_SLOTS do
     local connection=midi.connect(k)
@@ -1551,6 +1626,8 @@ function add_midi_devs()
       start=function() connection:start() end,
       stop=function() connection:stop() end,
       cc=function(cc,val,ch) connection:cc(math.floor(cc),math.floor(val),ch) end,
+      pitchbend=function(val,ch) connection:pitchbend(math.floor(val),ch) end,
+      channel_pressure=function(val,ch) connection:channel_pressure(math.floor(val),ch) end,
       program_change=function(val,ch) connection:program_change(math.floor(val),ch) end,
     })
     connection.event=function(data) midi_receive(k,data) end

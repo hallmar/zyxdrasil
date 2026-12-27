@@ -58,17 +58,42 @@ local ROWS={
   {id="delay_time",label="time",fmt=delay_time},
   {id="delay_feedback",label="feedback time",fmt=function(v) return string.format("%.1f s",v) end},
   {id="delay_throw",label="throw",fmt=pct},
+  {id="delay_mode",label="mode"},
+  {id="delay_type",label="type"},
+  {id="delay_pitch",label="repeat pitch",only="pitch"},
+  {id="delay_wow",label="wow and flutter"},
+  {id="delay_saturation",label="saturation"},
+  {id="delay_tone",label="repeat tone"},
   {heading="flanger"},
-  {id="flanger_rate",label="rate"},
-  {id="flanger_depth",label="depth"},
-  {id="flanger_delay",label="delay"},
-  {id="flanger_feedback",label="feedback"},
-  {id="flanger_width",label="stereo width"},
+  {id="flanger_type",label="type"},
+  {id="flanger_rate",label="rate",only="flanger"},
+  {id="flanger_depth",label="depth",only="flanger"},
+  {id="flanger_delay",label="delay",only="flanger"},
+  {id="flanger_feedback",label="feedback",only="flanger"},
+  {id="flanger_width",label="stereo width",only="flanger"},
+  {id="chorus_depth",label="depth",only="chorus"},
+  {id="ensemble_depth",label="depth",only="ensemble"},
   {id="flanger_level",label="level"},
 }
 -- the effects that idle until a track sends to them: the header shows whether they run
-local RUNS={reverb="reverb_on",flanger="flanger_on"}
+local RUNS={reverb="reverb_on",flanger="flanger_on",chorus="flanger_on",ensemble="flanger_on"}
 fxview.ROWS=ROWS
+
+-- the FX screen's rows as they are now: the flanger send's heading is its type (flanger, chorus,
+-- ensemble) and only that type's rows are there; "repeat pitch" only with the delay's type pitch
+function fxview.fx_rows()
+  local kind=params:string("flanger_type")
+  local delay=params:string("delay_type")
+  local rows={}
+  for _,r in ipairs(ROWS) do
+    if r.heading=="flanger" then
+      table.insert(rows,{heading=kind})
+    elseif r.only==nil or r.only==kind or r.only==delay then
+      table.insert(rows,r)
+    end
+  end
+  return rows
+end
 fxview.TITLE="FX"
 
 function fxview:new(o)

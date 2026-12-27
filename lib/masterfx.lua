@@ -15,6 +15,15 @@ MasterFx.ROWS={
   {id="djf",label="cutoff",bar="center"},
   {id="djres",label="resonance"},
   {id="djtype",label="type"},
+  {heading="eq"},
+  {id="eq_low",label="low",bar="center"},
+  {id="eq_mid",label="mid",bar="center"},
+  {id="eq_mid_freq",label="mid freq"},
+  {id="eq_high",label="high",bar="center"},
+  {heading="limiter"},
+  {id="limiter",label="limiter"},
+  {id="limiter_ceiling",label="ceiling"},
+  {id="limiter_release",label="release"},
 }
 
 -- the cutoff's jump points, low to high
