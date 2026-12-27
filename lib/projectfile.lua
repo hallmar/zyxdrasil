@@ -224,6 +224,7 @@ function Projectfile.data_apply(data)
   end
   -- instruments first: patterns need their types to parse (drum and oilcan read hex)
   instruments={}
+  instundo_.reset() -- the Instrument screen's undo steps were of the project that goes
   for _,d in ipairs(data.instruments or {}) do
     instrument_.loads(d)
   end

@@ -174,6 +174,86 @@ function Instrument.set_type(inst,t)
   end
 end
 
+-- what the Instrument screen's undo keeps of an instrument (lib/instundo.lua): its name, type,
+-- values, knobs and LFOs. Not its sample.
+function Instrument.snapshot(inst)
+  return {name=inst.name,type=inst.type,values=copy(inst.values),knobs=copy(inst.knobs),lfos=copy(inst.lfos)}
+end
+
+-- the instrument becomes what a snapshot has, and is heard so
+function Instrument.restore(inst,state)
+  local type_changed=inst.type~=state.type
+  inst.name=state.name
+  inst.type=state.type
+  inst.values=copy(state.values)
+  inst.knobs=copy(state.knobs)
+  inst.lfos=copy(state.lfos)
+  inst.dirty=true
+  if type_changed then
+    -- as set_type: a sample loaded as another kind (drum, melodic, clip) is loaded the other way
+    local smp=inst.sample_obj
+    if smp~=nil and smp.loaded and schema.types[inst.type].sample and schema.sample_kind(inst.type)~=smp:kind() and inst.sample~=nil and inst.sample.file~=nil then
+      Instrument.load_sample(inst,inst.sample.file,nil,true)
+    end
+  end
+  Instrument.heard(inst,type_changed)
+end
+
+-- an instrument changed as a whole: tracks playing it get the new sound, and with another type its
+-- patterns are read again (drum and oilcan read hex, the rest notes)
+function Instrument.heard(inst,type_changed)
+  for _,tr in ipairs(loaded_tracks(inst)) do
+    tr:instrument_reloaded(type_changed)
+  end
+  if type_changed then
+    for _,ptn in pairs(patterns) do
+      if ptn.instrument==inst.id then
+        ptn:parse_tli()
+      end
+    end
+    if inst.type==TYPE_MIDI then
+      load_on_stopped(inst)
+    end
+  end
+end
+
+-- the whole instrument, copied (CTRL+ALT+C on the Instrument screen) to be pasted over another
+-- (CTRL+ALT+V), in this project or the next: kept in data/zyxdrasil/meta/instrument_clipboard.json
+local clipboard=nil
+local function clipboard_file()
+  return _path.data.."zyxdrasil/meta/instrument_clipboard.json"
+end
+
+function Instrument.copy_whole(inst)
+  clipboard=copy(Instrument.dumps(inst))
+  clipboard.from=inst.id
+  util.make_dir(_path.data.."zyxdrasil/meta")
+  projectfile_.write_json(clipboard_file(),clipboard)
+end
+
+-- the copy over instrument number n: everything (name, type, values, knobs, LFOs, the sample and
+-- its cursors). Returns the instrument and a note about a sample that is missing, or nil: nothing
+-- was copied.
+function Instrument.paste_whole(n)
+  if clipboard==nil then
+    clipboard=projectfile_.read_json(clipboard_file())
+  end
+  if clipboard==nil then
+    return nil
+  end
+  local data=copy(clipboard)
+  data.id=n
+  data.from=nil
+  local new=Instrument.loads(data)
+  if new==nil then
+    return nil
+  end
+  Instrument.heard(new,true)
+  local missing=Instrument.samples_text(Instrument.find_missing({new}))
+  Instrument.sample(new)
+  return new,missing
+end
+
 -- the first time an instrument becomes type t: shared values carried over, the rest the defaults
 function Instrument.take_type_defaults(inst,t)
   local old=inst.values

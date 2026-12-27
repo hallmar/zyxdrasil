@@ -60,6 +60,9 @@ function Tracker:keyboard(k,v)
     if v==1 then
       if self.mode=="sample" then
         self.mode="vterm"
+        if self.sample_from~=nil then
+          goto_screen(self.sample_from) -- it was opened from the Project screen (TAB on a slot)
+        end
       elseif self:sample()~=nil then
         self.mode="sample"
       else

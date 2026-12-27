@@ -42,6 +42,11 @@ local ROWS={
   {param="metronome_level",label="metronome level",big=6},
   {heading="controllers"},
   {param="midi_feedback",label="MIDI feedback"},
+  -- a Launchpad Pro (lib/launchpad.lua): this norns', not saved with the project
+  {param="launchpad_velocity",label="launchpad notes: velocity"},
+  {param="launchpad_throw_velocity",label="launchpad throws: velocity"},
+  {param="launchpad_dj",label="launchpad dj filter"},
+  {param="launchpad_port",label="launchpad port"},
 }
 projectmenu.ROWS=ROWS
 local VISIBLE=6

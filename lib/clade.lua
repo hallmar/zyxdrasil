@@ -11,7 +11,16 @@
 --   CTRL+M               mute the selected track
 --   CTRL+I               the instrument's LFO page (lib/lfopage.lua); CTRL+I again comes back
 --   CTRL+R               the record page (drum, melodic; lib/recorder.lua); CTRL+R again comes back
+--                        oilcan: a sound at random for the timbre shown (the "random timbre" row
+--                        too; SHIFT+RIGHT there: every timbre)
 --   CTRL+C, CTRL+V       oilcan: copy the shown timbre, paste into the shown timbre (any instrument)
+--                        the other types: as CTRL+ALT+C and CTRL+ALT+V
+--   CTRL+ALT+C, +V       copy the whole instrument, paste it over the shown one (kept from project
+--                        to project)
+--   CTRL+Z, CTRL+Y       undo and redo what was changed here and on the LFO page (lib/instundo.lua)
+--   CTRL+F               the patterns that play it and their slots (lib/uses.lua)
+-- After a row's value, what the track at the cursor plays it with when that differs: (a note's
+-- code), {a knob}, [the track's own].
 local clade={}
 
 local timbre_clipboard=nil -- CTRL+C on an oilcan instrument: {values=,from=} (until restart)
@@ -109,6 +118,10 @@ function clade:rows()
       table.insert(rows,{kind="action",label="preview timbre",value="RIGHT",fn=function()
         tracks[TP_x]:play_fn_preview_oilcan(inst,self.timbre)
       end})
+      -- a sound at random for the timbre shown (CTRL+R too); SHIFT+RIGHT: all of them
+      table.insert(rows,{kind="action",label="random timbre",value="RIGHT",fn=function(all)
+        self:randomize(all)
+      end})
       for _,f in ipairs(schema.oilcan_fields) do
         table.insert(rows,{kind="field",field=f.id.."_"..self.timbre,label="  "..f.label})
       end
@@ -148,7 +161,7 @@ function clade:row_label(r)
   if letters~=nil then
     label=label.." ("..table.concat(letters,",")..")"
   end
-  if r.kind=="field" and lfo_.target(inst.type,r.field)~=nil then
+  if r.kind=="field" and lfo_.can_move(inst.type,r.field) then
     for _,l in ipairs(inst.lfos or {}) do
       if l.target==r.field then
         return label.." ~"
@@ -169,7 +182,7 @@ function clade:row_sounding(r)
   if t==nil or t.loaded_inst~=inst.id or t.v_type~=inst.type then
     return nil
   end
-  local v=t:sounding(r.field)
+  local v,whose=t:sounding(r.field)
   if v==nil then
     return nil
   end
@@ -177,18 +190,44 @@ function clade:row_sounding(r)
   if sounding==schema.format_for(inst.type,self:getter(),r.field,instrument_.value(inst,r.field)) then
     return nil
   end
-  return sounding
+  -- in brackets by whose it is, as Zyxi shows it: (a note's code), {a knob}, [the track's own]
+  if whose=="note" then
+    return "("..sounding..")"
+  elseif whose=="knob" then
+    return "{"..sounding.."}"
+  elseif whose=="own" then
+    return "["..sounding.."]"
+  end
+  return ">"..sounding
 end
 
--- "stored > sounding", shortened until it fits beside the label
+-- "stored (sounding)", shortened until it fits beside the label
 function clade:fit(label,stored,sounding)
   local room=ROW_WIDTH-screen.text_extents(label)
-  for _,v in ipairs({stored.." > "..sounding,stored..">"..sounding}) do
+  for _,v in ipairs({stored.."  "..sounding,stored.." "..sounding}) do
     if screen.text_extents(v)<=room then
       return v
     end
   end
-  return ">"..sounding
+  return sounding
+end
+
+-- CTRL+ALT+C / CTRL+ALT+V: the whole instrument
+function clade:copy_paste_whole(is_copy)
+  local inst=self:inst()
+  if is_copy then
+    instrument_.copy_whole(inst)
+    show_message("copied I"..instrument_.hex(inst.id)..(inst.name~="" and (" "..inst.name) or ""))
+    return
+  end
+  local new,missing=instrument_.paste_whole(inst.id)
+  if new==nil then
+    show_message("nothing copied: CTRL+ALT+C")
+    return
+  end
+  self.timbre=1
+  self:select_row(0)
+  show_message("pasted over I"..instrument_.hex(new.id)..(missing~=nil and (", "..missing) or ""),missing~=nil and 4 or nil)
 end
 
 function clade:row_value(r)
@@ -294,9 +333,27 @@ function clade:change(r,d,coarse)
     instrument_.set_knob(inst,r.k,a)
   elseif r.kind=="action" then
     if d>0 and r.fn~=nil then
-      r.fn()
+      r.fn(coarse)
     end
   end
+end
+
+-- a sound at random (Schema.random_sound, from Zyxi) for the oilcan timbre shown, or for all of
+-- them: its freq, gain and headroom stay, so it keeps its pitch and level. It is played at once;
+-- CTRL+Z brings the old one back.
+function clade:randomize(all)
+  local inst=self:inst()
+  if schema.random_sound(inst.type)==nil then
+    return false
+  end
+  for j=(all and 1 or self.timbre),(all and OILCAN_NUM_TIMBERS or self.timbre) do
+    for id,x in pairs(schema.random_sound(inst.type)) do
+      instrument_.set_value(inst,id.."_"..j,x)
+    end
+  end
+  tracks[TP_x]:play_fn_preview_oilcan(inst,self.timbre)
+  show_message(all and "all timbres at random (CTRL+Z: back)" or ("timbre "..self.timbre.." at random (CTRL+Z: back)"))
+  return true
 end
 
 function clade:select_row(d)
@@ -510,12 +567,64 @@ function clade:copy_paste_timbre(copy)
   end
 end
 
+-- what a key changes of the instrument is a step of its undo (lib/instundo.lua)
+function clade:undoable()
+  return self.mode=="fields" or self.mode=="lfo" or self.mode=="kits" or self.mode=="library"
+end
+
+-- where the cursor is, for the undo's runs of one key on one row; typing the name is one run
+function clade:undo_place(k)
+  if self.mode=="lfo" then
+    return k,"lfo"..self.lfo.slot..":"..self.lfo.row
+  elseif self.mode=="fields" and self.row==2 and k~="LEFT" and k~="RIGHT" then
+    return "type","name"
+  end
+  return k,self.mode..self.row
+end
+
+function clade:wrapped(k,fn)
+  if not self:undoable() then
+    fn()
+    return
+  end
+  local n=self.inst_n
+  local key,row=self:undo_place(k)
+  instundo_.wrap(n,key,row,fn,function() return self.inst_n==n end)
+end
+
 function clade:keyboard(k,v)
+  if (self.mode=="fields" or self.mode=="lfo") and (k=="CTRL+Z" or k=="CTRL+Y" or k=="CTRL+SHIFT+Z") then
+    if v>0 and instundo_.step(self.inst_n,k=="CTRL+Z" and -1 or 1) then
+      self.timbre=util.clamp(self.timbre,1,OILCAN_NUM_TIMBERS)
+      self:select_row(0)
+    end
+    return
+  end
+  if v==0 then
+    self:keyboard_inner(k,v)
+    return
+  end
+  self:wrapped(k,function() self:keyboard_inner(k,v) end)
+end
+
+function clade:keyboard_inner(k,v)
   local inst=self:inst()
+  if (k=="ALT+CTRL+C" or k=="ALT+CTRL+V") and (self.mode=="fields" or self.mode=="lfo") then
+    if v==1 then
+      self:copy_paste_whole(k=="ALT+CTRL+C")
+    end
+    return
+  end
   if k=="CTRL+SHIFT+C" then
     -- on the fields and the LFO page only
     if v==1 and (self.mode=="fields" or self.mode=="lfo") then
       self:clone()
+    end
+    return
+  end
+  if k=="CTRL+R" and self.mode=="fields" and schema.random_sound(inst.type)~=nil then
+    if v==1 then
+      self:randomize(false) -- oilcan has no sample to record: a sound at random
     end
     return
   end
@@ -600,7 +709,11 @@ function clade:keyboard(k,v)
     self:browse(1)
   elseif k=="CTRL+C" or k=="CTRL+V" then
     if v==1 then
-      self:copy_paste_timbre(k=="CTRL+C")
+      if schema.types[inst.type].timbres then
+        self:copy_paste_timbre(k=="CTRL+C")
+      else
+        self:copy_paste_whole(k=="CTRL+C") -- no timbres: the whole instrument
+      end
     end
   elseif k=="UP" then
     self:select_row(-1)
@@ -637,6 +750,14 @@ function clade:keyboard(k,v)
 end
 
 function clade:enc(k,d)
+  self:wrapped("enc"..k,function() self:enc_inner(k,d) end)
+end
+
+function clade:key(k,z)
+  self:wrapped("key"..k,function() self:key_inner(k,z) end)
+end
+
+function clade:enc_inner(k,d)
   local inst=self:inst()
   if self.mode=="record" then
     recorder:enc(k,d)
@@ -669,7 +790,7 @@ function clade:enc(k,d)
   end
 end
 
-function clade:key(k,z)
+function clade:key_inner(k,z)
   local inst=self:inst()
   if self.mode=="sample" then
     local smp=instrument_.sample(inst)

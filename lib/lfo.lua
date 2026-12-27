@@ -11,9 +11,11 @@
 -- amount (below 0: down; on an LFO it turns the shape over), with attack, hold, decay and release
 -- in ms and sustain in %. ADSR releases at the note's end (its hold, else its length in the
 -- pattern). The LFO page picks the kind on the shape row, after the LFO shapes.
--- The m shortcode changes an LFO for one note: m<n>:<rate>:<shape>:<amount>, e.g. m1:48:sin:50.
--- On an envelope the rate is its decay in ms: m2:120 (shape is skipped).
--- An empty value keeps the instrument's (m2::sqr). The next note without it sets the LFO back.
+-- The m shortcode changes an LFO for one note: m<n>!<rate>!<shape>!<amount>, e.g. m1!48!sin!50.
+-- On an envelope the rate is its decay in ms: m2!120 (shape is skipped).
+-- An empty value keeps the instrument's (m2!!sqr). The next note without it sets the LFO back.
+-- The parts are divided by "!", as in j<cc>!<value> and Zyxi. ":" was the divider before: a code
+-- with no "!" in it is still read that way, so older patterns play as they did.
 local Lfo={}
 
 Lfo.COUNT=4
@@ -71,6 +73,7 @@ Lfo.targets={
   -- decay is read when a note starts: an LFO on it sets each note's
   [TYPE_THRIR]=common{
     filter=lin("cutoff"),thrir_res=lin("res"),thrir_envmod=lin("envmod"),thrir_accent=lin("acclevel"),
+    thrir_keyfollow=lin("keyfollow"),
     drive=lin("drive"),thrir_decay=ms("decay"),
   },
   -- decay and sweep speed are read when a hit starts: an LFO on them sets each hit's
@@ -100,11 +103,28 @@ Lfo.targets={
     djfilter=lin("filter",0.01),drive=lin("drive"),
   },
 }
+-- midi's cc rows: there is no engine arg to move, so these LFOs run in Lua (track:cc_tick, Lfo.level)
+-- and the value goes out as a controller, pitch bend or aftertouch
+Lfo.lua_targets={[TYPE_MIDI]={}}
+for n=1,4 do
+  Lfo.lua_targets[TYPE_MIDI]["midi_cc"..n.."_val"]=n
+end
 
--- the target entry for a field of a type, or nil
+-- the engine's target entry for a field of a type, or nil
 function Lfo.target(t,field)
   local m=Lfo.targets[t]
   return m~=nil and field~=nil and m[field] or nil
+end
+
+-- a field whose LFO runs in Lua: which cc row (1-4), or nil
+function Lfo.lua_target(t,field)
+  local m=Lfo.lua_targets[t]
+  return m~=nil and field~=nil and m[field] or nil
+end
+
+-- true when an LFO can move the field, in the engine or in Lua
+function Lfo.can_move(t,field)
+  return Lfo.target(t,field)~=nil or Lfo.lua_target(t,field)~=nil
 end
 
 -- the fields an LFO of this type can move, in the Instrument screen's order
@@ -112,7 +132,7 @@ function Lfo.target_fields(t)
   local list={}
   local ty=schema.types[t]
   for _,field in ipairs(ty~=nil and ty.fields or {}) do
-    if Lfo.target(t,field)~=nil then
+    if Lfo.can_move(t,field) then
       table.insert(list,field)
     end
   end
@@ -146,7 +166,7 @@ function Lfo.sanitize(list,t)
       end
       d.sus=util.clamp(math.floor(tonumber(s.sus) or d.sus),0,100)
     end
-    if Lfo.target(t,d.target)==nil then
+    if not Lfo.can_move(t,d.target) then
       d.target=""
     end
     out[i]=d
@@ -158,7 +178,9 @@ end
 -- ({rate=,shape=,amount=}, only those given). nil for a bad LFO number; a bad value is skipped.
 function Lfo.parse_shortcode(s)
   local parts={}
-  for part in (tostring(s)..":"):gmatch("([^:]*):") do
+  s=tostring(s)
+  local div=s:find("!",1,true)~=nil and "!" or ":"
+  for part in (s..div):gmatch("([^"..div.."]*)"..div) do
     table.insert(parts,part)
   end
   local n=tonumber(parts[1])
@@ -272,6 +294,64 @@ function Lfo.shape_value(shape,ph)
     return (math.exp(5*(1-ph))-1)/(math.exp(5)-1)*2-1
   end
   return 0
+end
+
+-- An LFO's level as the engine's zlfo has it, worked out in Lua for the targets that have no engine
+-- arg (midi's cc rows): -1..1 (0..1 with dir "up", and for an envelope), to be multiplied by the
+-- amount and the field's range.
+--   l: the LFO's settings; o: a note's m shortcode over them ({shape=,rate=,amount=}, or nil)
+--   note_beat: when the track's last note started (nil: none yet); len: that note's length in seconds
+--   seed: a number of its own for the random shapes
+local function noise(i,seed)
+  return (math.sin(i*12.9898+seed*78.233)*43758.5453)%1*2-1
+end
+function Lfo.level(l,o,note_beat,len,seed)
+  o=o or {}
+  if Lfo.is_env(l) then
+    if note_beat==nil then
+      return 0
+    end
+    local e=l
+    if o.rate~=nil then
+      e={} -- an envelope's m rate is its decay
+      for k,x in pairs(l) do e[k]=x end
+      e.dec=o.rate
+    end
+    local sec=(clock.get_beats()-note_beat)*clock.get_beat_sec()
+    return Lfo.env_value(e,sec,len) or 0
+  end
+  local start=Lfo.reset_beat or 0
+  if l.mode>1 then
+    if note_beat~=nil and note_beat>=start then
+      start=note_beat
+    elseif l.mode>2 then
+      return 0 -- hold, once: not started
+    end
+  end
+  local cycles=math.max((clock.get_beats()-start)*24/math.max(o.rate or l.rate,1),0)
+  local ph=cycles-math.floor(cycles)
+  if l.mode>2 and cycles>=1 then
+    if l.mode==4 then
+      return 0 -- once: done
+    end
+    ph=0.9999 -- hold: the end of the cycle
+    cycles=0.9999
+  end
+  local shape=o.shape or l.shape
+  local s
+  if shape==6 or shape==7 then
+    local i=math.floor(cycles)
+    local r1=noise(i,seed or 0)
+    if shape==6 then
+      s=r1
+    else
+      local r0=noise(i-1,seed or 0)
+      s=r0+(r1-r0)*(0.5-0.5*math.cos(math.pi*ph))
+    end
+  else
+    s=Lfo.shape_value(shape,ph)
+  end
+  return l.dir==2 and (s+1)/2 or s
 end
 
 -- when the transport last started, in beats (for drawing the LFO's position)
