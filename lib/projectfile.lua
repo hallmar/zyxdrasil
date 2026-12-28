@@ -418,27 +418,52 @@ end
 
 -- writes the project's files under name (in Projectfile.folder()). of: for the recovery copy, the
 -- project it is a copy of. Returns true, or false and why
-local function save_files(name,of)
+-- dry: nothing is written, the project is only put into text (Projectfile.mark_saved).
+-- Returns true, nil and the text of each file by name (what "changed since" compares), or false and why
+local function save_files(name,of,dry)
   local dir=Projectfile.dir(name)
   local new=dir..".saving/"
-  finish_swap(name)
-  Projectfile.sh("rm -rf "..q(new))
-  util.make_dir(new.."patterns")
-  util.make_dir(new.."instruments")
-  util.make_dir(dir.."samples")
-  local function fail(why)
+  if not dry then
+    finish_swap(name)
     Projectfile.sh("rm -rf "..q(new))
+    util.make_dir(new.."patterns")
+    util.make_dir(new.."instruments")
+    util.make_dir(dir.."samples")
+  end
+  local function fail(why)
+    if not dry then
+      Projectfile.sh("rm -rf "..q(new))
+    end
     return false,why
   end
+  local texts={}
+  local function put(file,data,text_only)
+    local ok,s=pcall(json.encode,data)
+    if not ok then
+      print("project: could not encode "..file..": "..tostring(s))
+      return false
+    end
+    texts[file]=s
+    if dry or text_only then
+      return true
+    end
+    local f=io.open(new..file,"w")
+    if f==nil then
+      return false
+    end
+    f:write(s)
+    f:close()
+    return true
+  end
   for n,ptn in pairs(patterns) do
-    if not Projectfile.write_json(new.."patterns/"..hex(n)..".json",Projectfile.pattern_dump(n,ptn)) then
+    if not put("patterns/"..hex(n)..".json",Projectfile.pattern_dump(n,ptn)) then
       return fail("could not save P"..hex(n))
     end
   end
   -- only instruments that were edited, named or assigned
   for _,inst in pairs(instruments) do
     if instrument_.should_save(inst) then
-      if not Projectfile.write_json(new.."instruments/"..hex(inst.id)..".json",instrument_.dumps(inst)) then
+      if not put("instruments/"..hex(inst.id)..".json",instrument_.dumps(inst)) then
         return fail("could not save I"..hex(inst.id))
       end
     end
@@ -448,6 +473,13 @@ local function save_files(name,of)
     settings={show_follow_summary=show_follow_summary}}
   for i,track in ipairs(tracks) do
     data.tracks[i]=track:dumps()
+  end
+  -- what is compared: the settings and the slots, without the name and the time of the save
+  if not put("project",{params=values,data=data},true) then
+    return fail("could not save")
+  end
+  if dry then
+    return true,nil,texts
   end
   local doc={
     format=Projectfile.FORMAT,
@@ -464,7 +496,32 @@ local function save_files(name,of)
     return fail("could not save")
   end
   finish_swap(name)
+  return true,nil,texts
+end
+
+-- the project as it was last saved, loaded or started, as text: for "changed since?"
+local saved_texts=nil
+local function same_texts(a,b)
+  if a==nil or b==nil then
+    return false
+  end
+  for k,v in pairs(a) do
+    if b[k]~=v then
+      return false
+    end
+  end
+  for k in pairs(b) do
+    if a[k]==nil then
+      return false
+    end
+  end
   return true
+end
+
+-- a project was loaded or started: what it is now counts as saved
+function Projectfile.mark_saved()
+  local ran,ok,_,texts=pcall(save_files,"-",nil,true)
+  saved_texts=(ran and ok) and texts or nil
 end
 
 -- returns true, or false and why
@@ -473,14 +530,15 @@ function Projectfile.save(name)
   if name=="" then
     return false,"no name"
   end
-  local ok,why=save_files(name)
+  local ok,why,texts=save_files(name)
   if not ok then
     return false,why
   end
+  saved_texts=texts
   remember(name)
   Projectfile.recovery_clear() -- what it held is saved now
   if autosave_saved~=nil then
-    autosave_saved()
+    autosave_saved(true)
   end
   return true
 end
@@ -496,12 +554,13 @@ end
 function Projectfile.recovery_save()
   util.make_dir(recovery_base())
   base=recovery_base()
-  local ran,ok,why=pcall(save_files,RECOVERY,Projectfile.current or "")
+  local ran,ok,why,texts=pcall(save_files,RECOVERY,Projectfile.current or "")
   base=nil
   if not ran then
     return false,tostring(ok)
   end
-  return ok,why
+  -- third: nothing differs from the saved project (the keys were only moving about)
+  return ok,why,ok and same_texts(texts,saved_texts)
 end
 
 -- nil: there is none. Else {of=the project it is a copy of ("": one with no name), saved=when}

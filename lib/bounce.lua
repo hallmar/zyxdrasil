@@ -12,12 +12,24 @@
 -- (transpose, scale, swing, the note's v, n, y, x and its j<cc>!<value>), the pattern's program
 -- change, and the instrument's cc rows as they stand (an LFO on a row is not in the file). A note's
 -- chance (q) is rolled once: the file is one pass.
--- A MIDI instrument with its audio input on: asks each time, M the .mid file, A the audio.
+--
+-- CTRL+B opens a small menu first (as in Zyxi), kept from one bounce to the next:
+--   bounce  clip: as above.  file: the file only, the slot stays as it is.
+--           .mid: only for a MIDI instrument with its audio input on (without it, a MIDI slot is
+--           written as a .mid at once, with no menu)
+--   end     cut: the file ends on the pattern's last pulse, so a clip of it loops in time.
+--           ring out: the track stops at the pattern's end and what still sounds is recorded too (up
+--           to TAIL_MAX seconds; the silence after it is taken off). The file is longer than the
+--           pattern: a clip of it does not loop in time by itself.
+--   UP DOWN the row, LEFT RIGHT the choice, ENTER bounces, ESC closes (E2, E3, K3, K2).
 --
 -- ESC (or CTRL+B again) ends a bounce that waits or records; nothing is kept.
 local Bounce={}
 
 Bounce.MAX_SECONDS=60
+Bounce.TAIL_MAX=10 -- seconds of ringing out after the pattern's end, at the most
+local last_to=1 -- the menu's choices, kept from one bounce to the next
+local last_ring=false
 local PPQ=96 -- ticks a quarter note in the file: 4 a pulse
 local st=nil -- {state="ask"|"armed"|"recording"|"writing",t=,row=,ptn=,pulses=,...}
 
@@ -176,7 +188,7 @@ local function record_gain(t)
   return g*10^(util.clamp(-db,-24,30)/20)
 end
 
-function Bounce.arm(t,row)
+function Bounce.arm(t,row,to,ring)
   local pn=track_patterns[t][row]
   local ptn=patterns[pn]
   local tr=tracks[t]
@@ -193,7 +205,7 @@ function Bounce.arm(t,row)
     show_message(string.format("%d s: over %d, not bounced",util.round(secs),Bounce.MAX_SECONDS))
     return
   end
-  st={state="armed",t=t,row=row,ptn=pn,pulses=n}
+  st={state="armed",t=t,row=row,ptn=pn,pulses=n,to=to or "clip",ring=ring==true}
   local playing=params:get("play")==1 and tr.CurrentPtn==row
   if not playing then
     tr:playPtn(row)
@@ -205,8 +217,11 @@ function Bounce.arm(t,row)
 end
 
 function Bounce.cancel(quiet)
-  if st~=nil and st.state=="recording" then
+  if st~=nil and (st.state=="recording" or st.state=="tail") then
     engine.rec_track_stop("",0)
+  end
+  if st~=nil then
+    show_progress(0)
   end
   if st~=nil and not quiet then
     show_message("bounce ended: nothing kept")
@@ -224,6 +239,10 @@ end
 
 -- the take is a file: a clip instrument with it, and a pattern with that clip into the slot
 function Bounce.done(s)
+  if s.to=="file" then
+    show_message("bounced to "..s.path:match("([^/]+)$"),4)
+    return true
+  end
   local n=instrument_.free_number()
   local pn=pattern_.free_number()
   if n==nil or pn==nil then
@@ -234,7 +253,8 @@ function Bounce.done(s)
   local inst=get_instrument(n)
   instrument_.set_type(inst,TYPE_CLIP)
   inst.name="bounce"..hex2(s.ptn)
-  instrument_.set_value(inst,"bpm",s.tempo) -- the loop is the pattern's length, and follows the tempo
+  -- cut: the loop is the pattern's length, and follows the tempo. Rung out: it is longer than that
+  instrument_.set_value(inst,"bpm",s.tempo)
   instrument_.load_sample(inst,s.path,json.encode({cursors={0,s.secs}}))
   patterns[pn]=pattern_:new{id=pn}
   patterns[pn].instrument=n
@@ -246,7 +266,8 @@ function Bounce.done(s)
     end
   end
   if track_patterns[s.t][s.row]==s.ptn then
-    track_patterns[s.t][s.row]=pn
+    -- a step of the Project screen's undo: CTRL+Z puts the old pattern back (the clip instrument stays)
+    project_.slot_step("bounce",s.t,s.row,pn,{pn})
     local tr=tracks[s.t]
     if params:get("play")==1 and tr.CurrentPtn==s.row then
       tr:playPtn(s.row) -- it plays the slot: the clip takes over at the next launch
@@ -259,13 +280,29 @@ function Bounce.done(s)
   return true
 end
 
+-- the shell line that takes the silence off a rung-out file's end, never to less than the pattern's
+-- length (keep, seconds), and prints the length it has then
+function Bounce.trim_cmd(path,keep)
+  local tmp=path..".tmp.wav"
+  return string.format([[sox '%s' '%s' reverse silence 1 0.01 0.1%% reverse 2>/dev/null; ]]
+    ..[[d=$(soxi -D '%s' 2>/dev/null || echo 0); ]]
+    ..[[if awk "BEGIN{exit !($d<%f)}"; then sox '%s' '%s' trim 0 %f 2>/dev/null; fi; ]]
+    ..[[if [ -s '%s' ]; then mv '%s' '%s'; fi; soxi -D '%s']],
+    path,tmp,tmp,keep,path,tmp,keep,tmp,tmp,path,path)
+end
+
 local function finish()
   local s=st
-  s.secs=util.clamp(s.pulses*60/s.tempo/24,0,Bounce.MAX_SECONDS)
+  s.loop_secs=util.clamp(s.pulses*60/s.tempo/24,0,Bounce.MAX_SECONDS)
+  s.secs=s.loop_secs
+  if s.tail_start~=nil then
+    s.secs=util.clamp(s.loop_secs+(util.time()-s.tail_start),s.loop_secs,Bounce.MAX_SECONDS)
+  end
   util.make_dir(Bounce.audio_folder())
   s.path=string.format("%s%s-P%s-%s.wav",Bounce.audio_folder(),project_name(),hex2(s.ptn),os.date("%H%M%S"))
   os.remove(s.path)
   engine.rec_track_stop(s.path,s.secs)
+  show_progress(0)
   s.state="writing"
   -- the engine writes in the background: the file is whole once its size stops changing
   clock.run(function()
@@ -279,6 +316,20 @@ local function finish()
         f:close()
       end
       if now~=nil and now>44 and now==size then
+        if s.tail_start~=nil and norns~=nil and norns.system_cmd~=nil then
+          -- rung out: the silence after it goes (in the background: the clock is not held)
+          norns.system_cmd(Bounce.trim_cmd(s.path,s.loop_secs),function(out)
+            local d=tonumber((tostring(out or ""):match("([%d%.]+)%s*$")))
+            if d~=nil and d>0 then
+              s.secs=d
+            end
+            if st==s then
+              st=nil
+              Bounce.done(s)
+            end
+          end)
+          return
+        end
         st=nil
         Bounce.done(s)
         return
@@ -293,6 +344,21 @@ local function finish()
   end)
 end
 
+-- the pattern is over and the bounce rings out: the track plays no more, what sounds is recorded
+local function tail()
+  local s=st
+  s.state="tail"
+  s.tail_start=util.time()
+  local secs=math.min(Bounce.TAIL_MAX,Bounce.MAX_SECONDS-s.pulses*60/s.tempo/24)
+  show_message("bounce: ringing out...",secs)
+  clock.run(function()
+    clock.sleep(math.max(secs,0))
+    if st==s and s.state=="tail" then
+      finish()
+    end
+  end)
+end
+
 -- a track's pattern starts (again) (track:emit, before its first notes)
 function Bounce.pattern_edge(t)
   if st==nil or t~=st.t or params:get("play")==0 then
@@ -301,19 +367,35 @@ function Bounce.pattern_edge(t)
   if st.state=="armed" and tracks[t].CurrentPtn==st.row and track_patterns[t][st.row]==st.ptn then
     begin()
   elseif st.state=="recording" then
+    if st.ring then
+      tail()
+      return "stop" -- the track stops here: its pattern does not start again
+    end
     finish()
   end
 end
 
 -- the clock loop, every pulse, after the tracks
 function Bounce.pulse()
-  if st==nil or (st.state~="armed" and st.state~="recording") then
+  if st==nil or (st.state~="armed" and st.state~="recording" and st.state~="tail") then
     return
   end
-  if params:get("play")==0 then
+  if st.state=="recording" and st.pulses>0 then
+    show_progress(util.clamp((transport_pulse-st.start_pulse)/st.pulses*100,1,100)) -- the message fills up
+  end
+  if st.state=="tail" then
+    if params:get("play")==0 then
+      finish() -- the transport stopped while it rang out: what there is, is kept
+    end
+  elseif params:get("play")==0 then
     Bounce.cancel() -- the transport stopped
   elseif st.state=="recording" and transport_pulse-st.start_pulse>=st.pulses then
-    finish() -- the track stopped or went elsewhere before its pattern came round again
+    -- the track stopped or went elsewhere before its pattern came round again
+    if st.ring then
+      tail()
+    else
+      finish()
+    end
   elseif st.state=="armed" and track_patterns[st.t][st.row]~=st.ptn then
     Bounce.cancel() -- the slot was changed while it waited
   end
@@ -321,11 +403,42 @@ end
 
 -- the keys --------------------------------------------------------------------
 
+-- the menu's rows: what the bounce makes, and how it ends
+local ENDS={"cut","ring out"}
+local function menu_to()
+  return st.tos[st.to_i]
+end
+
+local function menu_go()
+  local t,row,to,ring=st.t,st.row,menu_to(),st.ring
+  last_to,last_ring=st.to_i,st.ring
+  st=nil
+  if to==".mid" then
+    Bounce.write_mid(t,row)
+  else
+    Bounce.arm(t,row,to,ring)
+  end
+end
+
+local function menu_move(d)
+  st.sel=util.clamp(st.sel+d,1,2)
+end
+
+local function menu_change(d)
+  if st.sel==1 then
+    st.to_i=util.clamp(st.to_i+d,1,#st.tos)
+  elseif menu_to()~=".mid" then
+    st.ring=d>0
+  end
+end
+
 -- CTRL+B on slot (t,row)
 function Bounce.key(t,row)
   if st~=nil then
     if st.state=="writing" then
       show_message("bounce: writing the file")
+    elseif st.state=="menu" then
+      st=nil
     else
       Bounce.cancel()
     end
@@ -339,18 +452,23 @@ function Bounce.key(t,row)
   end
   local inst=slot_instrument(t,ptn)
   local ty=inst~=nil and inst.type or tracks[t]:type()
+  local tos={"clip","file"}
   if ty==TYPE_CROW then
     show_message("crow: nothing to bounce")
+    return
   elseif ty==TYPE_MIDI and inst~=nil then
-    if (tonumber(instrument_.value(inst,"midi_audio")) or 1)>1 then
-      st={state="ask",t=t,row=row,ptn=pn}
-      show_message("bounce: M .mid file, A audio clip, ESC",8)
-    else
-      Bounce.write_mid(t,row)
+    if (tonumber(instrument_.value(inst,"midi_audio")) or 1)<=1 then
+      Bounce.write_mid(t,row) -- no audio comes back: the .mid file, at once
+      return
     end
-  else
-    Bounce.arm(t,row)
+    tos={"clip","file",".mid"}
   end
+  st={state="menu",t=t,row=row,ptn=pn,tos=tos,to_i=math.min(last_to,#tos),ring=last_ring,sel=1}
+end
+
+-- the menu is up
+function Bounce.menu()
+  return st~=nil and st.state=="menu"
 end
 
 -- true when the key was the bounce's
@@ -358,21 +476,19 @@ function Bounce.keyboard(k,v)
   if st==nil then
     return false
   end
-  if st.state=="ask" then
-    if v==1 then
-      local t,row=st.t,st.row
-      if k=="M" then
+  if st.state=="menu" then
+    if v>0 then
+      if k=="UP" or k=="DOWN" then
+        menu_move(k=="UP" and -1 or 1)
+      elseif k=="LEFT" or k=="RIGHT" then
+        menu_change(k=="LEFT" and -1 or 1)
+      elseif k=="ENTER" and v==1 then
+        menu_go()
+      elseif (k=="ESC" or k=="CTRL+B") and v==1 then
         st=nil
-        Bounce.write_mid(t,row)
-      elseif k=="A" then
-        st=nil
-        Bounce.arm(t,row)
-      elseif k=="ESC" or k=="CTRL+B" then
-        st=nil
-        show_message("not bounced")
       end
     end
-    return true
+    return true -- nothing reaches the screen under the menu
   end
   if k=="ESC" and st.state~="writing" then
     if v==1 then
@@ -381,6 +497,65 @@ function Bounce.keyboard(k,v)
     return true
   end
   return false
+end
+
+-- the norns' own controls while the menu is up: E2 the row, E3 the choice, K3 bounces, K2 closes
+function Bounce.enc(k,d)
+  if k==2 then
+    menu_move(d>0 and 1 or -1)
+  elseif k==3 then
+    menu_change(d>0 and 1 or -1)
+  end
+end
+
+function Bounce.norns_key(k,z)
+  if z==1 and k==3 then
+    menu_go()
+  elseif z==1 and k==2 then
+    st=nil
+  end
+end
+
+-- the menu, over the Project screen: a row a choice, the chosen one as a chip
+function Bounce.redraw()
+  if not Bounce.menu() then
+    return
+  end
+  local x0,y0,w,h=6,17,116,31
+  screen.level(0)
+  screen.rect(x0,y0,w,h)
+  screen.fill()
+  screen.level(look.text)
+  screen.rect(x0+1,y0+1,w-1,h-1)
+  screen.stroke()
+  local rows={{"bounce",st.tos,st.to_i},{"end",ENDS,st.ring and 2 or 1}}
+  local dim=menu_to()==".mid" -- a .mid has no end to choose
+  for i,r in ipairs(rows) do
+    local y=y0+9+(i-1)*9
+    local sel=st.sel==i
+    local off=i==2 and dim
+    screen.level(off and look.off or (sel and look.selected or look.text))
+    screen.move(x0+5,y)
+    screen.text(r[1])
+    local x=x0+40
+    for j,name in ipairs(r[2]) do
+      local tw=screen.text_extents(name)
+      if j==r[3] and not off then
+        screen.level(sel and look.bar or look.label)
+        screen.rect(x-2,y-6,tw+5,8)
+        screen.fill()
+        screen.level(sel and look.bar_text or 0)
+      else
+        screen.level(off and look.off or look.label)
+      end
+      screen.move(x,y)
+      screen.text(name)
+      x=x+tw+8
+    end
+  end
+  screen.level(look.label)
+  screen.move(x0+5,y0+h-3)
+  screen.text("ENTER bounce   ESC close")
 end
 
 return Bounce

@@ -574,6 +574,24 @@ function Schema.format_for(t,get,field,v)
   return Schema.format(Schema.field(field),v)
 end
 
+-- the engine's makeup for an instrument, in dB (lib/Engine_zyxdrasil.sc levelMakeup and synkMakeup:
+-- the same numbers, change both): how much louder it plays than before the synths were brought to
+-- one loudness. lib/instrument.lua takes it off the volume of an instrument saved before that.
+Schema.LEVEL=2 -- 1: before the makeup; 2: with it
+local SYNK_MAKEUP={2.5,-2.5,7,0,5.5,-2.5,0.5,4,-0.5,-3.5,-5,-3,7.5,-5.5,-3,-2.5}
+function Schema.level_makeup(t,values)
+  if t==TYPE_EINRADDA then return 10
+  elseif t==TYPE_ZASSERSBY then return 12
+  elseif t==TYPE_THRIR then return 5
+  elseif t==TYPE_TROM then return 1.5
+  elseif t==TYPE_HRINGIR then return 3
+  elseif t==TYPE_BILUN then return -4
+  elseif t==TYPE_SYNK then
+    return SYNK_MAKEUP[math.floor(tonumber(values~=nil and values.synk_model) or 6)] or 0
+  end
+  return 0
+end
+
 function Schema.type_name(t)
   return Schema.types[t]~=nil and Schema.types[t].name or "?"
 end

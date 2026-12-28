@@ -26,6 +26,8 @@ Engine_zyxdrasil : CroneEngine {
     var lfoArg; // track id -> the arg each moves (nil = off)
     var lfoLast; // track id -> per LFO [conv,center,mul], to give voices the plain value back
     var mxMakeup; // mx.synths voice -> dB added to its amp (alloc)
+    var synkMakeup; // synk model 1-16 -> dB of makeup (alloc)
+    var levelMakeup; // instrument -> dB of makeup, applied where its live volume is (alloc)
     var extSyns; // the external inputs of MIDI instruments (ext_on): stop_all leaves them running
     // zyxdrasil ^
 
@@ -219,6 +221,20 @@ Engine_zyxdrasil : CroneEngine {
             \malone,16, \kalimba,5, \mdapiano,19, \dreadpiano,-3, \aaaaaa,21, \triangles,6.5,
             \bigbass,-3, \supersaw,9
         ]);
+
+        // the same for the other synths: each at its defaults through the whole engine, rendered and
+        // measured as loudness meters do (K-weighted, the loudest 400 ms; the plucked and struck ones by
+        // their loudest 100 ms), then brought to where the mx.synths voices sit (about -17 LUFS at 0 dB).
+        // Before: zassersby 16 dB under (brought up 12: its attack peaks high), einradda 10, thrir 5, hringir about 5 (its noise burst makes each
+        // note a few dB different, and it rises with the pitch), trom 1.5; synk from -11.7 (fm) to -24.5
+        // (swarm). bilun measured level with them but its clicks peak 5 dB over everything else, and it
+        // is heard as loud: 4 dB down. The makeup is a plain gain where the voice's live volume is, after
+        // everything that shapes the sound, so a volume that much lower gives the sound of before
+        // exactly: lib/instrument.lua does that to an instrument saved before this (LEVEL). The same
+        // numbers are in lib/instrument_schema.lua (Schema.level_makeup): change both.
+        // oilcan is left: its volume drives its saturation, so its level is part of its sound.
+        synkMakeup = [2.5,-2.5,7,0,5.5,-2.5,0.5,4,-0.5,-3.5,-5,-3,7.5,-5.5,-3,-2.5];
+        levelMakeup = (einradda: 10, zassersby: 12, thrir: 5, trom: 1.5, hringir: 3, bilun: -4);
 
         buses = Dictionary.new();
         syns = Dictionary.new();
@@ -1114,7 +1130,7 @@ Engine_zyxdrasil : CroneEngine {
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
 
                                     snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
-                                    snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+                                    snd = snd * Lag.kr(\vol.kr(1),0.02)*levelMakeup[\zassersby].dbamp; // live track volume
 			Out.ar(\outtrack.kr(0),snd);
             Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
             Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
@@ -1195,7 +1211,7 @@ Engine_zyxdrasil : CroneEngine {
             snd = Pan2.ar(snd,Lag.kr(pan,0.1));
 
                                     snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
-                                    snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+                                    snd = snd * Lag.kr(\vol.kr(1),0.02)*levelMakeup[\zassersby].dbamp; // live track volume
 			Out.ar(\outtrack.kr(0),snd);
             Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
             Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
@@ -1235,7 +1251,7 @@ Engine_zyxdrasil : CroneEngine {
             snd=snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(0.1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             snd=Pan2.ar(snd,Lag.kr(pan,0.01));
             snd=snd*EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
-            snd=snd*Lag.kr(\vol.kr(1),0.02); // live track volume
+            snd=snd*Lag.kr(\vol.kr(1),0.02)*levelMakeup[\einradda].dbamp; // live track volume
             Out.ar(\outtrack.kr(0),snd);
             Out.ar(\out.kr(0),\compressible.kr(0,0.01)*(1-\sendreverb.kr(0,0.01))*snd);
             Out.ar(\outsc.kr(0),\compressing.kr(0,0.01)*snd);
@@ -1377,7 +1393,7 @@ Engine_zyxdrasil : CroneEngine {
             snd=snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(0.1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             snd=Pan2.ar(snd,Lag.kr(pan,0.01));
             snd=snd*EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
-            snd=snd*Lag.kr(\vol.kr(1),0.02); // live track volume
+            snd=snd*Lag.kr(\vol.kr(1),0.02)*synkMakeup[i].dbamp; // live track volume
             Out.ar(\outtrack.kr(0),snd);
             Out.ar(\out.kr(0),\compressible.kr(0,0.01)*(1-\sendreverb.kr(0,0.01))*snd);
             Out.ar(\outsc.kr(0),\compressing.kr(0,0.01)*snd);
@@ -1421,7 +1437,7 @@ Engine_zyxdrasil : CroneEngine {
             snd=snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(0.012)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             snd=Pan2.ar(snd,Lag.kr(pan,0.01));
             snd=snd*EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
-            snd=snd*Lag.kr(\vol.kr(1),0.02); // live track volume
+            snd=snd*Lag.kr(\vol.kr(1),0.02)*levelMakeup[\thrir].dbamp; // live track volume
             Out.ar(\outtrack.kr(0),snd);
             Out.ar(\out.kr(0),\compressible.kr(0,0.01)*(1-\sendreverb.kr(0,0.01))*snd);
             Out.ar(\outsc.kr(0),\compressing.kr(0,0.01)*snd);
@@ -1468,7 +1484,7 @@ Engine_zyxdrasil : CroneEngine {
             snd=snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(0.01)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
             snd=Pan2.ar(snd,Lag.kr(pan,0.01));
             snd=snd*EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
-            snd=snd*Lag.kr(\vol.kr(1),0.02); // live track volume
+            snd=snd*Lag.kr(\vol.kr(1),0.02)*levelMakeup[\trom].dbamp; // live track volume
             Out.ar(\outtrack.kr(0),snd);
             Out.ar(\out.kr(0),\compressible.kr(0,0.01)*(1-\sendreverb.kr(0,0.01))*snd);
             Out.ar(\outsc.kr(0),\compressing.kr(0,0.01)*snd);
@@ -1834,7 +1850,7 @@ Engine_zyxdrasil : CroneEngine {
             snd=Select.ar(K2A.ar(cr>0),[snd,Latch.ar((snd*levels).round/levels,Impulse.ar(sr/hold))]);
             snd=snd*on*0.9*amp;
             Line.kr(0,1,((rep-1)*space)+length+0.01,doneAction:2);
-            percOut.(Pan2.ar(snd,Lag.kr(pan,0.01)));
+            percOut.(Pan2.ar(snd,Lag.kr(pan,0.01))*levelMakeup[\bilun].dbamp);
         }).add;
         });
 
@@ -1940,7 +1956,7 @@ Engine_zyxdrasil : CroneEngine {
                 Ringz.ar(exc,pf.min(SampleRate.ir*0.45),ring/(1+(k*(1.2-br))))*(n*po*pi).sin.abs/(n**(1.6-br))*(pf<(SampleRate.ir*0.45));
             })*0.07*amp;
             DetectSilence.ar(snd+Impulse.ar(0),0.0003,0.1,doneAction:2);
-            percOut.(Pan2.ar(snd,Lag.kr(pan,0.01)));
+            percOut.(Pan2.ar(snd,Lag.kr(pan,0.01))*levelMakeup[\hringir].dbamp);
         }).add;
 
         SynthDef("kick", { |basefreq = 40, ratio = 6, sweeptime = 0.05, preamp = 1, amp = 1,
@@ -3249,7 +3265,8 @@ Engine_zyxdrasil : CroneEngine {
         this.addCommand("synk_note_on","sfffffffffffffffffffffffs",{ arg msg;
             var id=msg[1].asString;
             var note=msg[2], lastnote=msg[3], db=msg[4], glide=msg[5], bend=msg[6], duration=msg[7];
-            var def="synk"++(msg[8].round.clip(1,16).asInteger);
+            var model=msg[8].round.clip(1,16).asInteger;
+            var def="synk"++model;
             var monophonic_release=msg[22].max(0.005), retrig=msg[23];
             var locked=this.lockSet(msg[25]);
             var hit=duration/(retrig+1);
@@ -3503,7 +3520,7 @@ Engine_zyxdrasil : CroneEngine {
             });
         });
 
-        // hringir, the stand-in (lib/track.lua play_fn[TYPE_HRINGIR]): track, note, db, bend, structure,
+        // hringir (lib/track.lua play_fn[TYPE_HRINGIR]): track, note, db, bend, structure,
         // brightness, damping, position, pan, compressible, compressing, reverb send, delay send, mono
         // release, retrig, duration, vol, the locks
         this.addCommand("hringir_note_on","sffffffffffffffffs",{ arg msg;

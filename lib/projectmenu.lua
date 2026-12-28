@@ -267,9 +267,10 @@ function projectmenu:do_row()
   elseif r.id=="merge" then
     self:open_list("merge")
   elseif r.id=="new" then
-    if self:confirmed("new","","ENTER again: new project") then
+    if self:confirmed("new","",project_unsaved() and "unsaved work! ENTER: new project" or "ENTER again: new project") then
       projectfile_.recovery_clear()
       local template,why=projectfile_.new_project()
+      autosave_saved() -- what it starts as counts as saved
       if template~=nil then
         show_message("new from "..template..(why~=nil and (": "..why) or ""),why~=nil and 4 or nil)
       else
@@ -421,7 +422,7 @@ function projectmenu:keyboard(k,v)
       end
     elseif (k=="ENTER" or k=="RIGHT") and v==1 then
       local name=self.names[self.pick]
-      if name~=nil and self:confirmed("load",name,"ENTER again: load "..name) then
+      if name~=nil and self:confirmed("load",name,(project_unsaved() and "unsaved work! ENTER: load " or "ENTER again: load ")..name) then
         if self.list_kind=="bundles" then
           local ok,why=bundle_.open(name)
           if ok then
@@ -568,6 +569,9 @@ function projectmenu:redraw()
         local value=nil
         if r.id=="quick" then
           value=projectfile_.current or "asks a name"
+          if projectfile_.current~=nil and project_unsaved() then
+            value=value.."*" -- there is work it does not have
+          end
         elseif r.id=="make_bundle" and bundle_.busy() then
           value=bundle_.status()
         elseif r.id=="save_insts" and self.row==i then

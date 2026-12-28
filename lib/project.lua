@@ -684,6 +684,12 @@ local function step(self,e,back)
   end
 end
 
+-- a slot gets another pattern, as one step CTRL+Z takes back (a bounce: lib/bounce.lua). created: the
+-- pattern numbers made for it, which go with the undo and come back with the redo
+function Project.slot_step(what,t,row,n,created)
+  apply(what,{{t,row,n}},nil,created)
+end
+
 function Project:undo()
   local e=table.remove(edits)
   if e==nil then
@@ -1178,14 +1184,18 @@ function Project:keyboard_inner(k,v)
       toggle_solo(TP_x)
     end
     do return end
-  elseif k=="CTRL+UP" then
-    if v==1 then
-    -- change clade for the slot/pattern?
+  elseif k=="CTRL+UP" or k=="CTRL+DOWN" or k=="CTRL+SHIFT+UP" or k=="CTRL+SHIFT+DOWN" then
+    -- the tempo, as in Zyxi: a bpm a press (held: it goes on), with SHIFT ten
+    if v>0 then
+      local d=(k:find("UP") and 1 or -1)*(k:find("SHIFT") and 10 or 1)
+      params:set("clock_tempo",util.clamp(math.floor(params:get("clock_tempo")+0.5)+d,20,300))
+      show_message("tempo: "..math.floor(params:get("clock_tempo")+0.5).." bpm",1)
     end
     do return end
-  elseif k=="CTRL+DOWN" then
+  elseif k=="CTRL+Q" or k=="CTRL+SHIFT+Q" then -- the launch quantize: the next one, with SHIFT the one before
     if v==1 then
-    -- change clade? 
+      params:delta("launch_quant",k=="CTRL+Q" and 1 or -1)
+      show_message("launch quantize: "..params:string("launch_quant"))
     end
     do return end
   elseif k=="CTRL+LEFT" then
@@ -1522,6 +1532,12 @@ function Project:redraw() --TODO: make a sick UI
     screen.fill()
   else
     screen.rect(1,1,4,4)
+    screen.fill()
+  end
+  -- a small dot at its lower right while there is work the saved project does not have
+  -- (project_unsaved, zyxdrasil.lua): clear of both shapes, a pixel short of track 1's box
+  if project_unsaved~=nil and project_unsaved() then
+    screen.rect(5,5,2,2)
     screen.fill()
   end
 

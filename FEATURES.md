@@ -390,22 +390,49 @@ On every screen:
 - The infinite pad and mx.samples are gone: synk (Zyxi's fletta) and annad have their numbers, as in Zyxi, so a project
   goes from one to the other. An instrument saved as an infinite pad loads as synk, one saved as
   mx.samples as annad; they keep their common rows (volume, pan, sends) and sound different.
-- **Bounce (CTRL+B on a slot)**, one slot at a time. The slot plays once from its pattern's start and its
-  track is recorded for the pattern's length, dry: before the reverb, delay and flanger it sends to and
-  before the sidechain, and without the track's volume. The take is the sample of a new clip instrument
-  ("bounceNN", at the tempo it was recorded at, so it follows the tempo), and a new empty pattern with that
-  clip takes the pattern's place in the slot, with the same follow action. The old pattern and its
-  instrument stay in the project: set the slot back to the old pattern's number to undo it. In real time, 60
-  seconds at most; with the transport stopped it starts it. ESC or CTRL+B again ends a bounce that waits or
-  records, and nothing is kept; so does stopping the transport. The file goes to the project's samples
-  folder (no project name yet: `audio/zyxdrasil/bounces/`). A note still ringing at the pattern's end is cut
-  there. Not while the Record page records.
+- **Bounce (CTRL+B on a slot)**, one slot at a time. A small menu comes first, as in Zyxi, with the choices
+  of the last bounce: UP and DOWN pick the row, LEFT and RIGHT the choice, ENTER bounces, ESC closes (E2, E3,
+  K3, K2).
+  - **bounce: clip.** The slot plays once from its pattern's start and its track is recorded for the
+    pattern's length, dry: before the reverb, delay and flanger it sends to and before the sidechain, and
+    without the track's volume. The take is the sample of a new clip instrument ("bounceNN", at the tempo it
+    was recorded at, so it follows the tempo), and a new empty pattern with that clip takes the pattern's
+    place in the slot, with the same follow action. The old pattern and its instrument stay in the project.
+    CTRL+Z puts the old pattern back in the slot (CTRL+Y: the clip again); the clip instrument stays until
+    clean up. While it records, the message fills up like a bar.
+  - **bounce: file.** The same recording, as a file only: the slot stays as it is.
+  - **end: cut.** The file ends on the pattern's last pulse, so a clip of it loops in time. A note still
+    ringing there is cut.
+  - **end: ring out.** At the pattern's end the track stops and what still sounds is recorded too, for up to
+    10 seconds; the silence after it is taken off. The file is longer than the pattern, so a clip of it does
+    not loop in time by itself. The track stays stopped afterwards.
+  - In real time, 60 seconds at most; with the transport stopped it starts it. ESC or CTRL+B again ends a
+    bounce that waits or records, and nothing is kept; so does stopping the transport (while it rings out,
+    what there is, is kept). The file goes to the project's samples folder (no project name yet:
+    `audio/zyxdrasil/bounces/`). Not while the Record page records.
 - **Bounce of a MIDI slot**: the pattern as a `.mid` file (format 0) in `data/zyxdrasil/midi/`, named
-  `<project>-P<number>.mid`, written at once; the slot stays as it is. Notes as the track plays them
-  (transpose, scale, swing, the note's `v`, `n`, `y`, `x` and `j<cc>!<value>`), the pattern's program and bank,
-  and the instrument's cc rows as they stand. A note's chance (`q`) is rolled once, so the file is one pass; an
-  LFO on a cc row is not in the file. A MIDI instrument with its audio input on asks each time: M writes
-  the `.mid`, A records the audio as above. Crow slots are not bounced.
+  `<project>-P<number>.mid`, written at once with no menu; the slot stays as it is. Notes as the track plays
+  them (transpose, scale, swing, the note's `v`, `n`, `y`, `x` and `j<cc>!<value>`), the pattern's program and
+  bank, and the instrument's cc rows as they stand. A note's chance (`q`) is rolled once, so the file is one
+  pass; an LFO on a cc row is not in the file. A MIDI instrument with its audio input on gets the menu, with
+  `.mid` as a third choice beside clip and file. Crow slots are not bounced.
+- **One loudness for the synths.** Each synth at its default settings was rendered through the whole engine
+  and measured as loudness meters do, then given a fixed gain so that it sits where the mx.synths voices
+  already did: einradda +10 dB, zassersby +12 (it was 16 under; its attack peaks high), thrir +5, trom +1.5,
+  hringir +3, bilun −4 (level by the meter, but its clicks peak highest and it is heard as loud), and each of
+  synk's sixteen models its own (from −5.5 to +7.5: they were 13 dB apart and are now within half a dB).
+  Oilcan is left as it was, since its volume drives its saturation; so are annad, mx.synths and the sample
+  players. **Older projects keep their balance**: an instrument saved before this has its volume moved the
+  other way when it loads (and a knob on its volume with it), which gives the sound of before exactly; it is
+  then saved as a new one. The same for instruments from the library, bundles, the template and zxcvbn
+  PSETs. A volume that would pass the ends of its range (−48 to +12 dB) stops there.
+- **Unsaved work**: a small dot at the lower right of the play / stop mark, and a `*` after the project's
+  name on the quick save row of the Project settings, while there is work the saved project does not have.
+  Loading a project or starting a new one then says "unsaved work!" where it asks for ENTER again. Anything pressed or turned since the save
+  counts, until an autosave finds the project the same as the saved one: so only moving about is forgiven
+  within half a minute of standing still while stopped.
+- CTRL+UP and CTRL+DOWN change the tempo by 1 bpm (with SHIFT: by 10); CTRL+Q steps the launch quantize (with
+  SHIFT: back).
 - CTRL+M mutes the track, SHIFT+M solos it.
 - CTRL+S saves the project (the first time, it asks for a name).
 - What it shows: track numbers lit while the track plays and dim while muted, a pixel under each that flashes

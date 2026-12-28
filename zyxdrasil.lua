@@ -371,6 +371,7 @@ if (test == 1) then
       params:set("load_default",2)
     end
   end
+  autosave_saved() -- what the script starts with counts as saved (the Project screen's hollow mark)
 
   -- setup clock
    clock_pulse=0
@@ -496,7 +497,7 @@ kbd_throws={} -- key -> {track, kind}: the throws held now
 -- next stop. Project settings: "autosave" turns it off, "recover unsaved work" loads the copy.
 local AUTOSAVE_EVERY=30
 local AUTOSAVE_IDLE=3
-local autosave={edits=0,saved=0,last=0,touched=0}
+local autosave={edits=0,saved=0,last=0,touched=0,project=0}
 
 -- something was pressed or turned: there may be work to keep
 function autosave_touch()
@@ -510,8 +511,21 @@ function autosave_busy()
 end
 
 -- the project was saved or loaded: nothing to keep until the next touch
-function autosave_saved()
+-- have_texts: the save itself kept what it wrote; else the project is put into text here, to compare with
+function autosave_saved(have_texts)
   autosave.saved=autosave.edits
+  autosave.project=autosave.edits
+  if not have_texts and projectfile_~=nil and projectfile_.mark_saved~=nil then
+    projectfile_.mark_saved()
+  end
+end
+
+-- is there work the saved project does not have? (the hollow play / stop mark of the Project screen,
+-- and the warning before a load or a new project.) Anything pressed or turned since the save counts,
+-- until an autosave finds the project the same as the saved one: so moving about is forgiven within
+-- half a minute of standing still, while stopped.
+function project_unsaved()
+  return autosave.edits~=autosave.project
 end
 
 function autosave_tick()
@@ -523,10 +537,14 @@ function autosave_tick()
     return
   end
   local n=autosave.edits
-  local ok,why=projectfile_.recovery_save()
+  local ok,why,same=projectfile_.recovery_save()
   autosave.last=util.time()
   if ok then
     autosave.saved=n
+    if same then
+      autosave.project=n -- nothing differs from the saved project: nothing to recover either
+      projectfile_.recovery_clear()
+    end
   end
   print(string.format("zyxdrasil: autosave %s, %d ms",ok and "written" or ("failed: "..tostring(why)),util.round((autosave.last-t)*1000)))
 end
@@ -1074,11 +1092,19 @@ function enc(k,d)
     end
     return
   end
+  if bounce_.menu() then -- the bounce's menu: E2 the row, E3 the choice
+    bounce_.enc(k,d)
+    return
+  end
   autosave_touch()
   screens[screen_ind]:enc(k,d)
 end
 
 function key(k,z)
+  if bounce_.menu() then -- the bounce's menu: K3 bounces, K2 closes
+    bounce_.norns_key(k,z)
+    return
+  end
   autosave_touch()
   screens[screen_ind]:key(k,z)
 end
@@ -1106,6 +1132,7 @@ function redraw()
   else
     screens[screen_ind]:redraw()
   end
+  bounce_.redraw() -- the bounce's menu (CTRL+B on a slot), over the screen
   draw_message()
 
   if debounce_fn["pitch_in_r"]~=nil then

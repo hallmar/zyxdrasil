@@ -520,6 +520,7 @@ function Instrument.dumps(inst)
     id=inst.id,
     name=inst.name,
     type=inst.type,
+    level=schema.LEVEL, -- its volume is for the engine with the loudness makeup (Instrument.level_upgrade)
     values=inst.values,
     knobs=inst.knobs,
     lfos=inst.lfos,
@@ -583,6 +584,32 @@ function Instrument.dj_upgrade(t,values,data)
   end
 end
 
+-- an instrument saved before the synths were brought to one loudness: the engine now plays it louder
+-- (or softer) by schema.level_makeup, so its volume goes the other way and it sounds as it did. A knob
+-- on its volume moves with it. inst.values and inst.type are set; inst.knobs come after (loads).
+function Instrument.level_upgrade(inst,data)
+  if (tonumber(data.level) or 1)>=schema.LEVEL then
+    return 0
+  end
+  local d=schema.level_makeup(inst.type,inst.values)
+  if d==0 then
+    return 0
+  end
+  local f=schema.field("volume")
+  local lo,hi=f.min or -48,f.max or 12
+  inst.values.volume=util.clamp((tonumber(inst.values.volume) or 0)-d,lo,hi)
+  for _,kn in ipairs(type(data.knobs)=="table" and data.knobs or {}) do
+    if type(kn)=="table" and kn.field=="volume" then
+      for _,key in ipairs({"min","max","punch"}) do
+        if tonumber(kn[key])~=nil then
+          kn[key]=util.clamp(kn[key]-d,lo,hi)
+        end
+      end
+    end
+  end
+  return d
+end
+
 function Instrument.loads(data)
   if data==nil or tonumber(data.id)==nil then
     return nil
@@ -615,6 +642,7 @@ function Instrument.loads(data)
       end
     end
   end
+  Instrument.level_upgrade(inst,data)
   if (tonumber(inst.values.midi_audio) or 1)>2 then
     inst.values.midi_audio=2 -- in L and in R are gone: an external input is stereo
   end

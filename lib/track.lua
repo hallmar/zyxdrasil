@@ -2341,8 +2341,10 @@ function track:emit()
       if recorder~=nil then
         recorder:pattern_edge(self.id) -- a take that starts or stops at "pattern end"
       end
-      if bounce_~=nil then
-        bounce_.pattern_edge(self.id) -- a bounce of this track's slot starts, or ends
+      if bounce_~=nil and bounce_.pattern_edge(self.id)=="stop" then
+        -- a bounce that rings out ended here: the track plays no more, what sounds is recorded
+        self:stop_playing()
+        return
       end
       -- the rounds of the pattern since its slot started: 0, 1, 2... (a note's q100!2)
       if self.round_row==self.CurrentPtn then
