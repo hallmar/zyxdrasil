@@ -1,5 +1,5 @@
 -- the FX screen: CTRL+K on the Project screen; CTRL+K again goes back to the project.
--- The MASTER FX screen (lib/masterfx.lua) and the AUDIO IN / AUDIO OUT screens (lib/audiopages.lua) are
+-- The AUDIO IN / AUDIO OUT screens (lib/audiopages.lua) are
 -- this one with their own rows, title and help.
 -- Edits the shared reverb, the tape delay and the flanger. The rows are params (PARAMETERS > ZYXVERB,
 -- AUDIO OUT and FLANGER), so they're saved with the project like before.
@@ -209,7 +209,7 @@ function fxview:keyboard(k,v)
   self:rebuild()
   local r=self.ROWS[self.row]
   if self.keys~=nil and r~=nil and r.heading==nil and self.keys(r,k,v) then
-    return -- a key of this screen's own (MASTER FX: cutoff jumps)
+    return -- a key of this screen's own (AUDIO OUT: cutoff jumps)
   end
   if k=="UP" then
     self:select_row(-1)

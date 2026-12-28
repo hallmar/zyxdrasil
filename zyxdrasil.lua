@@ -42,7 +42,6 @@ trackview_=include("lib/trackview") -- the Track screen (CTRL+J)
 track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
 pattern_= include("lib/pattern") -- this is the new pattern file, this contains a link to what vterm is used and what clade is used. They can be changed individually per pattern.
 fxview_=include("lib/fxview") -- the FX screen (CTRL+K on the Project screen): reverb, delay and flanger
-masterfx_=include("lib/masterfx") -- the MASTER FX screen (CTRL+L on the Mixer): the DJ filter
 audiopages_=include("lib/audiopages") -- the AUDIO IN and AUDIO OUT screens (ENTER on the Mixer's in / out)
 patternview_=include("lib/patternview") -- the Pattern settings screen (CTRL+P on the Pattern screen); after pattern: uses FOLLOW_ACTIONS
 scales_=include("lib/scales") -- the scales "to scale" brings a line's notes to, in norns' order
@@ -119,10 +118,9 @@ function init()
   table.insert(screens,patternview_:new()) -- 7: Pattern settings screen
   table.insert(screens,fxview_:new({build=fxview_.fx_rows,ROWS={}})) -- 8: FX screen
   table.insert(screens,projectmenu_:new()) -- 9: project menu (save, load)
-  table.insert(screens,masterfx_.new()) -- 10: MASTER FX screen (CTRL+L on the Mixer)
-  table.insert(screens,audiopages_.new_in()) -- 11: AUDIO IN screen (ENTER on the Mixer's in strip)
-  table.insert(screens,audiopages_.new_out()) -- 12: AUDIO OUT screen (ENTER on the Mixer's out strip)
-  table.insert(screens,uses_:new()) -- 13: where it is used (CTRL+F on the Project, Pattern and Instrument screens)
+  table.insert(screens,audiopages_.new_in()) -- 10: AUDIO IN screen (ENTER on the Mixer's in strip)
+  table.insert(screens,audiopages_.new_out()) -- 11: AUDIO OUT screen (ENTER on the Mixer's out strip, or CTRL+L there)
+  table.insert(screens,uses_:new()) -- 12: where it is used (CTRL+F on the Project, Pattern and Instrument screens)
 
   -- the LFOs on MIDI instruments' cc rows run in Lua, 50 times a second (track:cc_tick)
   clock.run(function()
@@ -645,19 +643,19 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     do return end
   elseif k=="CTRL+F" then -- where it is used: the pattern under the cursor, or the instrument shown
     if v==1 then
-      if screen_ind==13 then
-        goto_screen(screens[13].back)
+      if screen_ind==12 then
+        goto_screen(screens[12].back)
       elseif screen_ind==2 or (screen_ind==3 and screens[3].mode=="vterm") then
         local n=track_patterns[TP_x][TP_y]
         if n==0 or patterns[n]==nil then
           show_message("no pattern here")
         else
-          screens[13]:ask("pattern",n,screen_ind)
-          goto_screen(13)
+          screens[12]:ask("pattern",n,screen_ind)
+          goto_screen(12)
         end
       elseif screen_ind==5 and screens[5].mode=="fields" then
-        screens[13]:ask("instrument",screens[5]:inst().id,5)
-        goto_screen(13)
+        screens[12]:ask("instrument",screens[5]:inst().id,5)
+        goto_screen(12)
       end
     end
     do return end
@@ -690,11 +688,12 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       stop_all()
     end
     do return end
-  elseif k=="CTRL+L" then -- mixer; on it, CTRL+L toggles the MASTER FX screen
+  elseif k=="CTRL+L" then -- mixer; on it, CTRL+L opens AUDIO OUT (the effects on the whole mix)
     if v==1 then
       if screen_ind==4 then
-        goto_screen(10)
-      elseif screen_ind==10 or screen_ind==11 or screen_ind==12 then
+        screens[11]:open()
+        goto_screen(11)
+      elseif screen_ind==10 or screen_ind==11 then
         goto_screen(4)
       elseif screen_ind>=2 then
         mixer_came_from=screen_ind
@@ -702,7 +701,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
       end
     end
     do return end
-  elseif k=="ESC" and (screen_ind==4 or screen_ind==10) then -- Mixer, MASTER FX: back to where the Mixer was opened from
+  elseif k=="ESC" and screen_ind==4 then -- Mixer: back to where the Mixer was opened from
     if v==1 then
       goto_screen(mixer_came_from or 2)
     end
@@ -711,12 +710,12 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     if v==1 and screens[4]:selected()=="in" and audioin_external()~=nil then
       show_message("audio in: T"..audioin_external().." external")
     elseif v==1 then -- the in / out strip: its AUDIO IN / AUDIO OUT screen
-      local n=screens[4]:selected()=="in" and 11 or 12
+      local n=screens[4]:selected()=="in" and 10 or 11
       screens[n]:open()
       goto_screen(n)
     end
     do return end
-  elseif (k=="ENTER" or k=="ESC") and (screen_ind==11 or screen_ind==12) then -- AUDIO IN / OUT: back to the Mixer
+  elseif (k=="ENTER" or k=="ESC") and (screen_ind==10 or screen_ind==11) then -- AUDIO IN / OUT: back to the Mixer
     if v==1 then
       goto_screen(4)
     end
@@ -1380,7 +1379,7 @@ function params_flanger()
   end
 end
 
--- more on the delay (FX screen) and on the whole mix (MASTER FX): the delay's mode, type, wow and
+-- more on the delay (FX screen) and on the whole mix (AUDIO OUT): the delay's mode, type, wow and
 -- flutter, saturation and repeat tone; an EQ of three bands; a limiter, last of all. The engine's
 -- main synth takes each by its id.
 function params_mixfx()
@@ -1420,7 +1419,7 @@ function params_mixfx()
 end
 
 -- the master DJ filter, as on the M8: one knob from low-pass (below 0) through off (0) to high-pass
--- (above 0). Last in the main chain, so the reverb, delay and flanger go through it. On the MASTER FX
+-- (above 0). Last in the main chain, so the reverb, delay and flanger go through it. On the AUDIO OUT
 -- screen (CTRL+L on the Mixer).
 DJ_TYPES={"lp/hp","lp/notch","notch/hp"}
 function dj_filter_text(v,t)

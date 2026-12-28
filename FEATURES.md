@@ -181,19 +181,19 @@ For every instrument:
 ### Effects and mixing
 
 - **Flanger**, a send effect, idle unless something sends to it.
-- **DJ filter** on the master (MASTER FX screen, CTRL+L on the Mixer): one knob from low-pass to high-pass, in
+- **DJ filter** on the master (AUDIO OUT screen: ENTER on the Mixer's out strip, or CTRL+L on the Mixer): one knob from low-pass to high-pass, in
   the style of the M8, with resonance and three filter pairs.
 - **FX screen (CTRL+K on the Project screen)** for the reverb, delay, flanger and throw levels.
 - **Delay: ping pong, pitch, wow and flutter, saturation, repeat tone** (FX screen). Ping pong puts the repeats
   left, right, left; type pitch moves each repeat once more by "repeat pitch"; wow and flutter waver the pitch;
   saturation holds the repeats down; repeat tone makes each one darker.
 - **Chorus and ensemble** as other types of the flanger send (FX screen, "type"), each with one depth.
-- **EQ and limiter on the whole mix** (MASTER FX): low, mid with its frequency, high; a limiter last of all, off
+- **EQ and limiter on the whole mix** (AUDIO OUT): low, mid with its frequency, high; a limiter last of all, off
   unless turned on.
 - **Spread and voice detune** (Instrument screen): each note has its own place left or right of the pan, in turn
   or at random, and is tuned a little by it.
 - **AUDIO IN and AUDIO OUT screens** (ENTER on the Mixer's in and out strips): input level, pan or width,
-  ducking, and reverb, delay and flanger sends; output level, sidechain, low boost and tape slow.
+  ducking, and reverb, delay and flanger sends; output level, DJ filter, limiter, sidechain, EQ, low boost and tape slow.
 - **Audio input sends work while stopped.**
 
 ### Controllers
@@ -318,8 +318,7 @@ Hold CTRL+H on any screen for the same keys on the norns itself.
 | MIDI import | CTRL+O on the Pattern screen | a .mid file into the pattern's text |
 | Track | CTRL+J | the selected track's settings |
 | Mixer | CTRL+L | levels, knobs, mute, solo |
-| MASTER FX | CTRL+L on the Mixer | DJ filter, EQ, limiter |
-| AUDIO IN, AUDIO OUT | ENTER on the Mixer's in or out strip | input and output settings |
+| AUDIO IN, AUDIO OUT | ENTER on the Mixer's in or out strip (AUDIO OUT also CTRL+L on the Mixer) | input settings; the output level and everything on the whole mix: DJ filter, limiter, sidechain, EQ |
 | Project settings | CTRL+U | save, load, bundles, merge, new project, template, save all instruments, clean up, tempo, launch quantize, swing, lap timer, MIDI feedback |
 | Where used | CTRL+F on the Project, Pattern or Instrument screen | the slots of a pattern, the patterns of an instrument |
 | Help | hold CTRL+H | the screen's keys; on the Pattern screen, the instrument's codes and the editor keys. The Project help starts with the list of screens |
@@ -739,10 +738,14 @@ AUDIO IN (ENTER on the in strip):
 - Ducks the mix (drives the sidechain) and ducked by the sidechain.
 - Reverb, delay and flanger sends, which work while stopped.
 
-AUDIO OUT (ENTER on the out strip):
+AUDIO OUT (ENTER on the out strip, or CTRL+L on the Mixer), with everything on the whole mix, as in Zyxi
+(there is no separate MASTER FX screen any more):
 
 - The norns output level (system level, not saved).
+- DJ filter: cutoff, resonance, type.
+- Limiter: on or off, ceiling, release.
 - Sidechain: amount, threshold, level, attack, release.
+- EQ: low, mid, mid frequency, high.
 - Low boost and tape slow.
 
 On these screens and the FX screens: UP/DOWN select, PAGE UP/DOWN 4 at a time, LEFT/RIGHT change (SHIFT: ten
@@ -759,7 +762,7 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
   grid throw pad is held.
 - **Sends** per instrument (and `z`, `Z` per note), and on the audio input.
 - **Sidechain ducking**: instruments set to "compressing" duck those set to "compressible" *(zxcvbn)*.
-- **DJ filter** (MASTER FX): cutoff below 0 is low-pass and above 0 high-pass; resonance; type lp/hp,
+- **DJ filter** (AUDIO OUT): cutoff below 0 is low-pass and above 0 high-pass; resonance; type lp/hp,
   lp/notch or notch/hp; CTRL+SHIFT+LEFT/RIGHT jump between full low-pass, off and full high-pass.
 
 ### Playing live

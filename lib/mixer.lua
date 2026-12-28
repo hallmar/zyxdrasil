@@ -8,7 +8,7 @@
 --   1-8 / Q-I            quick keys: raise / lower track 1-8 (SHIFT: big steps)
 --   9 / O, 0 / P         quick keys: raise / lower in, out
 --   ALT+digit            mute groups (handled in zyxdrasil.lua)
---   CTRL+L               the MASTER FX screen (lib/masterfx.lua); CTRL+L there comes back here
+--   CTRL+L               the AUDIO OUT screen, as ENTER on "out"; CTRL+L there comes back here
 --   ENTER                on in / out: the AUDIO IN / AUDIO OUT screen (lib/audiopages.lua; keys in zyxdrasil.lua)
 --   ESC                  back to the screen the Mixer was opened from (CTRL+L and ESC: zyxdrasil.lua)
 -- in sets the audio in amp (audioinampL; R follows). While an external instrument takes the inputs
