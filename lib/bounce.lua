@@ -257,7 +257,6 @@ function Bounce.done(s)
   instrument_.set_value(inst,"bpm",s.tempo)
   instrument_.load_sample(inst,s.path,json.encode({cursors={0,s.secs}}))
   patterns[pn]=pattern_:new{id=pn}
-  patterns[pn].instrument=n
   if old~=nil and type(old.follow)=="table" then
     -- the slot goes on to the same rows as before
     patterns[pn].follow={}
@@ -268,6 +267,11 @@ function Bounce.done(s)
   if track_patterns[s.t][s.row]==s.ptn then
     -- a step of the Project screen's undo: CTRL+Z puts the old pattern back (the clip instrument stays)
     project_.slot_step("bounce",s.t,s.row,pn,{pn})
+  end
+  -- the clip is the pattern's instrument as ENTER on the Instrument screen makes it so: the pattern is
+  -- read again for it, and only then does it play (in its slot by now, so it knows its track)
+  patterns[pn]:set_instrument(n)
+  if track_patterns[s.t][s.row]==pn then
     local tr=tracks[s.t]
     if params:get("play")==1 and tr.CurrentPtn==s.row then
       tr:playPtn(s.row) -- it plays the slot: the clip takes over at the next launch
@@ -380,8 +384,15 @@ function Bounce.pulse()
   if st==nil or (st.state~="armed" and st.state~="recording" and st.state~="tail") then
     return
   end
-  if st.state=="recording" and st.pulses>0 then
-    show_progress(util.clamp((transport_pulse-st.start_pulse)/st.pulses*100,1,100)) -- the message fills up
+  -- the message stays for as long as it takes (a message counts screen frames, not seconds: one
+  -- shown once for the pattern's length went out before the end), and fills up
+  if st.state=="recording" then
+    show_message(string.format("bouncing P%s...",hex2(st.ptn)),2)
+    if st.pulses>0 then
+      show_progress(util.clamp((transport_pulse-st.start_pulse)/st.pulses*100,1,100))
+    end
+  elseif st.state=="tail" and params:get("play")==1 then
+    show_message("bounce: ringing out...",2)
   end
   if st.state=="tail" then
     if params:get("play")==0 then
