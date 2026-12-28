@@ -142,7 +142,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 | oilcan | from zxcvbn | kits can be saved and loaded (CTRL+O), timbres copied and pasted (CTRL+C, CTRL+V) |
 | trom | **new** | one channel of a drum synth in the style of the Synsonics Syncussion: six modes, sweep, decay, width, LFO, sample and hold |
 | drum | from zxcvbn | the slicer, with a new sample view (below) |
-| melodic | from zxcvbn | |
+| melodic | from zxcvbn | adds two modes: wavetable and granular (below) |
 | clip | **new** | a looping sample, like a clip in Ableton Live: starts when its slot launches, loops in time by itself, any note restarts it |
 | midi | from zxcvbn | adds program change per pattern, any CC per note (`j74!40`), four cc rows of its own (a controller, pitch bend or aftertouch, each a target for LFOs and knobs), timing, and an external input: the synth's audio back in through the track (below) |
 | crow | from zxcvbn | also drives Just Friends through crow ("jf" outputs) |
@@ -168,7 +168,7 @@ For every instrument:
 
 - **Sample view (TAB)** for drum, melodic and clip instruments: zoom, move the cursors, listen.
 - **Drum slices**: up to 16 cursors, kept in time order. ENTER splits a slice, BACKSPACE deletes a cursor,
-  CTRL+G makes a grid of equal slices, CTRL+D detects onsets. When a sample is loaded by hand you choose
+  and the list of CTRL+B makes a grid of equal slices or detects onsets. When a sample is loaded by hand you choose
   automatic or manual slicing. Cursors are saved next to the sample.
 - **Recording (CTRL+R)** straight into a sample instrument, from the norns inputs, from what the norns
   plays (resample) or from one track alone, starting now, on the next launch or at the pattern's end. Then
@@ -461,7 +461,7 @@ Codes after a note:
 | `x` | retrig: `x3` is 3 hits | |
 | `o` | shift the note later, in pulses | |
 | `r` `s` `t` | arpeggio shape (u d ud du co di codi), length in notes, step in pulses | |
-| `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, pad swell, midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep | |
+| `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, pad swell, midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep, melodic position (0–100, wavetable and granular) | |
 | `i` | filter cutoff (note = i+30); melodic, drum, clip and midi: DJ filter, below 0 low-pass, above high-pass (−100..100); zassersby FM low; trom width | 0–105 |
 | `k` | attack; zassersby FM high | 5–2000 ms |
 | `l` | release; trom decay; oilcan release | 5–2000 ms |
@@ -569,7 +569,7 @@ SYSTEM > RESTART after the update.
 | oilcan *(zxcvbn)* | 7 timbres per kit, decimate, release; kits saved and loaded (CTRL+O), timbres copied and pasted (CTRL+C, CTRL+V) |
 | mx.samples *(zxcvbn)* | sample set |
 | drum *(zxcvbn)* | up to 16 slices, BPM, rate, stretch, play through, gate, decimate, drive, compression, a kick under each slice |
-| melodic *(zxcvbn)* | source note, gate, drive; start, loop and end markers (the loop plays back and forth) |
+| melodic *(zxcvbn)* | mode (sample, wavetable, granular), source note, gate, drive; start, loop and end markers (the loop plays back and forth); wavetable: position, cycle length; granular: position, grain size, density, spray, pitch spread |
 | clip | BPM of the sample, decimate; loop start and end markers |
 | midi *(zxcvbn)* | device (a norns MIDI slot), channel, timing, send cc (the notes' `j74!40` codes and the cc rows on/off), cc 1–4 each with a value, audio (off, in L+R: stereo); with audio on: filter, drive, pan, sidechain, reverb, delay and flanger sends |
 | crow *(zxcvbn)* | outputs 1+2, 3+4 or Just Friends; gate, sustain |
@@ -618,13 +618,35 @@ Sample view (TAB):
 - UP/DOWN (or `=` and `-`) zoom; CTRL+LEFT/RIGHT pick a cursor; LEFT/RIGHT move it, SHIFT for big steps.
 - SPACE listens (clip: loops until you leave).
 - norns: E2 moves the cursor, E3 zooms, K2 goes to the next cursor, K3 listens.
-- CTRL+N normalizes: a gain that brings the sample's peak to 0 dB, saved with the instrument (the file isn't
-  changed). The header shows `n/` before the name while it's on; CTRL+N again turns it off.
-- Drum: up to 16 cursors, kept in time order. ENTER splits a slice; BACKSPACE deletes a cursor; CTRL+G makes
-  a grid of equal slices; CTRL+D (or K1+K3) detects onsets; CTRL+S saves the cursors next to the sample. E1
+- CTRL+B opens a list of what can be done to the sample: UP/DOWN pick a row, ENTER does it and closes the
+  list, ESC or CTRL+B close it (norns: E2 picks, K3 does, K2 closes). Its rows are normalize and mono, and
+  for a drum also detect onsets, grid of slices and save cursors.
+- Normalize: a gain that brings the sample's peak to 0 dB, saved with the instrument (the file isn't
+  changed). The header shows `n/` before the name while it's on, and the list shows the gain; done again,
+  it is off.
+- Mono makes a stereo sample mono: a copy with the left and right sides' average, in the audio folder's
+  `zyxdrasil/mono`, takes the file's place in the instrument (the file itself isn't changed). Cursors,
+  markers and kicks stay, and a normalized sample is measured again. A mono voice takes about half the CPU
+  of a stereo one (measured on a norns: drum 48 % less, with stretch 52 %, melodic 44 %, clip 35 %).
+  Mono on the copy goes back to the stereo file. Two sides that are each other's opposite cancel out.
+- Drum: up to 16 cursors, kept in time order. ENTER splits a slice; BACKSPACE deletes a cursor. In the
+  list of CTRL+B: grid of slices makes equal slices (as many as the instrument's "slices"), detect onsets
+  finds them (also K1+K3), save cursors keeps them next to the sample. E1
   sets a kick under the slice; the kick's sound is in PARAMETERS > KICK *(zxcvbn)*.
 - Loading a drum sample by hand asks for automatic or manual slicing.
 - Melodic: start, ping (loop start), pong (loop end) and end markers *(zxcvbn)*.
+- Melodic as a wavetable (mode: wavetable): the file is read as a row of single cycles, 256, 512, 1024 or
+  2048 frames each ("cycle length"; 2048 is the size Serum's tables use). "position" picks the cycle, and
+  between two cycles their mix sounds. With the source note at C4 a note sounds at its own pitch. A stereo
+  file stays stereo. High notes of a bright table alias, as a sample does when it is played far above its
+  own pitch.
+- Melodic in grains (mode: granular): short grains of the file around "position", between the start and end
+  markers. Grain size is 10–500 ms, density 1–100 grains a second, spray scatters the grains around the
+  position (100 %: over the whole stretch), pitch spread is how many semitones a grain may be off. A note
+  has four grains at most: where size × density is above 4 it gets no thicker. A note of grains takes about
+  one and a half times the CPU of a sample note.
+- The position is `j` on a note (0–100), and a target for knobs and LFOs, which move it while a note sounds.
+  The sample view shows it as a dotted line, and a wavetable's cycles as marks along the top once zoomed in.
 - Clip: start and end markers, moving on a 1/16 grid at the clip's BPM (SHIFT: a beat); the end can also sit
   on the file's end. The header shows the loop's length in beats at the clip's BPM, with `~` when it isn't
   whole 1/16s (markers from before, or a BPM changed since: moving a marker snaps it). Moves are heard at
@@ -652,6 +674,11 @@ Recording (CTRL+R):
 File picker (CTRL+O):
 
 - UP/DOWN choose; RIGHT or ENTER open a folder or listen; LEFT or BACKSPACE go up; hold ENTER to load.
+- Sample chains: M marks a file (its number in the chain shows on the right; M again takes the mark away),
+  CTRL+A marks all in the folder, ESC none. With two or more marked, hold ENTER writes them one after the
+  other, in the order marked, as one file in the audio folder's `zyxdrasil/chains` and loads it. A drum
+  gets a cursor at the start of each (16 at most), so they are its slices. The chain is at 48 kHz, in
+  stereo when one of its files is, and 30 minutes at most. Marks stay while you go through folders.
 - The project's own samples are at the top; it can't leave the dust folder.
 
 ### Tracks
