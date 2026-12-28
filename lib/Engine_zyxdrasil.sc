@@ -1505,6 +1505,80 @@ Engine_zyxdrasil : CroneEngine {
         });
 
 
+        // melodic's two other modes (instrument "mode": wavetable, granular). The args, the drive, the DJ
+        // filter, the envelope and the outs are playerInOut's.
+        [1,2].do({ arg ch;
+        var melodicTail={ arg snd,pos,buf,pan,filter,drive,attack,release,gate,duration,watch;
+            var snd2;
+            pan=Lag.kr(pan,0.05);filter=Lag.kr(filter,0.05);drive=Lag.kr(drive,0.05); // live values glide
+            snd2 = (snd * 30.dbamp).tanh * -10.dbamp;
+            snd2 = BHiShelf.ar(BLowShelf.ar(snd2, 500, 1, -10), 3000, 1, -10);
+            snd2 = (snd2 * 10.dbamp).tanh * -10.dbamp;
+            snd2 = BHiShelf.ar(BLowShelf.ar(snd2, 500, 1, 10), 3000, 1, 10);
+            snd2 = snd2 * -10.dbamp;
+            snd = SelectX.ar(drive,[snd,snd2]);
+            snd = snd + ((BLowPass.ar(snd,filter.neg.clip(0,1).linexp(0,1,20000,20),1.41)-snd)*(filter.neg*20).clip(0,1));
+            snd = snd + ((BHiPass.ar(snd,filter.clip(0,1).linexp(0,1,20,20000),1.41)-snd)*(filter*20).clip(0,1));
+            snd = snd * Env.asr(attack, 1, release).ar(Done.freeSelf, gate * ToggleFF.kr(1-TDelay.kr(DC.kr(1),duration)) );
+            snd = snd * EnvGen.ar(Env.new([1,0],[\gate_release.kr(1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
+            if (ch==1,{ snd=[snd,snd]; },{ snd=snd.asArray; });
+            snd=Balance2.ar(snd[0],snd[1],pan)*0.7071; // a mono file at the centre: half on each side, as playerInOut
+
+            SendReply.kr(Impulse.kr(10)*(watch>0),'/position',[pos / BufFrames.ir(buf) * BufDur.ir(buf),watch]);
+
+            snd = snd * EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd = snd * Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd/10);Out.ar(\out.kr(0),\compressible.kr(0,0.05)*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.05)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.05))*(1-\sendreverb.kr(0,0.05))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.05)*snd);Out.ar(\outflanger.kr(0),\sendflanger.kr(0,0.05)*snd);Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.05)*snd);
+        };
+
+        // wavetable: the file is a row of single cycles, each cyc frames long. position (0-1) picks the
+        // cycle, and between two cycles their mix sounds. pitch 0 (the source note) is C4.
+        SynthDef("wavetable"++ch,{
+            arg buf, amp=1.0, pan=0, filter=0, pitch=0, position=0, cyc=2048, watch=0, gate=1,
+            duration=10000,attack=0.001,release=2.0,drive=0;
+            var frames=BufFrames.ir(buf);
+            var n=(frames/cyc).floor.max(1);
+            var p=Lag.kr(position.clip(0,1),0.05)*(n-1);
+            var i=p.floor;
+            var f=p-i;
+            var ph=Phasor.ar(0,(60+pitch).midicps*cyc/SampleRate.ir,0,cyc);
+            var a=BufRd.ar(ch,buf,ph+(i*cyc),1,4);
+            var b=BufRd.ar(ch,buf,ph+((i+1).min(n-1)*cyc),1,4);
+            var snd=(a+((b-a)*f))*amp;
+            melodicTail.(snd,(p+0.5)*cyc,buf,pan,filter,drive,attack,release,gate,duration,watch);
+        }).add;
+
+        // granular: grains of the file under a Hann window, density a second, around position (0-1 between
+        // the start and end markers); spray scatters them (1: over the whole stretch), pspread is how many
+        // semitones a grain may be off. Four grains at most: where size x density is above 4, a grain
+        // starts when one ends.
+        SynthDef("granular"++ch,{
+            arg buf, amp=1.0, pan=0, filter=0, pitch=0, position=0, sampleStart=0.0, sampleEnd=1.0,
+            grainsize=0.08, density=20, spray=0, pspread=0, watch=0, gate=1,
+            duration=10000,attack=0.001,release=2.0,drive=0;
+            var frames=BufFrames.ir(buf);
+            var startF=sampleStart/BufDur.ir(buf)*frames;
+            var endF=sampleEnd/BufDur.ir(buf)*frames;
+            var region=(endF-startF).max(1);
+            var size=grainsize.clip(0.005,1);
+            var dens=density.clip(0.5,200).min(4/size);
+            var t=Impulse.ar(dens);
+            var centre=startF+(Lag.kr(position.clip(0,1),0.05)*region);
+            var rate=BufRateScale.ir(buf)*pitch.midiratio;
+            var snd=Mix.fill(4,{ arg k;
+                var tk=PulseDivider.ar(t,4,3-k);
+                var pos=(Latch.ar(K2A.ar(centre),tk)+(TRand.ar(-1,1,tk)*spray.clip(0,1)*region*0.5)).clip(startF,endF-1);
+                var r=rate*(TRand.ar(-1,1,tk)*pspread).midiratio;
+                BufRd.ar(ch,buf,pos+Sweep.ar(tk,r*SampleRate.ir),1,4)*EnvGen.ar(Env.new([0,1,0],[0.5,0.5],\sin),tk,timeScale:size);
+            });
+            snd=snd*amp/(size*dens).max(1).sqrt; // grains over each other do not pile up
+            melodicTail.(snd,centre,buf,pan,filter,drive,attack,release,gate,duration,watch);
+        }).add;
+        });
+
         SynthDef("kick", { |basefreq = 40, ratio = 6, sweeptime = 0.05, preamp = 1, amp = 1,
             decay1 = 0.3, decay1L = 0.8, decay2 = 0.15, clicky=0.0, out|
             var snd;
@@ -2228,7 +2302,9 @@ Engine_zyxdrasil : CroneEngine {
             });
         });
 
-        this.addCommand("melodic_on","ssfffffffffffffffffffffffs",{ arg msg;
+        // the 7 after the locks: mode (1 sample, 2 wavetable, 3 granular), position 0-1, cycle length in
+        // frames, grain size in seconds, density a second, spray 0-1, pitch spread in semitones
+        this.addCommand("melodic_on","ssfffffffffffffffffffffffsfffffff",{ arg msg;
             var id=msg[1];
             var filename=msg[2];
             var db=msg[3];
@@ -2255,12 +2331,14 @@ Engine_zyxdrasil : CroneEngine {
             var sendDelay=msg[24];
             var vol=msg[25];
             var locked=this.lockSet(msg[26]);
+            var mode=msg[27].asInteger;
+            var def=["playerInOut","wavetable","granular"].at((mode-1).clip(0,2));
+            var extra=if(mode>1,{[position: msg[28], cyc: msg[29], grainsize: msg[30], density: msg[31], spray: msg[32], pspread: msg[33]]},{[]});
             var track=id.asString.split($_)[0].asString;
             var db_first=db+db_add;
             if (retrig>0,{
                 db_first=db;
             });
-            // ["duration",duration,"release",release,"gate",gate,"retrig",retrig].postln;
             if (bufs.at(filename).notNil,{
                 var buf=bufs.at(filename);
                 if (monophonic_release>0,{
@@ -2272,7 +2350,7 @@ Engine_zyxdrasil : CroneEngine {
                     });
                 });
                 this.lfoTrig(track);
-                syns.put(id,Synth.new("playerInOut"++buf.numChannels, this.withLfo(track,[
+                syns.put(id,Synth.new(def++buf.numChannels, this.withLfo(track,[
                     out: buses.at("busCompressible"),
                     outsc: buses.at("busCompressing"),
                     outnsc: buses.at("busNotCompressible"),
@@ -2298,7 +2376,7 @@ Engine_zyxdrasil : CroneEngine {
                     senddelay: sendDelay,
                     outtrack: buses.at("bus"++track),
                     vol: vol,
-                ],locked), syns.at("reverb"), \addBefore));
+                ]++extra,locked), syns.at("reverb"), \addBefore));
                 this.addVoice(track,syns.at(id),locked);
                 if (retrig>0,{
                     if ((duration/ (retrig+1))>0.01, {
@@ -2306,7 +2384,7 @@ Engine_zyxdrasil : CroneEngine {
                             (retrig).do{ arg i;
                                 (duration/ (retrig+1) ).wait;
                                 this.lfoTrig(track);
-                                syns.put(id,Synth.new("playerInOut"++buf.numChannels, this.withLfo(track,this.withLive(track,[
+                                syns.put(id,Synth.new(def++buf.numChannels, this.withLfo(track,this.withLive(track,[
                                     out: buses.at("busCompressible"),
                                     outsc: buses.at("busCompressing"),
                                     outnsc: buses.at("busNotCompressible"),
@@ -2332,7 +2410,7 @@ Engine_zyxdrasil : CroneEngine {
                                     senddelay: sendDelay,
                                     outtrack: buses.at("bus"++track),
                                     vol: vol,
-                                ],locked),locked), syns.at("reverb"), \addBefore));
+                                ]++extra,locked),locked), syns.at("reverb"), \addBefore));
                                 this.addVoice(track,syns.at(id),locked);
                             };
                             NodeWatcher.register(syns.at(id));
