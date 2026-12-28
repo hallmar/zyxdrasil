@@ -65,11 +65,20 @@ Schema.fields={
   decimate={label="decimate",min=0,max=1,step=0.01,default=0,fmt=pct},
   rate={label="rate",min=-2,max=2,step=0.01,default=1,fmt=function(v) return string.format("%s%2.0f%%",v>-0.001 and "+" or "",v*100) end},
   stretch={label="stretch",min=0,max=5,step=0.01,default=0,fmt=pct},
-  slices={label="slices",min=2,max=16,step=1,default=16}, -- drum: how many cursors auto finds, and CTRL+G's grid
+  slices={label="slices",min=2,max=16,step=1,default=16}, -- drum: how many cursors auto finds, and the sample view's grid of slices
   -- drum and clip: the sample's tempo. It plays at song tempo / bpm, so it keeps time.
   bpm={label="bpm",min=10,max=600,step=1,default=function() return math.floor(clock.get_tempo()) end},
   play_through={label="play through",kind="option",options={"until stop","until next slice"},default=2},
   source_note={label="source note",min=1,max=127,step=1,default=60,fmt=note_name},
+  -- melodic's mode. wavetable: the file is a row of single cycles and the position says which one sounds;
+  -- granular: short grains of the file around the position, between the start and end markers
+  mel_mode={label="mode",kind="option",options={"sample","wavetable","granular"},default=1},
+  mel_position={label="position",min=0,max=1,step=0.01,default=0,fmt=pct},
+  mel_cycle={label="cycle length",kind="option",options={"256","512","1024","2048"},default=4},
+  grain_size={label="grain size",min=10,max=500,step=5,default=80,fmt=ms},
+  grain_density={label="density",min=1,max=100,step=1,default=20,fmt=function(v) return string.format("%d /s",math.floor(v+0.5)) end},
+  grain_spray={label="spray",min=0,max=1,step=0.01,default=0,fmt=pct},
+  grain_pitch={label="pitch spread",min=0,max=12,step=0.1,default=0,fmt=function(v) return string.format("%.1f st",v) end},
   swell={label="swell",min=0.1,max=2,step=0.01,default=1,fmt=pct},
   mx_sample={label="sample set",kind="option",options=function() return mx_sample_options or {"none"} end,default=1},
   mx_synths={label="synth",kind="option",options=Schema.mx_synths,default=1},
@@ -225,7 +234,7 @@ Schema.types={
   [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
   [TYPE_TROM]={name="trom",fields={"volume","trom_mode","trom_sweep","trom_sweep_dir","trom_sweep_speed","trom_decay","trom_width","trom_lfo","trom_lfo_speed","trom_lfo_shape","trom_sh","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"trom_sweep","trom_sweep_speed","trom_decay","trom_width"},defaults={monophonic_release=10}},
   [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay","send_flanger"},knobs={"oil_release","decimate","filter","pan"}},
-  [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","source_note","djfilter","drive","attack","release","monophonic_release","gate_note","gate","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","attack","release"}},
+  [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","mel_mode","mel_position","mel_cycle","grain_size","grain_density","grain_spray","grain_pitch","source_note","djfilter","drive","attack","release","monophonic_release","gate_note","gate","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","attack","release"}},
   [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"attack","release","pan","send_reverb"}},
   [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","djfilter","decimate","drive","compression","attack","release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","djfilter"}},
   [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
@@ -324,6 +333,18 @@ function Schema.unused(t,get,field)
       return get~=nil and (tonumber(get("midi_cc"..n)) or -1)<0
     end
     return MIDI_AUDIO_FIELDS[field]==true and (get==nil or get("midi_audio")==1)
+  end
+  if t==TYPE_MELODIC then
+    -- the rows of the two other modes, each only in its mode
+    local mode=get~=nil and get("mel_mode") or 1
+    if field=="mel_position" then
+      return mode==1
+    elseif field=="mel_cycle" then
+      return mode~=2
+    elseif field=="grain_size" or field=="grain_density" or field=="grain_spray" or field=="grain_pitch" then
+      return mode~=3
+    end
+    return false
   end
   local synth=mx_synth(t,get)
   if synth==nil then
@@ -518,6 +539,7 @@ Schema.shortcodes={
     [TYPE_ZASSERSBY]=function(x) return {{"wavefold",util.clamp(x,0,300)/100}} end,
     [TYPE_EINRADDA]=function(x) return {{"ein_res",util.clamp(x,0,100)/100}} end,
     [TYPE_TROM]=function(x) return {{"trom_sweep",util.clamp(x,0,48)}} end,
+    [TYPE_MELODIC]=function(x) return {{"mel_position",util.clamp(x,0,100)/100}} end,
   },
   i={
     default=function(x) return {{"filter",x+30},{"djfilter",util.clamp(x,-100,100)}} end,
@@ -568,6 +590,7 @@ Schema.shortcode_hints={
   ["j.swell"]={range="0-200"},
   ["j.wavefold"]={range="0-300"},
   ["j.ein_res"]={range="0-100"},
+  ["j.mel_position"]={range="0-100",note="wavetable, granular"},
   ["j.trom_sweep"]={range="0-48",note="semitones"},
   ["i.filter"]={range="0-105",note="cutoff note = i+30"},
   ["i.djfilter"]={range="-100..100",note="below 0 LP, above HP"},

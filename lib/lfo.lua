@@ -86,6 +86,7 @@ Lfo.targets={
   },
   [TYPE_MELODIC]=common{
     djfilter=lin("filter",0.01),drive=lin("drive"),attack=ms("attack"),release=ms("release"),
+    mel_position=lin("position"),
   },
   [TYPE_DRUM]=common{
     djfilter=lin("filter",0.01),drive=lin("drive"),compression=lin("compression"),decimate=lin("decimate"),

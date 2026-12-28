@@ -461,8 +461,18 @@ function clade:open_loader()
     return
   end
   local picker=get_file_picker()
-  picker.on_load=function(path)
-    instrument_.load_sample(inst,path,nil,true)
+  -- starts: the file is a chain just made (lib/viewselect.lua), and these are its parts' starts in
+  -- seconds. A drum gets a cursor at each, so the parts are its slices (16 at most)
+  picker.on_load=function(path,starts)
+    if starts~=nil and schema.sample_kind(inst.type)=="drum" then
+      local cursors={}
+      for i=1,math.min(#starts,16) do
+        cursors[i]=starts[i]
+      end
+      instrument_.load_sample(inst,path,json.encode({cursors=cursors}))
+    else
+      instrument_.load_sample(inst,path,nil,true)
+    end
     self.mode="sample"
   end
   self.mode="files"

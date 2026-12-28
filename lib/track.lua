@@ -83,6 +83,7 @@ local LIVE={
   [TYPE_MELODIC]=with_release(with_compression(with_common{
     djfilter=arg_fn("filter",dj),
     drive=arg_fn("drive"),
+    mel_position=arg_fn("position"), -- wavetable and granular; the other rows of the two are read at note start
   })),
   [TYPE_DRUM]=with_release(with_compression(with_common{
     djfilter=arg_fn("filter",dj),
