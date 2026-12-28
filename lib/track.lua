@@ -43,13 +43,12 @@ local LIVE={
     db_sub=arg_fn("sub",util.dbamp),
     bend=arg_fn("bend"),
   })),
-  -- fletta, a stand-in for now on einradda's voice: timbre from a saw to a pulse, color the sub
-  [TYPE_FLETTA]=with_release(with_compression(with_common{
+  -- synk: the model is the note's own (a voice is one model's synth)
+  [TYPE_SYNK]=with_release(with_compression(with_common{
     filter=arg_fn("cutoff"),fletta_res=arg_fn("res"),bend=arg_fn("bend"),
-    fletta_timbre=function(t,v) return {{"saw",1-v},{"pulse",v}} end,
-    fletta_color=arg_fn("sub"),
+    fletta_timbre=arg_fn("timbre"),fletta_color=arg_fn("color"),
   })),
-  -- hringir, a stand-in for now: the rest of its rows are read when the note starts
+  -- hringir: the rest of its rows are read when the note starts
   [TYPE_HRINGIR]=with_compression(with_common{bend=arg_fn("bend")}),
   -- annad and bilun: these move a hit that sounds; the rest, and a kit's slots, are read when a hit starts
   [TYPE_ANNAD]=with_compression(with_common{
@@ -486,7 +485,7 @@ function track:init()
       bilun_hit(slot,84,0,0,1,slot_reader(slot))
     end,
   }
-  -- hringir, a stand-in for now (the engine's "hringir"): one struck resonator, it rings out by itself
+  -- hringir (the engine's "hringir"): one struck resonator, it rings out by itself
   self.play_fn[TYPE_HRINGIR]={
     note_on=function(d,mods)
       engine.hringir_note_on(self.id,d.note_to_emit+self:pitch(),(mods.v or 0),V("bend"),
@@ -653,9 +652,9 @@ function track:init()
     end,
   }
 
-  -- fletta, a stand-in for now: einradda's voice with fletta's rows. timbre goes from a saw to a
-  -- pulse, color is the sub's level; the filter has no envelope of its own. The model is not heard.
-  self.play_fn[TYPE_FLETTA]={
+  -- synk: a mono synth of sixteen oscillator models (the engine's "synk1"-"synk16"): one voice, a new
+  -- note fades the one before out and glides from it
+  self.play_fn[TYPE_SYNK]={
     note_off=function(d)
       engine.note_off(self.id,d.note_to_emit+self:pitch())
     end,
@@ -668,9 +667,8 @@ function track:init()
       duration=duration>0 and duration or d.duration_scaled
       local retrig=util.clamp((mods.x or 1)-1,0,30) or 0
       self.held_notes[math.floor(note)]=true
-      engine.einradda_note_on(self.id,note,self.last_note,(mods.v or 0),V("glide")/1000,V("bend"),duration,
-        1-V("fletta_timbre"),V("fletta_timbre"),0.5,V("fletta_color"),0,0,
-        V("filter"),V("fletta_res"),0,0,0,
+      engine.synk_note_on(self.id,note,self.last_note,(mods.v or 0),V("glide")/1000,V("bend"),duration,
+        V("synk_model"),V("fletta_timbre"),V("fletta_color"),V("filter"),V("fletta_res"),
         V("attack")/1000,V("fletta_decay")/1000,V("fletta_sustain"),V("release")/1000,V("pan"),
         V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("monophonic_release")/1000,retrig,
         self:vol(),self.locked)
@@ -1926,7 +1924,7 @@ end
 
 -- types whose notes last while the pad is held (track:live_off); the others play LIVE_SHORT pulses
 -- (drum and oilcan: a hit plays out, like a drum pad)
-local LIVE_RELEASE={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_EINRADDA]=true,[TYPE_FLETTA]=true,[TYPE_THRIR]=true,
+local LIVE_RELEASE={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_EINRADDA]=true,[TYPE_SYNK]=true,[TYPE_THRIR]=true,
   [TYPE_MELODIC]=true,[TYPE_MIDI]=true}
 local LIVE_LONG,LIVE_SHORT=768,24
 
@@ -2341,6 +2339,9 @@ function track:emit()
       self.spread_at=0 -- the places of its notes (next_place) are taken from the first again
       if recorder~=nil then
         recorder:pattern_edge(self.id) -- a take that starts or stops at "pattern end"
+      end
+      if bounce_~=nil then
+        bounce_.pattern_edge(self.id) -- a bounce of this track's slot starts, or ends
       end
       -- the rounds of the pattern since its slot started: 0, 1, 2... (a note's q100!2)
       if self.round_row==self.CurrentPtn then

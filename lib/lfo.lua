@@ -55,9 +55,8 @@ Lfo.targets={
     filter=note("lpf"),mod1=lin("mod1"),mod2=lin("mod2"),mod3=lin("mod3"),mod4=lin("mod4"),
     db_sub=db("sub"),attack=ms("attack"),release=ms("release"),glide=ms("glide"),bend=lin("bend"),
   },
-  -- fletta and hringir are stand-ins for now (track.lua); fletta is on einradda's voice
-  [TYPE_FLETTA]=common{
-    filter=lin("cutoff"),fletta_res=lin("res"),fletta_timbre=lin("pulse"),fletta_color=lin("sub"),bend=lin("bend"),
+  [TYPE_SYNK]=common{
+    filter=lin("cutoff"),fletta_res=lin("res"),fletta_timbre=lin("timbre"),fletta_color=lin("color"),bend=lin("bend"),
     attack=ms("attack"),fletta_decay=ms("decay"),release=ms("release"),glide=ms("glide"),
   },
   [TYPE_HRINGIR]=common{

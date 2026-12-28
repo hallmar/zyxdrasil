@@ -531,6 +531,9 @@ end
 
 -- what the Launchpad sent: a pad (a note, its velocity 0 when let go) or a round button (a controller)
 function P.input(data)
+  if autosave_busy~=nil then
+    autosave_busy() -- no recovery copy is written while the pads are played
+  end
   local status,d1,d2=data[1] or 0,data[2] or 0,data[3] or 0
   local kind=status&0xF0
   if kind==0x90 or kind==0x80 then

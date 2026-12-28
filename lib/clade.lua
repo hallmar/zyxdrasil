@@ -296,6 +296,18 @@ function clade:row_value(r)
 end
 
 -- the fields a knob can control: every field of the type the instrument uses
+-- CTRL+SHIFT+M (lib/midilearn.lua) on a knob's rows: that knob of the selected track
+function clade:learn_target()
+  if self.mode~="fields" then
+    return nil
+  end
+  local r=self:rows()[self.row]
+  if r==nil or r.k==nil or params.lookup[TP_x.."knob"..r.k]==nil then
+    return nil
+  end
+  return TP_x.."knob"..r.k,"T"..TP_x.." knob "..r.k
+end
+
 function clade:knob_choices()
   local choices={"none"}
   local get=self:getter()

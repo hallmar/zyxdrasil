@@ -32,6 +32,8 @@ local ROWS={
   {id="template",label="template"},
   {id="save_insts",label="save all instruments"},
   {id="cleanup",label="clean up"},
+  {id="recover",label="recover unsaved work"},
+  {param="autosave",label="autosave"},
   {heading="playback"},
   {param="clock_tempo",label="tempo",big=10,unit=" bpm"},
   {param="launch_quant",label="launch quantize"},
@@ -194,7 +196,7 @@ function projectmenu:open_list(kind)
       self.names[i]=item.label
     end
   else
-    self.names=kind=="bundles" and bundle_.list() or projectfile_.list()
+    self.names=kind=="bundles" and bundle_.list() or projectfile_.list(kind=="projects") -- to load: the newest first
   end
   if #self.names==0 then
     show_message(kind=="bundles" and "no bundles in data/zyxdrasil/bundles"
@@ -244,12 +246,27 @@ function projectmenu:do_row()
     self.text=projectfile_.current or ""
     self.confirm=nil
     self.after_save=nil
+  elseif r.id=="recover" then
+    -- the recovery copy the autosave keeps (zyxdrasil.lua autosave_tick)
+    local info=projectfile_.recovery_info()
+    if info==nil then
+      show_message("nothing to recover")
+    elseif self:confirmed("recover","",string.format("ENTER again: %s, %s",info.of~="" and info.of or "no name",info.saved:sub(6,16))) then
+      local ok,why=projectfile_.recovery_load()
+      if ok then
+        show_message(why~=nil and ("recovered: "..why) or "recovered: save to keep it",4)
+        back_to_project()
+      else
+        show_message(why)
+      end
+    end
   elseif r.id=="load" then
     self:open_list("projects")
   elseif r.id=="merge" then
     self:open_list("merge")
   elseif r.id=="new" then
     if self:confirmed("new","","ENTER again: new project") then
+      projectfile_.recovery_clear()
       local template,why=projectfile_.new_project()
       if template~=nil then
         show_message("new from "..template..(why~=nil and (": "..why) or ""),why~=nil and 4 or nil)
@@ -414,6 +431,8 @@ function projectmenu:keyboard(k,v)
         else
           local ok,why=projectfile_.load(name)
           if ok then
+            projectfile_.recovery_clear() -- the work before it was left behind
+            autosave_saved()
             -- or the name and a note (unreadable files, missing samples): one line has room for that
             show_message(why~=nil and (name..": "..why) or ("loaded "..name),why~=nil and 4 or nil)
             back_to_project()

@@ -597,6 +597,9 @@ function Instrument.loads(data)
   elseif schema.types[data.type]~=nil then
     inst.type=data.type
   end
+  if inst.type==TYPE_SYNK and values.synk_model==nil and values.fletta_model~=nil then
+    values.synk_model=schema.synk_from_fletta(values.fletta_model) -- a fletta from Zyxi
+  end
   Instrument.dj_upgrade(inst.type,values,data)
   inst.values=Instrument.full_values({type=inst.type,values=values})
   if type(data.option_names)=="table" then

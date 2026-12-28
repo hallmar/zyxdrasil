@@ -206,6 +206,7 @@ Engine_zyxdrasil : CroneEngine {
         // zyxdrasil specific v0.0.1
         var s=context.server;
         var bilunOff,bilunLen,bilunBits,bilunData,percOut,percNote,annadWave;
+        var synkIntervals,synkInterval,synkBlep,synkVarSaw,synkSync,synkTriple,synkSub,synkFmHz,synkModels;
 
 
         // mx.synths came from a script that sat them 10-30 dB under everything else, each voice by a
@@ -1244,6 +1245,148 @@ Engine_zyxdrasil : CroneEngine {
             Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.01)*snd);
         }).add;
 
+
+        // synk: a mono synth of sixteen oscillator models after the simple ones of Mutable Instruments
+        // Braids (as Zyxi's fletta plays them), written here with stock UGens: the character of each,
+        // not its samples. "synk1" to "synk16", in the order of the instrument's model row
+        // (lib/instrument_schema.lua synk_model). Each model takes the pitch, timbre and color (0-1);
+        // then a 4-pole ladder low-pass (cutoff a note), one ADSR for the amp, glide and bend, as einradda.
+        // the intervals of the "3 ..." models, in semitones: 65 stops along timbre and color (Braids' table)
+        synkIntervals=[-24,-24,-24+(4/128),-23,-22,-21,-20,-19,-18,-17-(4/128),-17,-16,-15,-14,-13,
+            -12-(4/128),-12,-11,-10,-9,-8,-7-(4/128),-7,-6,-5,-4,-3,-2,-1,
+            -24/128,-8/128,-4/128,0,4/128,8/128,24/128,
+            1,2,3,4,5,6,7,7+(4/128),8,9,10,11,12,12+(4/128),13,14,15,16,17,17+(4/128),
+            18,19,20,21,22,23,24-(4/128),24,24];
+        synkInterval={ arg p;
+            var x=p.clip(0,1)*63.99;
+            var i=x.floor;
+            var a=Select.kr(i,synkIntervals);
+            var b=Select.kr((i+1).min(64),synkIntervals);
+            Lag.kr(a+((b-a)*(x-i)),0.02).midiratio
+        };
+        // what rounds a step off, for a phase p (0-1) that moves dp a sample (polyBLEP)
+        synkBlep={ arg p,dp;
+            var t1=p/dp;
+            var t2=(p-1)/dp;
+            ((p<dp)*((t1+t1)-(t1*t1)-1))+((p>(1-dp))*((t2*t2)+(t2+t2)+1))
+        };
+        // a saw with a second, smaller step "t" of half a cycle later: from a saw to a hollow pulse
+        synkVarSaw={ arg f,t;
+            var saw=Saw.ar(f);
+            (saw+DelayC.ar(saw,0.05,((t*0.5)/f).min(0.05)))*(0.5+(t*0.25))
+        };
+        // two oscillators, the second starting again with each cycle of the first (hard sync) and tuned
+        // up to 64 semitones above it (t); c is the balance of the two. Both from one phase, so they
+        // stay in step; the steps are rounded off, also the one the restart makes
+        synkSync={ arg f,t,c,saw;
+            var dm=(f/SampleRate.ir).min(0.25);
+            var r=(t*64).midiratio.min(0.45/dm).max(1);
+            var ds=dm*r;
+            var m=Phasor.ar(0,dm,0,1);
+            var s=(m*r).frac;
+            var fr=r-(r.ceil-1); // where in its cycle the second one is when it is started again (0-1]
+            var edge=((m<dm)+(m>(1-dm))).min(1);
+            var bm=synkBlep.(m,dm);
+            var bs=synkBlep.(s,ds);
+            var master,slave;
+            if (saw,{
+                master=((m*2)-1)-bm;
+                slave=((s*2)-1)-((1-edge)*bs)-(edge*fr*bm);
+            },{
+                master=(((m<0.5)*2)-1)+bm-synkBlep.((m+0.5).frac,dm);
+                slave=(((s<0.5)*2)-1)+((1-edge)*(bs-synkBlep.((s+0.5).frac,ds)))+(edge*(fr>=0.5)*bm);
+            });
+            ((master*(1-c))+(slave*c))*0.75
+        };
+        // three oscillators: timbre and color are the intervals of the second and the third
+        synkTriple={ arg f,t,c,osc;
+            var f2=(f*synkInterval.(t)).min(16000);
+            var f3=(f*synkInterval.(c)).min(16000);
+            (osc.(f)+osc.(f2)+osc.(f3))*0.33
+        };
+        // an oscillator and a square under it: color below the middle two octaves down, above it one;
+        // the further from the middle, the more of it
+        synkSub={ arg main,f,c;
+            var g=((c-0.5).abs*2);
+            var sub=(Pulse.ar(f*0.25,0.5)*(c<0.5))+(Pulse.ar(f*0.5,0.5)*(c>=0.5));
+            (main*(1-g))+(sub*g)
+        };
+        // the modulator of the fm models: an octave above the note at color's middle, up to 32
+        // semitones under or over that
+        synkFmHz={ arg f,c;
+            (f*(12+((c-0.5)*64)).midiratio).clip(1,16000)
+        };
+        synkModels=[
+            // 1 saw square: timbre shapes both, color goes from the saw to the square
+            { arg f,t,c; ((synkVarSaw.(f,t)*(1-c))+(Pulse.ar(f,0.5-(t*0.45))*0.58*c))*1.5 },
+            // 2 fold: a sine (color 0) or a triangle (1) folded over, more with timbre; less up high
+            { arg f,t,c;
+                var g=1+(t*7*(1-((f.cpsmidi-80)/40)).clip(0.1,1));
+                ((SinOsc.ar(f)*g*0.5pi).sin*(1-c))+((LFTri.ar(f)*g).fold2(1)*c) },
+            // 3 buzz: all harmonics at one level, as many as timbre says; color detunes a second one
+            { arg f,t,c;
+                var n=((t*t*60)+1).min(16000/f).max(1);
+                (Blip.ar(f,n)+Blip.ar(f*c.midiratio,n))*0.6 },
+            // 4 square sub: timbre is the pulse width
+            { arg f,t,c; synkSub.(Pulse.ar(f,0.5-(t*0.45)),f,c) },
+            // 5 saw sub: timbre shapes the saw
+            { arg f,t,c; synkSub.(synkVarSaw.(f,t),f,c) },
+            // 6 square sync, 7 saw sync
+            { arg f,t,c; synkSync.(f,t,c,false) },
+            { arg f,t,c; synkSync.(f,t,c,true)*1.2 },
+            // 8-11 three saws, squares, triangles, sines
+            { arg f,t,c; synkTriple.(f,t,c,{ arg x; Saw.ar(x) }) },
+            { arg f,t,c; synkTriple.(f,t,c,{ arg x; Pulse.ar(x,0.5) }) },
+            { arg f,t,c; synkTriple.(f,t,c,{ arg x; LFTri.ar(x) })*1.4 },
+            { arg f,t,c; synkTriple.(f,t,c,{ arg x; SinOsc.ar(x) })*1.4 },
+            // 12 three sines ring modulated, then overdriven a little
+            { arg f,t,c;
+                var f2=(f*synkInterval.(t)).min(16000);
+                var f3=(f*synkInterval.(c)).min(16000);
+                (SinOsc.ar(f)*SinOsc.ar(f2)*SinOsc.ar(f3)*3).tanh },
+            // 13 swarm: seven saws, timbre spreads them apart, color takes the lows out
+            { arg f,t,c;
+                var d=t*t*1.5;
+                var snd=Mix.ar([-3.1,-1.9,-1.03,0,0.97,2.05,2.9].collect({ arg k; Saw.ar((f*(k*d/3).midiratio).min(16000)) }))*0.3;
+                HPF.ar(snd,(f*0.25*(2**(c*5))).clip(20,8000)) },
+            // 14 fm: two sines, timbre how much the one bends the other, color the interval between them
+            { arg f,t,c; SinOsc.ar(f,(SinOsc.ar(synkFmHz.(f,c))*t*7).wrap2(8pi)) },
+            // 15 feedback fm: the modulator bends itself too
+            { arg f,t,c; SinOsc.ar(f,(SinOscFB.ar(synkFmHz.(f,c),t*1.3)*t*6).wrap2(8pi)) },
+            // 16 chaotic fm: far more feedback: past the middle it breaks up into noise
+            { arg f,t,c; SinOsc.ar(f,(SinOscFB.ar(synkFmHz.(f,c),t*3.2)*(1+(t*5))).wrap2(8pi)) },
+        ];
+        synkModels.do({ arg model,i;
+        SynthDef("synk"++(i+1),{
+            arg hz=220,lasthz=220,glide=0,bend=0,amp=1,gate=1,duration=600,
+                timbre=0.5,color=0.5,cutoff=135,res=0,
+                attack=0.005,decay=0.3,sustain=0.7,release=0.1,pan=0;
+            var freq=XLine.kr(lasthz,hz,glide+0.001)*Lag.kr(bend,0.01).midiratio;
+            // open for duration seconds; open from the first sample, or Done fires at once and frees the voice
+            var env=EnvGen.kr(Env.adsr(attack,decay,sustain,release),gate*(Sweep.kr<duration));
+            var cut=Lag.kr(cutoff,0.01).clip(12,130).midicps.min(18000);
+            var r=Lag.kr(res,0.01);
+            var snd;
+            FreeSelf.kr(TDelay.kr(Done.kr(env),0.03)); // after the limiter's lookahead (freed at once: a click)
+            snd=model.(freq,Lag.kr(timbre,0.02).clip(0,1),Lag.kr(color,0.02).clip(0,1));
+            snd=LeakDC.ar(snd*0.5);
+            snd=MoogFF.ar(snd,cut,r*3.95)*(1+r);
+            // MoogFF hardly rings by itself: near full resonance a sine at the cutoff takes over
+            snd=snd+(SinOsc.ar(cut)*((r-0.85).max(0)/0.15)*0.3);
+            snd=Limiter.ar(snd*env*amp,0.5,0.005);
+            snd=snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(0.1)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
+            snd=Pan2.ar(snd,Lag.kr(pan,0.01));
+            snd=snd*EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd=snd*Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);
+            Out.ar(\out.kr(0),\compressible.kr(0,0.01)*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.01)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.01))*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.01)*snd);
+            Out.ar(\outflanger.kr(0),\sendflanger.kr(0,0.05)*snd);
+            Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.01)*snd);
+        }).add;
+        });
 
         // thrir: a TB-303-style mono bass (lib/track.lua play_fn[TYPE_THRIR]). A saw or square into a
         // 4-pole ladder filter (MoogFF). The filter envelope starts with the note and decays over decay;
@@ -3096,6 +3239,62 @@ Engine_zyxdrasil : CroneEngine {
                 syns.put(id,syn);
             });
             nons.put(id++note.floor,syn);
+        });
+
+        // synk (lib/track.lua play_fn[TYPE_SYNK]): 1 track, 2 note, 3 the note before (the glide starts
+        // there), 4 dB, 5 glide s, 6 bend, 7 duration s, 8 model 1-16, 9 timbre, 10 color, 11 cutoff (a
+        // note), 12 resonance, 13-16 attack, decay, sustain, release, 17 pan, 18 compressible,
+        // 19 compressing, 20 reverb send, 21 delay send, 22 mono release s, 23 retrigs, 24 vol, 25 locks.
+        // One voice a track: a new note fades the one before out over the mono release (5 ms at least)
+        this.addCommand("synk_note_on","sfffffffffffffffffffffffs",{ arg msg;
+            var id=msg[1].asString;
+            var note=msg[2], lastnote=msg[3], db=msg[4], glide=msg[5], bend=msg[6], duration=msg[7];
+            var def="synk"++(msg[8].round.clip(1,16).asInteger);
+            var monophonic_release=msg[22].max(0.005), retrig=msg[23];
+            var locked=this.lockSet(msg[25]);
+            var hit=duration/(retrig+1);
+            var args={[
+                hz: note.midicps, lasthz: lastnote.midicps, amp: db.dbamp, glide: glide, bend: bend,
+                duration: hit, timbre: msg[9], color: msg[10], cutoff: msg[11], res: msg[12],
+                attack: msg[13], decay: msg[14], sustain: msg[15], release: msg[16], gate_release: msg[16],
+                pan: msg[17],
+                out: buses.at("busCompressible"), outsc: buses.at("busCompressing"),
+                outnsc: buses.at("busNotCompressible"), outreverb: buses.at("busReverb"),
+                outflanger: buses.at("busFlanger"), outdelay: buses.at("busDelay"),
+                compressible: msg[18], compressing: msg[19],
+                sendreverb: msg[20], senddelay: msg[21],
+                outtrack: buses.at("bus"++id), vol: msg[24],
+            ]};
+            var syn;
+            var cut={
+                if (syns.at(id).notNil,{
+                    if (syns.at(id).isRunning,{
+                        syns.at(id).set("gate_release",monophonic_release);
+                        syns.at(id).set("gate_done",1);
+                    });
+                });
+            };
+            cut.value;
+            this.lfoTrig(id);
+            syn=Synth.new(def,this.withLfo(id,args.value,locked),syns.at("reverb"),\addBefore);
+            this.addVoice(id,syn,locked);
+            NodeWatcher.register(syn);
+            syns.put(id,syn);
+            nons.put(id++note.floor,syn);
+            if (retrig>0 and: { hit>0.01 },{
+                Routine {
+                    retrig.do{
+                        hit.wait;
+                        cut.value;
+                        this.lfoTrig(id);
+                        syn=Synth.new(def,this.withLfo(id,this.withLive(id,args.value,locked),locked),syns.at("reverb"),\addBefore);
+                        NodeWatcher.register(syn);
+                        this.addVoice(id,syn,locked);
+                        syns.put(id,syn);
+                        nons.put(id++note.floor,syn);
+                    };
+                }.play;
+            });
         });
 
         // thrir (lib/track.lua play_fn[TYPE_THRIR]). Mono: a new note cuts the one before. slide > 0 and

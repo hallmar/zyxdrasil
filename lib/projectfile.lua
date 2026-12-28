@@ -38,8 +38,11 @@ local function hex(n)
   return string.format("%02X",n)
 end
 
+-- set while the recovery copy is written or read (Projectfile.recovery_*): the folder it is in
+local base=nil
+
 function Projectfile.folder()
-  return _path.data.."zyxdrasil/projects/"
+  return base or (_path.data.."zyxdrasil/projects/")
 end
 
 function Projectfile.dir(name)
@@ -77,8 +80,44 @@ function Projectfile.exists(name)
     or util.file_exists(Projectfile.dir(name)..".saving/project.json"))
 end
 
--- the saved projects, sorted by name
-function Projectfile.list()
+-- the file that remembers which projects were saved or loaded on this norns, the newest first, a line each
+local RECENT_MAX=64
+local function recent_file()
+  return _path.data.."zyxdrasil/meta/recent_projects"
+end
+
+function Projectfile.recent()
+  local names={}
+  local f=io.open(recent_file(),"rb")
+  if f~=nil then
+    for line in f:lines() do
+      local name=Projectfile.clean_name(line)
+      if name~="" and #names<RECENT_MAX then
+        table.insert(names,name)
+      end
+    end
+    f:close()
+  end
+  return names
+end
+
+local function remember_recent(name)
+  local names={name}
+  for _,n in ipairs(Projectfile.recent()) do
+    if n~=name and #names<RECENT_MAX then
+      table.insert(names,n)
+    end
+  end
+  local f=io.open(recent_file(),"w")
+  if f~=nil then
+    f:write(table.concat(names,"\n").."\n")
+    f:close()
+  end
+end
+
+-- the saved projects, sorted by name; by_recent: those saved or loaded here first, the newest at the
+-- top, then the rest by name (the load list)
+function Projectfile.list(by_recent)
   local names={}
   for _,entry in ipairs(util.scandir(Projectfile.folder()) or {}) do
     local name=entry:gsub("/$","")
@@ -87,6 +126,24 @@ function Projectfile.list()
     end
   end
   table.sort(names,function(a,b) return a:lower()<b:lower() end)
+  if by_recent then
+    local there,placed,out={},{},{}
+    for _,n in ipairs(names) do
+      there[n]=true
+    end
+    for _,n in ipairs(Projectfile.recent()) do
+      if there[n] and not placed[n] then
+        placed[n]=true
+        table.insert(out,n)
+      end
+    end
+    for _,n in ipairs(names) do
+      if not placed[n] then
+        table.insert(out,n)
+      end
+    end
+    names=out
+  end
   return names
 end
 
@@ -225,6 +282,11 @@ function Projectfile.data_apply(data)
   -- instruments first: patterns need their types to parse (drum and oilcan read hex)
   instruments={}
   instundo_.reset() -- the Instrument screen's undo steps were of the project that goes
+  for _,scr in ipairs(screens or {}) do
+    if scr.undo_wrap~=nil then
+      scr.undo_past,scr.undo_future,scr.undo_key={},{},nil -- and the FX, AUDIO IN and AUDIO OUT screens'
+    end
+  end
   for _,d in ipairs(data.instruments or {}) do
     instrument_.loads(d)
   end
@@ -270,6 +332,7 @@ local function remember(name)
     f:write(name)
     f:close()
   end
+  remember_recent(name)
 end
 
 -- the project that was last saved or loaded on this norns (nil if none, or it's gone)
@@ -353,12 +416,9 @@ function Projectfile.pattern_dump(n,ptn)
   }
 end
 
--- returns true, or false and why
-function Projectfile.save(name)
-  name=Projectfile.clean_name(name)
-  if name=="" then
-    return false,"no name"
-  end
+-- writes the project's files under name (in Projectfile.folder()). of: for the recovery copy, the
+-- project it is a copy of. Returns true, or false and why
+local function save_files(name,of)
   local dir=Projectfile.dir(name)
   local new=dir..".saving/"
   finish_swap(name)
@@ -394,6 +454,7 @@ function Projectfile.save(name)
     app="zyxdrasil",
     name=name,
     saved=os.date("%Y-%m-%d %H:%M:%S"),
+    recovery_of=of,
     params=values,
     param_options=names,
     data=data,
@@ -403,8 +464,78 @@ function Projectfile.save(name)
     return fail("could not save")
   end
   finish_swap(name)
-  remember(name)
   return true
+end
+
+-- returns true, or false and why
+function Projectfile.save(name)
+  name=Projectfile.clean_name(name)
+  if name=="" then
+    return false,"no name"
+  end
+  local ok,why=save_files(name)
+  if not ok then
+    return false,why
+  end
+  remember(name)
+  Projectfile.recovery_clear() -- what it held is saved now
+  if autosave_saved~=nil then
+    autosave_saved()
+  end
+  return true
+end
+
+-- the recovery copy (autosave, zyxdrasil.lua): the project as it is now, written beside the saved
+-- projects and never over one, so work that was not saved is there after a crash or a power cut.
+-- Project settings > "recover unsaved work" loads it. A save, a load or a new project takes it away.
+local RECOVERY="unsaved"
+local function recovery_base()
+  return _path.data.."zyxdrasil/recovery/"
+end
+
+function Projectfile.recovery_save()
+  util.make_dir(recovery_base())
+  base=recovery_base()
+  local ran,ok,why=pcall(save_files,RECOVERY,Projectfile.current or "")
+  base=nil
+  if not ran then
+    return false,tostring(ok)
+  end
+  return ok,why
+end
+
+-- nil: there is none. Else {of=the project it is a copy of ("": one with no name), saved=when}
+function Projectfile.recovery_info()
+  base=recovery_base()
+  local doc=Projectfile.exists(RECOVERY) and Projectfile.read_json(Projectfile.path(RECOVERY)) or nil
+  base=nil
+  if doc==nil then
+    return nil
+  end
+  return {of=doc.recovery_of or "",saved=doc.saved or "?"}
+end
+
+-- loads the recovery copy as the project it was a copy of: a save then writes over that one.
+-- Returns true and a note (as load), or false and why
+function Projectfile.recovery_load()
+  local info=Projectfile.recovery_info()
+  if info==nil then
+    return false,"nothing to recover"
+  end
+  base=recovery_base()
+  local ran,ok,why=pcall(Projectfile.load,RECOVERY,true)
+  base=nil
+  if not ran then
+    return false,tostring(ok)
+  end
+  if ok then
+    Projectfile.current=(info.of~="" and Projectfile.exists(info.of)) and info.of or nil
+  end
+  return ok,why
+end
+
+function Projectfile.recovery_clear()
+  Projectfile.sh("rm -rf "..q(recovery_base()..RECOVERY))
 end
 
 -- the NN.json files of a folder, decoded. Unreadable ones are skipped and named in bad.

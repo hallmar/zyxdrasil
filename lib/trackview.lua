@@ -65,6 +65,15 @@ function trackview:id(r)
   return TP_x..r.param
 end
 
+-- CTRL+SHIFT+M (lib/midilearn.lua): the row's setting of the selected track, and a name for it
+function trackview:learn_target()
+  local r=ROWS[self.row]
+  if r==nil or r.param==nil then
+    return nil
+  end
+  return self:id(r),"T"..TP_x.." "..r.label
+end
+
 -- let go of a retrig hold started from this screen
 function trackview:release_hold()
   if self.holding~=nil then

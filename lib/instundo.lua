@@ -3,7 +3,7 @@
 -- range or punch, a paste, an oilcan kit or a library instrument loaded, an LFO's setting); CTRL+Y or
 -- CTRL+SHIFT+Z brings it again. Each instrument has its own steps; a held key, or a run of the same
 -- key on one row, is one step. Not kept with the project, and gone when another project loads.
--- Not undone: which sample file is loaded, and the sample's cursors.
+-- Not undone: which sample file is loaded. The sample's cursors have steps of their own (lib/sample.lua).
 local U={}
 
 U.MAX=32

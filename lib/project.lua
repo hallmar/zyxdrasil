@@ -1136,6 +1136,12 @@ function Project:keyboard_inner(k,v)
   if self:naming_key(k,v) then
     do return end
   end
+  if k=="CTRL+B" then -- bounce the slot (lib/bounce.lua): its audio as a clip in the slot, or a .mid file
+    if v==1 then
+      bounce_.key(TP_x,TP_y)
+    end
+    do return end
+  end
     if k=="TAB" then
       -- the sample of the slot's instrument (the Pattern screen's sample view); TAB there comes back
       if v==1 then

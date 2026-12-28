@@ -282,6 +282,9 @@ function GGrid:key(x,y,z)
   if x<1 or x>16 or y<1 or y>8 then
     return
   end
+  if autosave_busy~=nil then
+    autosave_busy() -- no recovery copy is written while the pads are played
+  end
   self.held[x..","..y]=z==1 or nil
   if z==0 then
     self:release(x,y)

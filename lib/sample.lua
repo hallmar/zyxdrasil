@@ -40,6 +40,68 @@ function Sample:init()
   self.tosave={"ci","cursors","view","kick","norm_db","stereo_file"}
 end
 
+-- undo (CTRL+Z, CTRL+Y or CTRL+SHIFT+Z on the Sample screen): the cursors, the kick under each and
+-- the normalize gain, as they were before a key, an encoder, a row of CTRL+B's list or a detection
+-- changed them. A held key, or a run of one key within a second, is one step. Picking another
+-- cursor, the zoom, and mono (which makes another file) are no steps. Not kept with the project.
+local UNDO_MAX=32
+local UNDO_RUN=1.0
+
+function Sample:undo_state()
+  local c,k={},{}
+  for i,x in ipairs(self.cursors or {}) do
+    c[i]=x
+  end
+  for i,x in ipairs(self.kick or {}) do
+    k[i]=x
+  end
+  return {cursors=c,kick=k,norm_db=self.norm_db}
+end
+
+local function state_text(st)
+  return table.concat(st.cursors,",").."|"..table.concat(st.kick,",").."|"..tostring(st.norm_db)
+end
+
+-- before: the state before something that may have changed it; key: what did it, for the run
+function Sample:undo_note(before,key)
+  if self.cursors==nil or state_text(before)==state_text(self:undo_state()) then
+    return
+  end
+  self.undo_past=self.undo_past or {}
+  local t=util.time()
+  if not (key~=nil and self.undo_key==key and t-(self.undo_time or 0)<UNDO_RUN) then
+    table.insert(self.undo_past,before)
+    if #self.undo_past>UNDO_MAX then
+      table.remove(self.undo_past,1)
+    end
+  end
+  self.undo_future={}
+  self.undo_key,self.undo_time=key,t
+end
+
+-- d -1: undo, 1: redo
+function Sample:undo_step(d)
+  local from=(d<0 and self.undo_past or self.undo_future) or {}
+  if #from==0 or self.cursors==nil then
+    show_message(d<0 and "nothing to undo" or "nothing to redo")
+    return false
+  end
+  local st=table.remove(from)
+  local to=d<0 and "undo_future" or "undo_past"
+  self[to]=self[to] or {}
+  table.insert(self[to],self:undo_state())
+  self:edited() -- a detection still on its way must not replace it
+  self.cursors,self.kick,self.norm_db=st.cursors,st.kick,st.norm_db
+  self.ci=util.clamp(self.ci or 1,1,math.max(#self.cursors,1))
+  self:update_durations()
+  if self.is_clip then
+    self:clip_moved()
+  end
+  self.undo_key=nil
+  show_message(string.format("%s: %d to undo, %d to redo",d<0 and "undo" or "redo",#(self.undo_past or {}),#(self.undo_future or {})))
+  return true
+end
+
 -- a path or any other text as one word for the shell
 function Sample.quote(s)
   return "'"..tostring(s):gsub("'","'\\''").."'"
@@ -147,6 +209,7 @@ function Sample:load_sample(path,kind,slices,ask,restoring)
   self.norm_db=nil -- a new file starts at its own level (a saved one comes back with Sample:loads)
   self.stereo_file=nil -- a mono copy's stereo file (Sample:toggle_mono), also back with Sample:loads
   self.menu=nil -- the list of CTRL+B closes
+  self.undo_past,self.undo_future,self.undo_key={},{},nil -- the steps were of the file before
   -- load sample
   dprint("sample: init "..self.path)
   self.pathname,self.filename,self.ext=string.match(self.path,"(.-)([^\\/]-%.?([^%.\\/]*))$")
@@ -511,7 +574,9 @@ function Sample:got_onsets(data_s,request)
     print("no onsets found")
     return
   end
+  local before=self:undo_state()
   self:set_cursors(data.result)
+  self:undo_note(before)
   show_message(string.format("[%d] %d cursors",self.id,#self.cursors),2)
 end
 
@@ -536,7 +601,9 @@ function Sample:got_peak(peak)
     show_message("silent: not normalized")
     return
   end
+  local before=self:undo_state()
   self.norm_db=util.clamp(-20*math.log(peak,10),-24,60)
+  self:undo_note(before)
   show_message(string.format("normalized %+.1f dB",self.norm_db))
 end
 
@@ -986,6 +1053,20 @@ function Sample:draw_menu()
 end
 
 function Sample:keyboard(k,v)
+  if k=="CTRL+Z" or k=="CTRL+Y" or k=="CTRL+SHIFT+Z" then
+    if v>0 and self.menu==nil and self.choosing==nil then
+      self:undo_step(k=="CTRL+Z" and -1 or 1)
+    end
+    return
+  end
+  local before=self.cursors~=nil and self:undo_state() or nil
+  self:keyboard_inner(k,v)
+  if before~=nil then
+    self:undo_note(before,k)
+  end
+end
+
+function Sample:keyboard_inner(k,v)
   if self.menu~=nil then
     if v==0 then
       return
@@ -1058,6 +1139,14 @@ function Sample:keyboard(k,v)
 end
 
 function Sample:enc(k,d)
+  local before=self.cursors~=nil and self:undo_state() or nil
+  self:enc_inner(k,d)
+  if before~=nil then
+    self:undo_note(before,"E"..k)
+  end
+end
+
+function Sample:enc_inner(k,d)
   if self.menu~=nil then
     -- the list of CTRL+B: E2 picks a row
     if k==2 and d~=0 then
@@ -1081,6 +1170,14 @@ function Sample:enc(k,d)
 end
 
 function Sample:key(k,z)
+  local before=self.cursors~=nil and self:undo_state() or nil
+  self:key_inner(k,z)
+  if before~=nil then
+    self:undo_note(before)
+  end
+end
+
+function Sample:key_inner(k,z)
   if self.menu~=nil then
     -- the list of CTRL+B: K3 does the row, K2 closes it
     if z==1 and k==3 then

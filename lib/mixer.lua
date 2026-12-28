@@ -75,6 +75,19 @@ function Mixer:param_id(i)
   return i..params:string("mixer_param")
 end
 
+-- CTRL+SHIFT+M (lib/midilearn.lua): what the selected strip shows (a track's volume or knob, the
+-- level of in or out), and a name for it
+function Mixer:learn_target()
+  local sel=self:selected()
+  if sel=="in" then
+    return "audioinampL","audio in level"
+  elseif sel=="out" then
+    return "output_level","output level"
+  end
+  local id=self:param_id(sel)
+  return id,"T"..sel.." "..params:string("mixer_param")
+end
+
 -- the selected strip: "in", "out" or a track number
 -- the in strip is hidden while an external instrument takes the inputs
 local function in_hidden()

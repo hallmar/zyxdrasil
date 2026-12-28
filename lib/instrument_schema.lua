@@ -20,8 +20,9 @@ TYPE_THRIR=13 -- a TB-303-style mono bass (was wsyn, dropped; old wsyn saves loa
 TYPE_CLIP=14 -- a looping sample, like a clip in Ableton: starts when its slot launches, loops by itself
 -- the type numbers are Zyxi's, so a project goes from one to the other
 TYPE_BILUN=15 -- glitch percussion: clicks, beeps, bits; a kit of eight (from Zyxi)
-TYPE_HRINGIR=16 -- Zyxi's resonator. Here a stand-in for now: a struck resonator with the same rows
-TYPE_FLETTA=TYPE_INFINITEPAD -- Zyxi's macro oscillator, under the infinite pad's number. A stand-in for now
+TYPE_HRINGIR=16 -- a struck resonator, under the number of Zyxi's hringir (a resonator on the code of Rings)
+TYPE_SYNK=TYPE_INFINITEPAD -- a mono synth of sixteen oscillator models, under the infinite pad's number: where Zyxi has fletta
+TYPE_FLETTA=TYPE_SYNK -- Zyxi's name for the number
 TYPE_ANNAD=TYPE_MXSAMPLES -- a six-oscillator drum, as one sound or a kit of eight (from Zyxi), under mx.samples' number
 ANNAD_SLOTS=8 -- the slots of a kit, annad's and bilun's
 CROW_JF=3 -- crow_type "jf": notes go to Just Friends over ii instead of crow's outputs
@@ -108,9 +109,12 @@ Schema.fields={
   oil_release={label="release macro",min=0,max=5,step=0.01,default=1,fmt=function(v) return string.format("%.2fx",v) end},
   -- bend: a live pitch offset (einradda, zassersby), for small bends and vibrato through the LFOs
   bend={label="bend",min=-2,max=2,step=0.01,default=0,fmt=function(v) return string.format("%+.2f st",v) end},
-  -- fletta (from Zyxi: a macro oscillator based on Braids' code). The rows are Zyxi's; the sound is a
-  -- stand-in for now (track.lua play_fn[TYPE_FLETTA]): timbre goes from a saw to a pulse, color adds
-  -- a sub. The model is kept and not heard.
+  -- synk: a mono synth of sixteen oscillator models, after the simple ones of Braids as Zyxi's fletta
+  -- plays them (the engine's "synk1"-"synk16" say what timbre and color do in each). The rows keep
+  -- fletta's names, so a Zyxi project's values go to them; fletta_model is Zyxi's own list of 32, kept
+  -- and not shown: a project from Zyxi gets its synk_model from it (Schema.synk_from_fletta)
+  synk_model={label="model",kind="option",options={"saw square","fold","buzz","square sub","saw sub","square sync","saw sync",
+    "3 saw","3 square","3 triangle","3 sine","3 ring","swarm","fm","feedback fm","chaotic fm"},default=6},
   fletta_model={label="model",kind="option",options={"csaw","morph","saw square","fold","buzz","square sub","saw sub",
     "square sync","saw sync","3 saw","3 square","3 triangle","3 sine","3 ring","swarm","comb","toy","z lowpass","z peak",
     "z bandpass","z highpass","vosim","harmonics","fm","feedback fm","chaotic fm","wavetables","wave map","wave line",
@@ -120,8 +124,8 @@ Schema.fields={
   fletta_decay={label="decay",min=5,max=4000,step=5,default=300,exp=true,fmt=ms},
   fletta_sustain={label="sustain",min=0,max=1,step=0.01,default=0.7,fmt=pct},
   fletta_res={label="resonance",min=0,max=1,step=0.01,default=0,fmt=pct},
-  -- hringir (from Zyxi: a resonator on the code of Rings). The rows are Zyxi's; the sound is a stand-in
-  -- for now (the engine's "hringir"). The model, the odd/even spread and the polyphony are kept and not heard.
+  -- hringir: one struck resonator (the engine's "hringir"), with four of the rows of Zyxi's hringir.
+  -- Zyxi's model, odd/even spread and polyphony are kept for its projects, and not shown or heard.
   hring_model={label="model",kind="option",options={"modal","sympathetic strings","string","fm voice","chord strings","string and reverb"},default=1},
   hring_structure={label="structure",min=0,max=1,step=0.01,default=0.25,fmt=pct},
   hring_brightness={label="brightness",min=0,max=1,step=0.01,default=0.5,fmt=pct},
@@ -348,6 +352,13 @@ function Schema.random_sound(t,rnd)
   return v
 end
 
+-- Zyxi's fletta has 32 models, synk the sixteen of them it plays: a fletta model (1-32) as synk's
+-- (1-16); one synk does not have: square sync
+local SYNK_OF_FLETTA={[3]=1,[4]=2,[5]=3,[6]=4,[7]=5,[8]=6,[9]=7,[10]=8,[11]=9,[12]=10,[13]=11,[14]=12,[15]=13,[24]=14,[25]=15,[26]=16}
+function Schema.synk_from_fletta(model)
+  return SYNK_OF_FLETTA[math.floor(tonumber(model) or 0)] or 6
+end
+
 -- a kit slot's field: its name without the number, and the number: "annad_decay_3" -> "annad_decay",3
 function Schema.slot_field(name)
   local base,n=(name or ""):match("^(%a+_%a+)_(%d+)$")
@@ -367,8 +378,9 @@ end
 Schema.types={
   [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","bend","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","mod1","mod2","release"}},
   -- defaults: this type's own defaults where they differ from the field's (pads were always compressed)
-  -- fletta, under the infinite pad's number. swell is the pad's own: kept, and not shown
-  [TYPE_FLETTA]={name="fletta",fields={"volume","fletta_model","fletta_timbre","fletta_color","filter","fletta_res","attack","fletta_decay","fletta_sustain","release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger","swell"},knobs={"fletta_timbre","fletta_color","filter","fletta_decay"},defaults={compressible=1}},
+  -- synk, under the infinite pad's number (Zyxi's fletta). One voice: a new note fades the one before
+  -- out over the mono release. swell is the pad's own and fletta_model Zyxi's: kept, and not shown
+  [TYPE_SYNK]={name="synk",fields={"volume","synk_model","fletta_timbre","fletta_color","filter","fletta_res","attack","fletta_decay","fletta_sustain","release","glide","bend","gate_note","monophonic_release","pan","compressing","compressible","send_reverb","send_delay","send_flanger","swell","fletta_model"},knobs={"fletta_timbre","fletta_color","filter","fletta_decay"},defaults={compressible=1,monophonic_release=10}},
   [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","send_reverb","send_delay","send_flanger"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
   -- mono out of the box (mono release); mono release 0 lets notes overlap, so chords play
   [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
@@ -378,7 +390,8 @@ Schema.types={
   -- annad, under mx.samples' number. Its last four fields are mx.samples' own, kept and not shown
   -- a new hit cuts the one before it of the same slot (mono release)
   [TYPE_ANNAD]={name="annad",slots=true,kit="annad_kit",slot_fields=Schema.annad_slot_fields,fields={"volume","annad_kit","annad_mode","annad_sweep","annad_spread","annad_morph","annad_harmonic","annad_attack","annad_decay","annad_fold","filter","annad_res","glide","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger","mx_sample","attack","release","gate_note"},knobs={"annad_decay","annad_harmonic","annad_fold","annad_morph"},defaults={monophonic_release=10}},
-  [TYPE_HRINGIR]={name="hringir",fields={"volume","hring_model","hring_structure","hring_brightness","hring_damping","hring_position","hring_spread","hring_poly","glide","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"hring_structure","hring_brightness","hring_damping","hring_position"},defaults={compressible=1}},
+  -- hringir. Its last three fields are Zyxi's hringir's own (model, odd/even spread, polyphony): kept and not shown
+  [TYPE_HRINGIR]={name="hringir",fields={"volume","hring_structure","hring_brightness","hring_damping","hring_position","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger","hring_model","hring_spread","hring_poly"},knobs={"hring_structure","hring_brightness","hring_damping","hring_position"},defaults={compressible=1}},
   [TYPE_BILUN]={name="bilun",slots=true,kit="bilun_kit",slot_fields=Schema.bilun_slot_fields,fields={"volume","bilun_kit","bilun_mode","bilun_length","bilun_shape","bilun_sweep","bilun_repeat","bilun_space","bilun_crush","bilun_fault","monophonic_release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"bilun_shape","bilun_sweep","bilun_crush","bilun_fault"},defaults={monophonic_release=5}},
   [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","djfilter","decimate","drive","compression","attack","release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","djfilter"}},
   [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
@@ -402,7 +415,7 @@ for slot,row in ipairs(BILUN_KIT) do
     Schema.types[TYPE_BILUN].defaults[id.."_"..slot]=row[k]
   end
 end
-Schema.type_order={TYPE_MXSYNTHS,TYPE_EINRADDA,TYPE_THRIR,TYPE_ZASSERSBY,TYPE_FLETTA,TYPE_HRINGIR,TYPE_ANNAD,TYPE_BILUN,TYPE_OILCAN,TYPE_TROM,TYPE_DRUM,TYPE_MELODIC,TYPE_CLIP,TYPE_MIDI,TYPE_CROW}
+Schema.type_order={TYPE_MXSYNTHS,TYPE_EINRADDA,TYPE_THRIR,TYPE_ZASSERSBY,TYPE_SYNK,TYPE_HRINGIR,TYPE_ANNAD,TYPE_BILUN,TYPE_OILCAN,TYPE_TROM,TYPE_DRUM,TYPE_MELODIC,TYPE_CLIP,TYPE_MIDI,TYPE_CROW}
 
 -- the sample kind of a type: how its sample screen works (drum: slices, melodic: 4 markers and a
 -- back-and-forth loop, clip: a loop's start and end), nil for types without a sample
@@ -484,7 +497,8 @@ local CROW_JF_USES={volume=true,crow_type=true}
 MIDI_AUDIO_FIELDS={djfilter=true,drive=true,pan=true,compressing=true,compressible=true,send_reverb=true,send_delay=true,send_flanger=true}
 -- annad: mx.samples' fields, kept for projects from before; fletta: the infinite pad's
 local ANNAD_KEPT={mx_sample=true,attack=true,release=true,gate_note=true}
-local FLETTA_KEPT={swell=true}
+local FLETTA_KEPT={swell=true,fletta_model=true}
+local HRINGIR_KEPT={hring_model=true,hring_spread=true,hring_poly=true}
 -- annad as a kit: these are each slot's own, or (filter, resonance, glide) not there for a kit
 local ANNAD_SLOTTED={filter=true,annad_res=true,glide=true,annad_sweep=true,annad_mode=true,annad_spread=true,annad_morph=true,annad_harmonic=true,annad_attack=true,annad_decay=true,annad_fold=true}
 function Schema.unused(t,get,field)
@@ -510,8 +524,11 @@ function Schema.unused(t,get,field)
     end
     return kit and Schema.slot_set[field]==true
   end
-  if t==TYPE_FLETTA then
+  if t==TYPE_SYNK then
     return FLETTA_KEPT[field]==true
+  end
+  if t==TYPE_HRINGIR then
+    return HRINGIR_KEPT[field]==true
   end
   if t==TYPE_MIDI then
     -- a cc row's value while the row is off
@@ -725,7 +742,7 @@ Schema.shortcodes={
     [TYPE_DRUM]=decimate,
     [TYPE_OILCAN]=decimate,
     [TYPE_CLIP]=decimate,
-    [TYPE_FLETTA]=function(x) return {{"fletta_timbre",util.clamp(x,0,100)/100}} end,
+    [TYPE_SYNK]=function(x) return {{"fletta_timbre",util.clamp(x,0,100)/100}} end,
     [TYPE_HRINGIR]=function(x) return {{"hring_structure",util.clamp(x,0,100)/100}} end,
     [TYPE_ANNAD]=function(x) return {{"annad_harmonic",util.clamp(x,0,100)/100}} end,
     [TYPE_BILUN]=function(x) return {{"bilun_shape",util.clamp(x,0,100)/100}} end,
@@ -745,7 +762,7 @@ Schema.shortcodes={
     default=function(x) return {{"filter",x+30},{"djfilter",util.clamp(x,-100,100)}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"fm_low",util.clamp(x,0,100)/100}} end,
     [TYPE_TROM]=function(x) return {{"trom_width",util.clamp(x,0,100)/100}} end,
-    [TYPE_FLETTA]=function(x) return {{"fletta_color",util.clamp(x,0,100)/100}} end,
+    [TYPE_SYNK]=function(x) return {{"fletta_color",util.clamp(x,0,100)/100}} end,
     [TYPE_HRINGIR]=function(x) return {{"hring_brightness",util.clamp(x,0,100)/100}} end,
     [TYPE_ANNAD]=function(x) return {{"annad_morph",util.clamp(x,0,100)/100}} end,
     [TYPE_BILUN]=function(x) return {{"bilun_sweep",util.clamp(x,-100,100)/100}} end,
@@ -776,7 +793,7 @@ Schema.shortcodes={
     [TYPE_ZASSERSBY]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_EINRADDA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_TROM]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
-    [TYPE_FLETTA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [TYPE_SYNK]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_HRINGIR]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_ANNAD]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
   },
@@ -784,8 +801,7 @@ Schema.shortcodes={
   -- (":" as the divider, as it was written before, is still read)
   M={
     [TYPE_TROM]=function(x) return {{"trom_mode",util.clamp(math.floor(x),1,6)}} end,
-    [TYPE_FLETTA]=function(x) return {{"fletta_model",util.clamp(math.floor(tonumber(x) or 1),1,32)}} end,
-    [TYPE_HRINGIR]=function(x) return {{"hring_model",util.clamp(math.floor(tonumber(x) or 1),1,6)}} end,
+    [TYPE_SYNK]=function(x) return {{"synk_model",util.clamp(math.floor(tonumber(x) or 1),1,16)}} end,
     [TYPE_ANNAD]=function(x) return {{"annad_mode",util.clamp(math.floor(tonumber(x) or 1),1,3)}} end,
     [TYPE_BILUN]=function(x) return {{"bilun_mode",util.clamp(math.floor(tonumber(x) or 1),1,6)}} end,
     [TYPE_THRIR]=function(x)
@@ -818,8 +834,7 @@ Schema.shortcode_hints={
   ["l.hring_damping"]={range="0-100"},
   ["l.annad_decay"]={range="10-4000 ms"},
   ["l.bilun_length"]={range="1-2000 ms"},
-  ["M.fletta_model"]={range="1-32"},
-  ["M.hring_model"]={range="1-6"},
+  ["M.synk_model"]={range="1-16",note="the model, as the row lists them"},
   ["M.annad_mode"]={range="1-3",note="skin, liquid, metal"},
   ["M.bilun_mode"]={range="1-6",note="click, beep, noise, data, zap, buzz"},
   ["j.wavefold"]={range="0-300"},

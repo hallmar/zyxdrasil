@@ -137,8 +137,8 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 | einradda | **new** | a mono synth in the style of the Roland SH-101: saw, pulse, sub and noise into a ladder filter, one envelope, glide, drive |
 | thrir | **new** | a bass synth in the style of the TB-303: saw or square, ladder filter, envelope mod, decay, accent, slide (`M<slide>!<accent>` on a note), key follow |
 | zassersby | from zxcvbn | |
-| fletta | **new**, a stand-in | Zyxi's macro oscillator, in the infinite pad's place. For now the rows are Zyxi's and the sound is a simple one (below) |
-| hringir | **new**, a stand-in | Zyxi's resonator. For now the rows are Zyxi's and the sound is one struck resonator (below) |
+| synk | **new** | a mono synth of sixteen oscillator models after the simple ones of Braids (Zyxi's fletta), in the infinite pad's place: sync, sub, three-oscillator, FM, swarm, fold, buzz |
+| hringir | **new** | a struck resonator: structure, brightness, damping, position. Under the number of Zyxi's hringir, whose Rings models it does not have |
 | annad | **new** | a six-oscillator drum from Zyxi, in mx.samples' place: skin, liquid and metal modes, as one sound played by notes or a kit of eight |
 | bilun | **new** | glitch percussion from Zyxi: click, beep, noise, data, zap and buzz, as a kit of eight or one sound played by notes |
 | oilcan | from zxcvbn | kits can be saved and loaded (CTRL+O), timbres copied and pasted (CTRL+C, CTRL+V) |
@@ -385,9 +385,25 @@ On every screen:
   (the mono release row).
 - annad costs about 5 % of one of the norns' cores per sounding hit (as much as a granular note), bilun
   about 1 %, hringir under 1 %.
-- The infinite pad and mx.samples are gone: fletta and annad have their numbers, as in Zyxi, so a project
-  goes from one to the other. An instrument saved as an infinite pad loads as fletta, one saved as
+- The infinite pad and mx.samples are gone: synk (Zyxi's fletta) and annad have their numbers, as in Zyxi, so a project
+  goes from one to the other. An instrument saved as an infinite pad loads as synk, one saved as
   mx.samples as annad; they keep their common rows (volume, pan, sends) and sound different.
+- **Bounce (CTRL+B on a slot)**, one slot at a time. The slot plays once from its pattern's start and its
+  track is recorded for the pattern's length, dry: before the reverb, delay and flanger it sends to and
+  before the sidechain, and without the track's volume. The take is the sample of a new clip instrument
+  ("bounceNN", at the tempo it was recorded at, so it follows the tempo), and a new empty pattern with that
+  clip takes the pattern's place in the slot, with the same follow action. The old pattern and its
+  instrument stay in the project: set the slot back to the old pattern's number to undo it. In real time, 60
+  seconds at most; with the transport stopped it starts it. ESC or CTRL+B again ends a bounce that waits or
+  records, and nothing is kept; so does stopping the transport. The file goes to the project's samples
+  folder (no project name yet: `audio/zyxdrasil/bounces/`). A note still ringing at the pattern's end is cut
+  there. Not while the Record page records.
+- **Bounce of a MIDI slot**: the pattern as a `.mid` file (format 0) in `data/zyxdrasil/midi/`, named
+  `<project>-P<number>.mid`, written at once; the slot stays as it is. Notes as the track plays them
+  (transpose, scale, swing, the note's `v`, `n`, `y`, `x` and `j<cc>!<value>`), the pattern's program and bank,
+  and the instrument's cc rows as they stand. A note's chance (`q`) is rolled once, so the file is one pass; an
+  LFO on a cc row is not in the file. A MIDI instrument with its audio input on asks each time: M writes
+  the `.mid`, A records the audio as above. Crow slots are not bounced.
 - CTRL+M mutes the track, SHIFT+M solos it.
 - CTRL+S saves the project (the first time, it asks for a name).
 - What it shows: track numbers lit while the track plays and dim while muted, a pixel under each that flashes
@@ -474,8 +490,8 @@ Codes after a note:
 | `x` | retrig: `x3` is 3 hits | |
 | `o` | shift the note later, in pulses | |
 | `r` `s` `t` | arpeggio shape (u d ud du co di codi), length in notes, step in pulses | |
-| `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, fletta timbre, hringir structure, annad harmonic, bilun shape (0–100), midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep, melodic position (0–100, wavetable and granular) | |
-| `i` | filter cutoff (note = i+30); melodic, drum, clip and midi: DJ filter, below 0 low-pass, above high-pass (−100..100); zassersby FM low; trom width; fletta color; hringir brightness; annad morph; bilun sweep (−100..100) | 0–105 |
+| `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, synk timbre, hringir structure, annad harmonic, bilun shape (0–100), midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep, melodic position (0–100, wavetable and granular) | |
+| `i` | filter cutoff (note = i+30); melodic, drum, clip and midi: DJ filter, below 0 low-pass, above high-pass (−100..100); zassersby FM low; trom width; synk color; hringir brightness; annad morph; bilun sweep (−100..100) | 0–105 |
 | `k` | attack; zassersby FM high; hringir position; annad attack (−100..100); bilun repeat (1–16) | 5–2000 ms |
 | `l` | release; trom decay; oilcan release; hringir damping; annad decay (10–4000 ms); bilun length (1–2000 ms) | 5–2000 ms |
 | `h` | hold, in pulses (0 = the full note); gate on samples | |
@@ -549,8 +565,13 @@ CTRL+O on the Pattern screen; CTRL+O, ESC or TAB go back to the text.
   value, the type, the name, a knob's field, range or punch, a paste, an oilcan kit or a library
   instrument loaded, an LFO's setting. CTRL+Y or CTRL+SHIFT+Z brings it again. Each instrument has its own
   steps (up to 32); a held key, or the same key again on the same row within a second, is one step. They
-  aren't saved, and are gone when another project loads. Not undone: which sample file is loaded and the
-  sample's cursors.
+  aren't saved, and are gone when another project loads. Not undone: which sample file is loaded.
+- **Undo on the Sample screen** (CTRL+Z, CTRL+Y or CTRL+SHIFT+Z): the cursors, the kick under each, the
+  normalize gain and what "detect onsets" and "grid of slices" did, up to 32 steps a sample. Picking another
+  cursor, the zoom and mono (which makes another file) are no steps. Loading another file starts over.
+- **Undo on the FX, AUDIO IN and AUDIO OUT screens** (the same keys), each with its own steps (up to 64): a
+  row's value as it was before a key or an encoder changed it, and the cursor goes to that row. A change
+  from a MIDI controller, the arc or PARAMETERS is no step, and the norns' own output level is none either.
 - CTRL+ALT+C copies the whole instrument (name, type, settings, knobs, LFOs, the sample's path and
   cursors); CTRL+ALT+V pastes it over the shown one. Plain CTRL+C and CTRL+V do the same on every type but
   oilcan, where they are a timbre's. The copy is kept on this norns
@@ -577,8 +598,8 @@ SYSTEM > RESTART after the update.
 | Type | Its own settings |
 |---|---|
 | mx.synths *(zxcvbn)* | 14 synths (polyperc, synthy, casio, icarus, epiano, toshiya, malone, kalimba, mdapiano, dreadpiano, aaaaaa, triangles, bigbass, supersaw), mod 1–4, sub |
-| fletta *(a stand-in)* | model, timbre, color, filter, resonance, attack, decay, sustain, release, glide. For now it plays on einradda's voice: timbre goes from a saw to a pulse, color brings in the sub, and the model row is kept and not heard. Zyxi's 32 models are not here yet |
-| hringir *(a stand-in)* | model, structure, brightness, damping, position, odd/even spread, polyphony. For now one struck resonator: structure spreads the partials from harmonic to bell, brightness and damping are the tone and the ring time, position is where it is struck. The model, odd/even spread and polyphony rows are kept and not heard |
+| synk | model, timbre, color, ladder low-pass with resonance, attack, decay, sustain, release, glide. One voice: a new note fades the one before out (mono release) and glides from it. The models, and what timbre and color do: **saw square** (shape; saw to square), **fold** (fold amount; sine to triangle), **buzz** (how many harmonics; a second one detuned), **square sub** and **saw sub** (pulse width or saw shape; a square two octaves down below the middle, one octave down above it), **square sync** and **saw sync** (the second oscillator's tuning, up to 64 semitones; balance of the two), **3 saw, 3 square, 3 triangle, 3 sine** (the intervals of the second and third, −24 to +24 semitones), **3 ring** (the same, ring modulated), **swarm** (seven saws: spread; low cut), **fm**, **feedback fm**, **chaotic fm** (amount; interval of the modulator). Written with SuperCollider's own oscillators: the character of Braids' models, not their exact sound |
+| hringir | one struck resonator: structure spreads the partials from harmonic to bell, brightness is the tone, damping how long it rings, position where it is struck. A hringir from a Zyxi project keeps its model, odd/even spread and polyphony, which are not shown or heard here |
 | annad | mode (skin: six oscillators as partials of a drum head; liquid: the same, the pitch falling to the note from 4, 7, 12 or 24 semitones above; metal: six oscillators far apart, for hats and bells), spread, morph (sine, triangle, saw, square), harmonic, attack (below 0 a noise burst, 0 a click, above slow), decay, fold, a low-pass with resonance, glide. Kit on: eight slots, each with its own mode, spread, morph, harmonic, attack, decay, fold, tune, level and sweep; new, they are a kick, snare, closed and open hat, two toms, a clap and a bell |
 | bilun | mode (click, beep, noise, data, zap, buzz), length, shape, sweep, repeat and spacing (a hit is up to 16 grains), crush, fault (how much a hit differs from the last). Kit on (as it is when new): eight slots, each with these and its own tune, level and pan |
 | zassersby *(zxcvbn)* | LPG or sustain envelope, wavefold, FM low and high (ratio and amount), peak, aux envelope to wavefold, FM or pitch |
@@ -783,6 +804,14 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
 
 ### Saving
 
+- The load list has the projects saved or loaded on this norns first, the last used at the top, then the
+  rest by name.
+- **Autosave** (Project settings, on by default): while the transport is stopped and nothing was touched for
+  3 seconds, the project is written to a recovery copy, at most every 30 seconds and only after a key, an
+  encoder or a norns key was used. It is never written while it plays (a write holds the script for a
+  moment): it comes at the next stop. The copy is beside the projects and never over one. If the script
+  starts and finds one, it says so; Project settings > "recover unsaved work" (ENTER twice) loads it as the
+  project it was a copy of. A save, a load or a new project takes the copy away.
 - Projects by name in `data/zyxdrasil/projects/<name>/`: `project.json`, `patterns/`, `instruments/`. Samples
   stay where they are; the project keeps their paths. Samples that aren't there after a load, a bundle or a
   merge are looked for by file name under `dust/audio`, `dust/data/zxcvbn` and the project folders (best
@@ -942,7 +971,7 @@ marks, launches and the cursor are shared. When the script ends the Launchpad is
   The ► buttons pick the track.
 - **Volume**: the volumes of tracks 1–8, a column each: −48, −27, −16, −9, −6, −3, 0, +3 dB.
 - **User**: the effects on the whole mix, a column each: DJ filter, its resonance, delay time (1/16, 1/8,
-  dotted 1/8, 1/4, dotted 1/4, 1/2, dotted 1/2, 1/1 at the tempo), delay feedback, (nothing), reverb decay
+  dotted 1/8, 1/4, dotted 1/4, 1/2, dotted 1/2, 1/1 at the tempo), delay feedback, repeat tone, reverb decay
   (0.4–60 s), shimmer, flanger level. A pad sets the value; with Shift held, only while the pad is down.
 - Device, User and Volume pressed again go back to Session. ◄, Pan, Delete, Duplicate and Record do nothing.
 - Settings (PARAMETERS > LAUNCHPAD and Project settings; kept out of projects): note velocity, throw velocity,
@@ -951,6 +980,12 @@ marks, launches and the cursor are shared. When the script ends the Launchpad is
 MIDI:
 
 - Map any param, including the knobs and track settings (PARAMETERS > MAP) *(zxcvbn)*.
+- **MIDI learn on the row** (CTRL+SHIFT+M, from Zyxi): on a row of the FX, AUDIO IN, AUDIO OUT or Track
+  screen, on a Mixer strip (what the strip shows: volume or a knob; in and out: the level) or on a knob's row
+  of the Instrument screen (that knob of the selected track). The next controller that moves is mapped to it.
+  On a row that is mapped already, CTRL+SHIFT+M takes the mapping off. ESC or leaving the screen ends the wait.
+  The mapping is the norns' own: it shows in PARAMETERS > MAP, where its range can be set. A controller that
+  was on another setting leaves that one.
 - MIDI feedback (Project settings): mapped knobs send their value back, for motor faders and LED rings.
 - MIDI instruments play notes, CCs and program and bank changes on any of the norns's 16 MIDI slots.
 - **External instruments**: a MIDI instrument's audio setting (in L+R) brings the synth it plays back in on

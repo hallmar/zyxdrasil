@@ -202,15 +202,103 @@ function fxview:reset(r)
   end
 end
 
+-- undo (CTRL+Z, CTRL+Y or CTRL+SHIFT+Z; also on the AUDIO IN and AUDIO OUT screens, each with steps
+-- of its own): a row's value as it was before a key or an encoder changed it. A held key, or a run of
+-- one key on one row within a second, is one step. A change from a MIDI controller, the arc or
+-- PARAMETERS is no step. The norns' own output level (not the project's) is none either. Not kept
+-- with the project.
+local UNDO_MAX=64
+local UNDO_RUN=1.0
+
+local function undo_id(r)
+  if r==nil or r.heading~=nil or r.id==nil or r.id=="output_level" or params.lookup[r.id]==nil then
+    return nil
+  end
+  return r.id
+end
+
+-- runs fn, which may change row r, and keeps what the row was as a step
+function fxview:undo_wrap(r,key,fn)
+  local id=undo_id(r)
+  if id==nil then
+    fn()
+    return
+  end
+  local before=params:get(id)
+  fn()
+  if params:get(id)==before then
+    return
+  end
+  self.undo_past=self.undo_past or {}
+  local t=util.time()
+  if not (self.undo_key==key and self.undo_row==id and t-(self.undo_time or 0)<UNDO_RUN) then
+    table.insert(self.undo_past,{id=id,v=before})
+    if #self.undo_past>UNDO_MAX then
+      table.remove(self.undo_past,1)
+    end
+  end
+  self.undo_future={}
+  self.undo_key,self.undo_row,self.undo_time=key,id,t
+end
+
+-- d -1: undo, 1: redo. The cursor goes to the row
+function fxview:undo_step(d)
+  local from=(d<0 and self.undo_past or self.undo_future) or {}
+  local st=table.remove(from)
+  while st~=nil and params.lookup[st.id]==nil do
+    st=table.remove(from) -- a setting that is gone
+  end
+  if st==nil then
+    show_message(d<0 and "nothing to undo" or "nothing to redo")
+    return false
+  end
+  local to=d<0 and "undo_future" or "undo_past"
+  self[to]=self[to] or {}
+  table.insert(self[to],{id=st.id,v=params:get(st.id)})
+  params:set(st.id,st.v)
+  self.undo_key=nil
+  self:rebuild()
+  for i,r in ipairs(self.ROWS) do
+    if r.id==st.id then
+      self.row=i
+      self:select_row(0)
+    end
+  end
+  show_message(string.format("%s: %d to undo, %d to redo",d<0 and "undo" or "redo",#(self.undo_past or {}),#(self.undo_future or {})))
+  return true
+end
+
+-- CTRL+SHIFT+M (lib/midilearn.lua): the row's setting, and a name for it
+function fxview:learn_target()
+  self:rebuild()
+  local r=self.ROWS[self.row]
+  if r==nil or r.heading~=nil or r.id==nil then
+    return nil
+  end
+  return r.id,(self:section(self.row) or "").." "..(r.label or r.id)
+end
+
 function fxview:keyboard(k,v)
   if v==0 then
     return
   end
+  if k=="CTRL+Z" or k=="CTRL+Y" or k=="CTRL+SHIFT+Z" then
+    self:undo_step(k=="CTRL+Z" and -1 or 1)
+    return
+  end
   self:rebuild()
   local r=self.ROWS[self.row]
-  if self.keys~=nil and r~=nil and r.heading==nil and self.keys(r,k,v) then
-    return -- a key of this screen's own (AUDIO OUT: cutoff jumps)
-  end
+  local own=false
+  self:undo_wrap(r,k,function()
+    own=self.keys~=nil and r~=nil and r.heading==nil and self.keys(r,k,v)
+    if own then
+      return -- a key of this screen's own (AUDIO OUT: cutoff jumps)
+    end
+    self:keyboard_inner(r,k,v)
+  end)
+end
+
+function fxview:keyboard_inner(r,k,v)
   if k=="UP" then
     self:select_row(-1)
   elseif k=="DOWN" then
@@ -237,7 +325,8 @@ function fxview:enc(k,d)
   if k==2 then
     self:select_row(d>0 and 1 or -1)
   elseif k==3 then
-    self:change(self.ROWS[self.row],d)
+    local r=self.ROWS[self.row]
+    self:undo_wrap(r,"E3",function() self:change(r,d) end)
   end
 end
 

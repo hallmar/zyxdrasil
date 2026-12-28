@@ -47,6 +47,8 @@ patternview_=include("lib/patternview") -- the Pattern settings screen (CTRL+P o
 scales_=include("lib/scales") -- the scales "to scale" brings a line's notes to, in norns' order
 patternops_=include("lib/patternops") -- the rewrite list (CTRL+B on the Pattern screen) and the '"' repeat
 instundo_=include("lib/instundo") -- undo and redo on the Instrument screen
+bounce_=include("lib/bounce") -- CTRL+B on a slot of the Project screen: its audio as a clip, or a .mid file
+midilearn_=include("lib/midilearn") -- CTRL+SHIFT+M: map the next controller to the row under the cursor
 lap_=include("lib/lap") -- the lap timer of the Project screen
 launchpad_=include("lib/launchpad") -- a Launchpad Pro: the grid's pages on 8 by 8 pads
 uses_=include("lib/uses") -- where a pattern or an instrument is used (CTRL+F)
@@ -121,6 +123,13 @@ function init()
   table.insert(screens,audiopages_.new_in()) -- 10: AUDIO IN screen (ENTER on the Mixer's in strip)
   table.insert(screens,audiopages_.new_out()) -- 11: AUDIO OUT screen (ENTER on the Mixer's out strip, or CTRL+L there)
   table.insert(screens,uses_:new()) -- 12: where it is used (CTRL+F on the Project, Pattern and Instrument screens)
+
+  clock.run(function()
+    while true do
+      clock.sleep(5)
+      autosave_tick()
+    end
+  end)
 
   -- the LFOs on MIDI instruments' cc rows run in Lua, 50 times a second (track:cc_tick)
   clock.run(function()
@@ -227,6 +236,7 @@ function init2()
   end} 
   params:add_option("launch_quant","launch quantize",LAUNCH_QUANT_OPTIONS,LAUNCH_QUANT_DEFAULT)
   params:add_option("swing","swing",SWING_OPTIONS,1)
+  params:add_option("autosave","autosave",{"on","off"},1) -- a recovery copy, while stopped (autosave_tick)
   params:add_option("midi_feedback","MIDI feedback",{"off","on"},1)
   params:set_action("midi_feedback",function(v) midifb_.reset() end) -- on: send all of it
   -- the record page's metronome (lib/recorder.lua): a click on each beat while armed and recording;
@@ -328,6 +338,13 @@ if (test == 1) then
   params:bang()
   monitor_hold(true) -- the inputs through the engine only, while the script runs
   zyx_ready=true
+  if projectfile_.recovery_info()~=nil then
+    -- the script ended last time with work that was not saved
+    clock.run(function()
+      clock.sleep(2)
+      show_message("unsaved work found: CTRL+U, recover",6)
+    end)
+  end
 
   local last_project=util.file_exists(_path.data.."zyxdrasil/meta/load_default") and projectfile_.last() or nil
   if last_project~=nil then
@@ -337,6 +354,7 @@ if (test == 1) then
     if not ok then
       print("zyxdrasil: "..tostring(why))
     end
+    autosave_saved()
     params:set("load_default",3)
   elseif util.file_exists(_path.data.."zyxdrasil/meta/load_default") then
     -- no project yet: the last PSET, as before projects
@@ -367,6 +385,7 @@ if (test == 1) then
         track:emit() --call the emit function that outputs notes for the tracks pattern that is playing.
       end
       recorder:pulse() -- a take armed for the next launch starts (or stops) on the same pulse
+      bounce_.pulse() -- a bounce ends with its pattern, or with the transport
       if params:get("play")==1 then
         transport_pulse=transport_pulse+1 -- the shared grid queued patterns launch on
       end
@@ -470,7 +489,52 @@ for i,letter in ipairs({"Q","W","E","R","T","Y","U","I"}) do
 end
 kbd_throws={} -- key -> {track, kind}: the throws held now
 
+-- autosave: while the transport is stopped and nothing was touched for a few seconds, the project
+-- is written to a recovery copy (projectfile_.recovery_save: beside the projects, never over one), at
+-- most every AUTOSAVE_EVERY seconds and only when a key, an encoder or a norns key was used since the
+-- last one. A write holds the script for a moment, so there is none while it plays: it comes at the
+-- next stop. Project settings: "autosave" turns it off, "recover unsaved work" loads the copy.
+local AUTOSAVE_EVERY=30
+local AUTOSAVE_IDLE=3
+local autosave={edits=0,saved=0,last=0,touched=0}
+
+-- something was pressed or turned: there may be work to keep
+function autosave_touch()
+  autosave.edits=autosave.edits+1
+  autosave.touched=util.time()
+end
+
+-- something is played (a pad, a MIDI note): no write right now, and nothing new to keep
+function autosave_busy()
+  autosave.touched=util.time()
+end
+
+-- the project was saved or loaded: nothing to keep until the next touch
+function autosave_saved()
+  autosave.saved=autosave.edits
+end
+
+function autosave_tick()
+  if params.lookup["autosave"]==nil or params:get("autosave")~=1 or autosave.edits==autosave.saved then
+    return
+  end
+  local t=util.time()
+  if params:get("play")==1 or t-autosave.touched<AUTOSAVE_IDLE or t-autosave.last<AUTOSAVE_EVERY then
+    return
+  end
+  local n=autosave.edits
+  local ok,why=projectfile_.recovery_save()
+  autosave.last=util.time()
+  if ok then
+    autosave.saved=n
+  end
+  print(string.format("zyxdrasil: autosave %s, %d ms",ok and "written" or ("failed: "..tostring(why)),util.round((autosave.last-t)*1000)))
+end
+
 function keyboard.code(k,v) --here lots of stuff happens, for example switching screens!!
+  if v>0 then
+    autosave_touch()
+  end
   -- print(codes_keyboard[k])
   --print(alt_on)
   if string.find(k,"CTRL") then
@@ -570,6 +634,20 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
     do return end
   end
   if (help_page.on or help_page.h_down) and help_page:keyboard(k,v) then
+    do return end
+  end
+  if bounce_.active() and bounce_.keyboard(k,v) then -- a bounce asks, or ESC ends it (lib/bounce.lua)
+    do return end
+  end
+  if k=="CTRL+SHIFT+M" then -- MIDI learn on the row under the cursor (lib/midilearn.lua)
+    if v==1 then
+      midilearn_.key(screens[screen_ind])
+    end
+    do return end
+  elseif k=="ESC" and midilearn_.active() then
+    if v==1 then
+      midilearn_.cancel()
+    end
     do return end
   end
   if k:sub(1,5)=="CTRL+" and tonumber(k:sub(6))~=nil then
@@ -729,6 +807,7 @@ function goto_screen(n)
   if n==screen_ind then
     return
   end
+  midilearn_.cancel(true) -- a wait for a controller was for a row of the screen that goes
   if screen_ind==4 then
     engine.mixer(0)
     screens[4]:vu_off() -- stop listening to the norns in/out levels
@@ -943,10 +1022,12 @@ function enc(k,d)
     end
     return
   end
+  autosave_touch()
   screens[screen_ind]:enc(k,d)
 end
 
 function key(k,z)
+  autosave_touch()
   screens[screen_ind]:key(k,z)
 end
 
@@ -1567,11 +1648,13 @@ function refresh_midi_names()
 end
 
 function midi_receive(k,data)
+  autosave_busy()
   if launchpad_.slot==k then
     return -- the Launchpad's pads and buttons (lib/launchpad.lua hears them): not notes
   end
   local msg=midi.to_msg(data)
   if msg.type=="cc" then
+    midilearn_.heard(k,msg.ch or 1,msg.cc) -- CTRL+SHIFT+M waits for one: mapped, and norns then sets the value
     midifb_.heard(k,msg.ch or 1,msg.cc,msg.val) -- the controller shows it already
   end
   local msg_ch=msg.ch or 1
