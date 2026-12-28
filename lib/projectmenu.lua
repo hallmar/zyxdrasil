@@ -34,6 +34,7 @@ local ROWS={
   {id="cleanup",label="clean up"},
   {id="recover",label="recover unsaved work"},
   {param="autosave",label="autosave"},
+  {param="load_default",label="load last at start"},
   {heading="playback"},
   {param="clock_tempo",label="tempo",big=10,unit=" bpm"},
   {param="launch_quant",label="launch quantize"},
@@ -44,6 +45,7 @@ local ROWS={
   {param="metronome_level",label="metronome level",big=6},
   {heading="controllers"},
   {param="midi_feedback",label="MIDI feedback"},
+  {param="midi_program_base",label="MIDI programs from"},
   -- a Launchpad Pro (lib/launchpad.lua): this norns', not saved with the project
   {param="launchpad_velocity",label="launchpad notes: velocity"},
   {param="launchpad_throw_velocity",label="launchpad throws: velocity"},

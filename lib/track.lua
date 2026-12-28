@@ -240,7 +240,8 @@ function track:init()
   self.midi_notes={}
 
   -- track params: the only per-track params. Everything else lives in the instrument.
-  params:add_group("TRACK "..self.id,14+BEAT_REPEAT_COUNT+#OWN_FIELDS+KNOB_COUNT)
+  -- the count is every param added below, to the letter: one short and the last falls out of the group
+  params:add_group("TRACK "..self.id,12+BEAT_REPEAT_COUNT+2*KNOB_COUNT+#OWN_FIELDS)
   params:add{type="control",id=self.id.."db",name="track volume (v)",
     controlspec=controlspec.new(-48,12,"lin",0.1,-6,"dB",0.1/60),
     action=function(v) self:push_live("volume") end}

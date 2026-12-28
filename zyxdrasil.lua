@@ -355,7 +355,7 @@ if (test == 1) then
       print("zyxdrasil: "..tostring(why))
     end
     autosave_saved()
-    params:set("load_default",3)
+    params:set("load_default",2)
   elseif util.file_exists(_path.data.."zyxdrasil/meta/load_default") then
     -- no project yet: the last PSET, as before projects
     dprint(_path.data.."zyxdrasil/pset-last.txt")
@@ -368,7 +368,7 @@ if (test == 1) then
       local default_file=string.format("%zyxdrasil/zyxdrasil-%02d.pset",_path.data,tonumber(content))
       print("default loading: "..default_file)
       params:read(default_file)
-      params:set("load_default",3)
+      params:set("load_default",2)
     end
   end
 
@@ -1280,16 +1280,43 @@ end
 
 function params_meta()
 
-  params:add_group("META",1) -- load default. Must match exactly, or META swallows the MIDI group.
-  --params:add_option("norns_sync","norns sync",{"follower","follower+leader","leader"},2)
-  params:add_option("load_default","load default on startup",{"n/a","no","yes"},1)
+  -- this norns' own settings, not a project's (Projectfile.NOT_SAVED): each a file in data/zyxdrasil/meta/.
+  -- Also rows of the Project settings (lib/projectmenu.lua).
+  local meta=_path.data.."zyxdrasil/meta/"
+  params:add_group("META",2) -- must match exactly, or META swallows the MIDI group.
+  -- the last project saved or loaded is loaded when the script starts
+  params:add_option("load_default","load last project at start",{"no","yes"},util.file_exists(meta.."load_default") and 2 or 1)
   params:set_action("load_default",function(x)
-    if x==2 then
-      os.execute("rm ".._path.data.."zyxdrasil/meta/load_default")
-    elseif x==3 then
-      os.execute("touch ".._path.data.."zyxdrasil/meta/load_default")
+    if x==1 then
+      os.remove(meta.."load_default")
+    else
+      util.make_dir(meta)
+      os.execute("touch "..meta.."load_default")
     end
   end)
+  -- how a pattern's MIDI program is shown and set: 1-128, or 0-127 as some synths count. What is sent
+  -- is the same either way (see program_text)
+  params:add_option("midi_program_base","MIDI programs from",{"1","0"},util.file_exists(meta.."programs_from_0") and 2 or 1)
+  params:set_action("midi_program_base",function(x)
+    if x==2 then
+      util.make_dir(meta)
+      os.execute("touch "..meta.."programs_from_0")
+    else
+      os.remove(meta.."programs_from_0")
+    end
+  end)
+  if params.set_save~=nil then -- a PSET doesn't bring another norns' (or an older) answer along
+    params:set_save("load_default",false)
+    params:set_save("midi_program_base",false)
+  end
+end
+
+-- a pattern's program (0 off, 1-128 as stored) as the screens show it: counted from 1, or from 0
+function program_text(v)
+  if v==nil or v<1 then
+    return "off"
+  end
+  return tostring(params.lookup["midi_program_base"]~=nil and params:get("midi_program_base")==2 and v-1 or v)
 end
 
 -- the track whose MIDI instrument has its external input on (track:ext_update), or nil. It takes both

@@ -35,7 +35,7 @@ local ROWS={
   -- off, or the BPM set when the pattern starts playing. From off, the first step up takes the tempo now.
   {ptn="tempo",label="tempo at start",min=PATTERN_TEMPO_MIN,max=PATTERN_TEMPO_MAX,coarse=10,format=function(v) return v==0 and "off" or v.." bpm" end},
   {heading="midi",show=midi_only},
-  {midi="program",label="program",min=0,max=128,coarse=10,format=function(v) return off_or(v,0) end,show=midi_only},
+  {midi="program",label="program",min=0,max=128,coarse=10,format=function(v) return program_text(v) end,show=midi_only},
   {midi="msb",label="bank msb (cc 0)",min=-1,max=127,coarse=10,format=function(v) return off_or(v,-1) end,show=midi_only},
   {midi="lsb",label="bank lsb (cc 32)",min=-1,max=127,coarse=10,format=function(v) return off_or(v,-1) end,show=midi_only},
   {heading="display"},

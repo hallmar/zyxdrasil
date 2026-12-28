@@ -22,7 +22,7 @@ Projectfile.FORMAT=2 -- 1: everything in project.json; 2: patterns/ and instrume
 Projectfile.NAME_MAX=20
 -- params that belong to this norns or to the moment, not to a project
 Projectfile.NOT_SAVED={
-  play=true,track=true,mixer_param=true,load_default=true,
+  play=true,track=true,mixer_param=true,load_default=true,midi_program_base=true,
 }
 Projectfile.current=nil -- the name of the project that was last saved or loaded
 -- shell commands (rm -rf of the project's own folders); tests swap it

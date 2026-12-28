@@ -547,7 +547,11 @@ CTRL+O on the Pattern screen; CTRL+O, ESC or TAB go back to the text.
 - Islands: with no follow action, a pattern moves on to the next filled slot below it, and the last one in a
   run of filled slots wraps to the first. A pattern on its own repeats.
 - Tempo at start: off, or the BPM to switch to when the pattern starts.
-- MIDI (patterns with a MIDI instrument): program, bank MSB (CC 0) and bank LSB (CC 32).
+- MIDI (patterns with a MIDI instrument): program, bank MSB (CC 0) and bank LSB (CC 32). Programs count from 1
+  (1–128), or from 0 (0–127) with Project settings > "MIDI programs from" set to 0, for synths that number
+  them so. Only the number shown changes: what is sent and what is saved are the same. The setting is this
+  norns', not a project's, as is "load last at start" (the last project saved or loaded is loaded when the
+  script starts); both are in Project settings and in PARAMETERS > META.
 - An optional summary line of the follow actions on the Pattern screen.
 
 ### Instruments
