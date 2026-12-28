@@ -955,38 +955,88 @@ end
 -- "difference" pointed at the wrong mode, so the number is chosen here)
 local BLEND_DIFFERENCE=(tonumber(norns.version.update) or 0)>=250530 and 12 or 13
 
+-- a message as lines that fit the screen: broken between words, and inside a word (a file name)
+-- that is wider than the screen by itself. width(s): the text's width in pixels
+local MESSAGE_WIDTH=116
+function message_lines(text,width,max)
+  max=max or MESSAGE_WIDTH
+  local lines={}
+  local line=""
+  local function put(word)
+    local try=line=="" and word or (line.." "..word)
+    if width(try)<=max then
+      line=try
+      return
+    end
+    if line~="" then
+      table.insert(lines,line)
+      line=""
+    end
+    while width(word)>max and #word>1 do
+      local n=#word-1
+      while n>1 and width(word:sub(1,n))>max do
+        n=n-1
+      end
+      table.insert(lines,word:sub(1,n))
+      word=word:sub(n+1)
+    end
+    line=word
+  end
+  for word in tostring(text):gmatch("%S+") do
+    put(word)
+  end
+  if line~="" or #lines==0 then
+    table.insert(lines,line)
+  end
+  return lines
+end
+
+local message_wrapped={text=nil,lines={},w=0}
+
 function draw_message()
   if show_message_clock~=nil and show_message_text~=nil and show_message_clock>0 and show_message_text~="" then
     show_message_clock=show_message_clock-1
     screen.blend_mode(0)
+    if message_wrapped.text~=show_message_text then
+      local lines=message_lines(show_message_text,screen.text_extents)
+      local widest=0
+      for _,l in ipairs(lines) do
+        widest=math.max(widest,screen.text_extents(l))
+      end
+      message_wrapped={text=show_message_text,lines=lines,w=widest+8}
+    end
+    local lines=message_wrapped.lines
     local x=64
-    local y=28
-    local w=screen.text_extents(show_message_text)+8
-    screen.rect(x-w/2,y,w+2,10)
+    local h=8*#lines+2
+    local y=util.clamp(33-math.floor(h/2),0,64-h) -- one line: where it always was
+    local w=message_wrapped.w
+    screen.rect(x-w/2,y,w+2,h)
     screen.level(0)
     screen.fill()
-    screen.rect(x-w/2,y,w+2,10)
+    screen.rect(x-w/2,y,w+2,h)
     screen.level(screen_fade_in)
     screen.stroke()
-    screen.move(x,y+7)
     screen.level(math.floor(screen_fade_in*2/3))
-    screen.text_center(show_message_text)
+    for i,l in ipairs(lines) do
+      screen.move(x,y+7+(i-1)*8)
+      screen.text_center(l)
+    end
     if show_message_progress~=nil and show_message_progress>0 then
       -- screen.update()
       screen.blend_mode(BLEND_DIFFERENCE)
-      screen.rect(x-w/2,y,w*(show_message_progress/100)+2,9)
+      screen.rect(x-w/2,y,w*(show_message_progress/100)+2,h-1)
       screen.level(math.floor(screen_fade_in*2/3))
       screen.fill()
       screen.blend_mode(0)
     else
       -- screen.update()
       screen.blend_mode(BLEND_DIFFERENCE)
-      screen.rect(x-w/2,y,w+2,9)
+      screen.rect(x-w/2,y,w+2,h-1)
       screen.level(math.floor(screen_fade_in*2/3))
       screen.fill()
       screen.blend_mode(0)
       screen.level(0)
-      screen.rect(x-w/2,y,w+2,10)
+      screen.rect(x-w/2,y,w+2,h)
       screen.stroke()
     end
     if show_message_clock==0 then

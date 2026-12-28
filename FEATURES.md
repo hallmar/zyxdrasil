@@ -985,7 +985,10 @@ MIDI:
   of the Instrument screen (that knob of the selected track). The next controller that moves is mapped to it.
   On a row that is mapped already, CTRL+SHIFT+M takes the mapping off. ESC or leaving the screen ends the wait.
   The mapping is the norns' own: it shows in PARAMETERS > MAP, where its range can be set. A controller that
-  was on another setting leaves that one.
+  was on another setting leaves that one. A level learned this way (a track's volume, the output level, the audio
+  in level, the metronome level) ends at 0 dB: the controller all the way up is 0 dB, not the +6 or +12 dB the
+  setting goes to by hand. That is only where it starts: PARAMETERS > MAP sets the range to anything, and a
+  mapping made there is over the whole range.
 - MIDI feedback (Project settings): mapped knobs send their value back, for motor faders and LED rings.
 - MIDI instruments play notes, CCs and program and bank changes on any of the norns's 16 MIDI slots.
 - **External instruments**: a MIDI instrument's audio setting (in L+R) brings the synth it plays back in on

@@ -13,6 +13,39 @@ local function pmap()
   return norns~=nil and norns.pmap~=nil and norns.pmap.data~=nil and norns.pmap or nil
 end
 
+-- a level learned with CTRL+SHIFT+M ends at 0 dB (as in Zyxi): a controller all the way up is 0 dB,
+-- not the +6 or +12 dB the setting can go to by hand. For the track volumes, the output level, the
+-- audio in level and the metronome level. Only a default: PARAMETERS > MAP sets the range to
+-- anything, and a mapping made there is the norns' own, over the whole range. The EQ and the low
+-- boost are gains around 0 dB, not levels: over their whole range.
+-- The value of a level param at 0 dB, nil: not a level
+local function unity(id)
+  id=tostring(id)
+  if id:match("^%d+db$") or id=="output_level" or id=="metronome_level" then
+    return 0
+  elseif id=="audioinampL" or id=="audioinampR" then
+    return 1 -- an amplitude
+  end
+  return nil
+end
+
+-- where a mapping's range may end for a level: its travel (0-1) at 0 dB
+function MidiLearn.top(id)
+  local u=unity(id)
+  if u==nil or params.lookup[id]==nil then
+    return nil
+  end
+  local p=params:lookup_param(id)
+  if p==nil or p.controlspec==nil then
+    return nil
+  end
+  local ok,x=pcall(function() return p.controlspec:unmap(u) end)
+  if not ok or type(x)~="number" or x~=x or x<=0 or x>1 then
+    return nil
+  end
+  return x
+end
+
 function MidiLearn.active()
   return waiting~=nil
 end
@@ -91,6 +124,10 @@ function MidiLearn.heard(port,ch,cc)
   if t==params.tNUMBER or t==params.tOPTION then
     local r=params:get_range(id)
     d.out_lo,d.out_hi=r[1],r[2]
+  end
+  local top=MidiLearn.top(id)
+  if top~=nil then
+    d.out_hi=top -- a level: the controller's top is 0 dB
   end
   pm.assign(id,port,ch,cc)
   pm.write()
