@@ -837,6 +837,13 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
 
 ### Saving
 
+- **Update** (Project settings > "update zyxdrasil", or PARAMETERS > META): the script's newest version, by
+  Maiden's own `maiden project update zyxdrasil`, the same step as the update button of Maiden's project
+  manager (a pull from where the script was installed). It runs in the background and says what came of it:
+  up to date, updated (then load the script again; restart the norns when the engine changed), or what Maiden
+  said went wrong. Nothing reloads by itself. Not while it plays. Projects, instruments and samples are in
+  `dust/data` and `dust/audio`, which it does not touch. Files changed by hand in the script's own folder make
+  the pull fail: Maiden then says so.
 - The load list has the projects saved or loaded on this norns first, the last used at the top, then the
   rest by name.
 - **Autosave** (Project settings, on by default): while the transport is stopped and nothing was touched for

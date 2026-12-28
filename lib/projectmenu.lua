@@ -35,6 +35,7 @@ local ROWS={
   {id="recover",label="recover unsaved work"},
   {param="autosave",label="autosave"},
   {param="load_default",label="load last at start"},
+  {id="update",label="update zyxdrasil"},
   {heading="playback"},
   {param="clock_tempo",label="tempo",big=10,unit=" bpm"},
   {param="launch_quant",label="launch quantize"},
@@ -262,6 +263,8 @@ function projectmenu:do_row()
         show_message(why)
       end
     end
+  elseif r.id=="update" then
+    script_update() -- Maiden's update of the script (zyxdrasil.lua)
   elseif r.id=="load" then
     self:open_list("projects")
   elseif r.id=="merge" then

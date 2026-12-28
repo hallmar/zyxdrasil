@@ -1312,7 +1312,7 @@ function params_meta()
   -- this norns' own settings, not a project's (Projectfile.NOT_SAVED): each a file in data/zyxdrasil/meta/.
   -- Also rows of the Project settings (lib/projectmenu.lua).
   local meta=_path.data.."zyxdrasil/meta/"
-  params:add_group("META",2) -- must match exactly, or META swallows the MIDI group.
+  params:add_group("META",3) -- must match exactly, or META swallows the MIDI group.
   -- the last project saved or loaded is loaded when the script starts
   params:add_option("load_default","load last project at start",{"no","yes"},util.file_exists(meta.."load_default") and 2 or 1)
   params:set_action("load_default",function(x)
@@ -1338,6 +1338,62 @@ function params_meta()
     params:set_save("load_default",false)
     params:set_save("midi_program_base",false)
   end
+  -- the script's update, as Maiden's project manager does it (script_update)
+  params:add_trigger("update_zyxdrasil","update zyxdrasil")
+  params:set_action("update_zyxdrasil",function()
+    if zyx_ready then -- (not when the params are banged at the start)
+      script_update()
+    end
+  end)
+end
+
+-- update the script: Maiden's own "maiden project update zyxdrasil", the same step as the update
+-- button of Maiden's project manager (a git pull of the script's folder from where it was installed).
+-- In the background; then one message: up to date, updated (reload the script, or restart when the
+-- engine changed), or what Maiden said went wrong. Nothing is reloaded by itself. Not while it plays.
+-- The shell line: Maiden's update, and after its words the commit before, the commit after and how
+-- many engine files differ between them
+function script_update_cmd()
+  local dir=_path.code.."zyxdrasil"
+  return string.format([[cd '%s' && a=$(git rev-parse HEAD 2>/dev/null); cd ~/maiden && out=$(./maiden project update zyxdrasil 2>&1); ]]
+    ..[[cd '%s' && b=$(git rev-parse HEAD 2>/dev/null); echo "$out"; ]]
+    ..[[echo "ZYX ${a:-none} ${b:-none} $(git diff --name-only "$a" "$b" 2>/dev/null | grep -c '\.sc$')"]],dir,dir)
+end
+
+-- what to say after it: the shell line's output -> the message, and whether anything changed
+function script_update_result(out)
+  out=tostring(out or "")
+  local a,b,sc=out:match("ZYX (%S+) (%S+) (%d+)")
+  if a==nil or a=="none" then
+    return "update: no answer from maiden",false
+  end
+  if a~=b then
+    return tonumber(sc)>0 and "updated: restart the norns (SYSTEM > RESTART)" or "updated: load the script again",true
+  end
+  local words=out:gsub("ZYX.*$",""):gsub("%s+"," "):gsub("^ ",""):gsub(" $","")
+  local low=words:lower()
+  if low:find("error") or low:find("fail") or low:find("cannot") or low:find("unable") or low:find("fatal") then
+    return "not updated: "..words:sub(-90),false
+  end
+  return "zyxdrasil is up to date",false
+end
+
+local script_updating=false
+function script_update()
+  if script_updating then
+    return
+  end
+  if params:get("play")==1 then
+    show_message("stop first: then update")
+    return
+  end
+  script_updating=true
+  show_message("updating zyxdrasil...",60)
+  norns.system_cmd(script_update_cmd(),function(out)
+    script_updating=false
+    print("zyxdrasil update: "..tostring(out))
+    show_message(script_update_result(out),8)
+  end)
 end
 
 -- a pattern's program (0 off, 1-128 as stored) as the screens show it: counted from 1, or from 0
