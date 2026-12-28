@@ -137,8 +137,10 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 | einradda | **new** | a mono synth in the style of the Roland SH-101: saw, pulse, sub and noise into a ladder filter, one envelope, glide, drive |
 | thrir | **new** | a bass synth in the style of the TB-303: saw or square, ladder filter, envelope mod, decay, accent, slide (`M<slide>!<accent>` on a note), key follow |
 | zassersby | from zxcvbn | |
-| infinite pad | from zxcvbn | |
-| mx.samples | from zxcvbn | |
+| fletta | **new**, a stand-in | Zyxi's macro oscillator, in the infinite pad's place. For now the rows are Zyxi's and the sound is a simple one (below) |
+| hringir | **new**, a stand-in | Zyxi's resonator. For now the rows are Zyxi's and the sound is one struck resonator (below) |
+| annad | **new** | a six-oscillator drum from Zyxi, in mx.samples' place: skin, liquid and metal modes, as one sound played by notes or a kit of eight |
+| bilun | **new** | glitch percussion from Zyxi: click, beep, noise, data, zap and buzz, as a kit of eight or one sound played by notes |
 | oilcan | from zxcvbn | kits can be saved and loaded (CTRL+O), timbres copied and pasted (CTRL+C, CTRL+V) |
 | trom | **new** | one channel of a drum synth in the style of the Synsonics Syncussion: six modes, sweep, decay, width, LFO, sample and hold |
 | drum | from zxcvbn | the slicer, with a new sample view (below) |
@@ -231,7 +233,8 @@ zxcvbn. New or different:
   codes after a `"` are its own. The note before can be on an earlier line.
 - `q50!2`: the chance, and only on every 2nd round of the pattern since its slot started, the first round
   first (`!2`–`!255`; `q!2` alone: always, on those rounds).
-- Drum patterns use one hex digit per slice (0–F, 16 slices); oilcan one digit per timbre (0–6); clip
+- Drum patterns use one hex digit per slice (0–F, 16 slices); oilcan one digit per timbre (0–6); an annad
+  or bilun kit one digit per slot (0–7); clip
   patterns can be empty (as long as the clip's loop).
 - CTRL+H on the Pattern screen lists every code the pattern's instrument understands, with its range.
 
@@ -375,6 +378,17 @@ On every screen:
 - oilcan: CTRL+R (or the "random timbre" row) rolls a sound at random for the timbre shown, SHIFT+RIGHT on
   the row for all seven. Each row has its own odds, so most rolls are usable; freq, gain and headroom stay,
   so the timbre keeps its pitch and level. It is played at once, and CTRL+Z brings the old one back.
+- annad and bilun: the "kit" row makes the instrument a kit of eight slots (bilun is one when new, annad is
+  not). Under it "slot" picks the slot shown (its pattern digit beside it), with that slot's rows below;
+  "preview slot" plays it; CTRL+R (or "random slot") rolls a sound at random for it, SHIFT+RIGHT on the row
+  for all eight; tune, level and pan stay. CTRL+C and CTRL+V copy and paste a slot, into any instrument of
+  the same type. With kit off CTRL+R rolls the one sound. A new hit cuts the one before it of the same slot
+  (the mono release row).
+- annad costs about 5 % of one of the norns' cores per sounding hit (as much as a granular note), bilun
+  about 1 %, hringir under 1 %.
+- The infinite pad and mx.samples are gone: fletta and annad have their numbers, as in Zyxi, so a project
+  goes from one to the other. An instrument saved as an infinite pad loads as fletta, one saved as
+  mx.samples as annad; they keep their common rows (volume, pan, sends) and sound different.
 - CTRL+M mutes the track, SHIFT+M solos it.
 - CTRL+S saves the project (the first time, it asks for a name).
 - What it shows: track numbers lit while the track plays and dim while muted, a pixel under each that flashes
@@ -461,10 +475,10 @@ Codes after a note:
 | `x` | retrig: `x3` is 3 hits | |
 | `o` | shift the note later, in pulses | |
 | `r` `s` `t` | arpeggio shape (u d ud du co di codi), length in notes, step in pulses | |
-| `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, pad swell, midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep, melodic position (0–100, wavetable and granular) | |
-| `i` | filter cutoff (note = i+30); melodic, drum, clip and midi: DJ filter, below 0 low-pass, above high-pass (−100..100); zassersby FM low; trom width | 0–105 |
-| `k` | attack; zassersby FM high | 5–2000 ms |
-| `l` | release; trom decay; oilcan release | 5–2000 ms |
+| `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, fletta timbre, hringir structure, annad harmonic, bilun shape (0–100), midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep, melodic position (0–100, wavetable and granular) | |
+| `i` | filter cutoff (note = i+30); melodic, drum, clip and midi: DJ filter, below 0 low-pass, above high-pass (−100..100); zassersby FM low; trom width; fletta color; hringir brightness; annad morph; bilun sweep (−100..100) | 0–105 |
+| `k` | attack; zassersby FM high; hringir position; annad attack (−100..100); bilun repeat (1–16) | 5–2000 ms |
+| `l` | release; trom decay; oilcan release; hringir damping; annad decay (10–4000 ms); bilun length (1–2000 ms) | 5–2000 ms |
 | `h` | hold, in pulses (0 = the full note); gate on samples | |
 | `w` | pan | −100..100 |
 | `u` | sample rate | −200..200 % |
@@ -479,6 +493,9 @@ Per instrument type:
 
 - Drum: one hex digit per slice, `0`–`F`; `03` plays slices together.
 - Oilcan: one digit per timbre, `0`–`6`; `03` plays timbres together.
+- Annad and bilun with kit on: one digit per slot, `0`–`7`; `03` plays slots together. `j i k l` and `M`
+  (the mode) on a note go to the slot that note plays. With kit off the pattern is notes, and they set the
+  pitch. Turning the kit row on or off reads the instrument's patterns again.
 - Clip: `0` (or any note) restarts the loop. An empty pattern is as long as the clip's loop (at the clip's
   BPM, as the bpm knob moves it), so the progress, follow actions and launches go round with the sound;
   with no clip loaded it is one bar.
@@ -561,13 +578,15 @@ SYSTEM > RESTART after the update.
 | Type | Its own settings |
 |---|---|
 | mx.synths *(zxcvbn)* | 14 synths (polyperc, synthy, casio, icarus, epiano, toshiya, malone, kalimba, mdapiano, dreadpiano, aaaaaa, triangles, bigbass, supersaw), mod 1–4, sub |
-| infinite pad *(zxcvbn)* | swell |
+| fletta *(a stand-in)* | model, timbre, color, filter, resonance, attack, decay, sustain, release, glide. For now it plays on einradda's voice: timbre goes from a saw to a pulse, color brings in the sub, and the model row is kept and not heard. Zyxi's 32 models are not here yet |
+| hringir *(a stand-in)* | model, structure, brightness, damping, position, odd/even spread, polyphony. For now one struck resonator: structure spreads the partials from harmonic to bell, brightness and damping are the tone and the ring time, position is where it is struck. The model, odd/even spread and polyphony rows are kept and not heard |
+| annad | mode (skin: six oscillators as partials of a drum head; liquid: the same, the pitch falling to the note from 4, 7, 12 or 24 semitones above; metal: six oscillators far apart, for hats and bells), spread, morph (sine, triangle, saw, square), harmonic, attack (below 0 a noise burst, 0 a click, above slow), decay, fold, a low-pass with resonance, glide. Kit on: eight slots, each with its own mode, spread, morph, harmonic, attack, decay, fold, tune, level and sweep; new, they are a kick, snare, closed and open hat, two toms, a clap and a bell |
+| bilun | mode (click, beep, noise, data, zap, buzz), length, shape, sweep, repeat and spacing (a hit is up to 16 grains), crush, fault (how much a hit differs from the last). Kit on (as it is when new): eight slots, each with these and its own tune, level and pan |
 | zassersby *(zxcvbn)* | LPG or sustain envelope, wavefold, FM low and high (ratio and amount), peak, aux envelope to wavefold, FM or pitch |
 | einradda | range, saw, pulse and pulse width, sub (−1 oct, −2 oct, −2 oct 25 %), noise, ladder filter, resonance, envelope amount, keyfollow, drive, decay, sustain |
 | thrir | saw or square, resonance, key follow (the cutoff moves with the note, along a slide too: at 100 % by as much as the note is above or below c3; 0 % at first, as a 303), envelope mod, decay, accent, slide and slide time, drive |
 | trom | 6 modes, sweep (amount, up or down, speed), decay, width, LFO (triangle or square, speed), sample and hold |
 | oilcan *(zxcvbn)* | 7 timbres per kit, decimate, release; kits saved and loaded (CTRL+O), timbres copied and pasted (CTRL+C, CTRL+V) |
-| mx.samples *(zxcvbn)* | sample set |
 | drum *(zxcvbn)* | up to 16 slices, BPM, rate, stretch, play through, gate, decimate, drive, compression, a kick under each slice |
 | melodic *(zxcvbn)* | mode (sample, wavetable, granular), source note, gate, drive; start, loop and end markers (the loop plays back and forth); wavetable: position, cycle length; granular: position, grain size, density, spray, pitch spread |
 | clip | BPM of the sample, decimate; loop start and end markers |
@@ -845,7 +864,7 @@ Grid note page (NOTE):
   OCT moves them all an octave. Layout, velocity and octave are saved with the project.
 - Drum and oilcan tracks: rows 1–2, columns 1–8 are the pattern digits 0–F (oilcan 0–6), each a hit.
 - The pads play the selected track (column 14, or CTRL+1–8) with its instrument, transpose and scale. A note
-  lasts while its pad is held (mx.samples, trom, infinite pad, crow and clip play one beat).
+  lasts while its pad is held (annad, bilun, hringir, trom, crow and clip play one beat).
 - Velocity: a fader, 127, 111, 95, 79, 63, 31, 15, 1; it plays as `v` in dB (127 = 0 dB, 63 = −6 dB).
 - Lit: C bright, notes in the track's scale dim, held pads full.
 

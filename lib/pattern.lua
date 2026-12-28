@@ -98,7 +98,18 @@ function pattern:instrument_type()
   return TYPE_MXSYNTHS
 end
 
--- drum and oilcan patterns are digits, not notes: true and the highest digit (CTRL+B and
+-- true when this pattern plays a kit: its instrument (or its track's loaded one) is an annad or a
+-- bilun with kit on. Its digits 0-7 are then the kit's slots
+function pattern:is_kit()
+  if self.instrument~=nil and self.instrument>0 and instruments[self.instrument]~=nil then
+    local inst=instruments[self.instrument]
+    return schema.is_kit(inst.type,function(f) return instrument_.value(inst,f) end)
+  end
+  local tr=tracks~=nil and tracks[self:track_id()] or nil
+  return tr~=nil and schema.is_kit(tr:type(),function(f) return tr:val(f) end) or false
+end
+
+-- drum, oilcan and kit patterns are digits, not notes: true and the highest digit (CTRL+B and
 -- CTRL+SHIFT+UP/DOWN on the Pattern screen ask)
 function pattern:hex()
   local it=self:instrument_type()
@@ -106,6 +117,8 @@ function pattern:hex()
     return true,15
   elseif it==TYPE_OILCAN then
     return true,6
+  elseif self:is_kit() then
+    return true,ANNAD_SLOTS-1
   end
   return false
 end
@@ -197,9 +210,9 @@ function pattern:parse_tli()
   dprint("parsing",self.id)
   local text=self.states[STATE_VTERM]:get_text()
   local tli_parsed=nil
-  -- drum, oilcan and clip patterns are parsed as hex numbers, the rest as notes
+  -- drum, oilcan, clip and kit (annad, bilun) patterns are parsed as hex numbers, the rest as notes
   local itype=self:instrument_type()
-  local is_hex=itype==TYPE_DRUM or itype==TYPE_OILCAN or itype==TYPE_CLIP
+  local is_hex=itype==TYPE_DRUM or itype==TYPE_OILCAN or itype==TYPE_CLIP or self:is_kit()
   local t=self:track_id()
   -- '"' (the note before, again) is written out first: the parser has no such word
   tli_parsed,err=tli:parse_tli(patternops_.expand_repeats(text),is_hex)

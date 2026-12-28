@@ -531,7 +531,7 @@ end
 -- the pads follow the type the track's live notes play (track:live_type)
 local function hex_type(t)
   local ty=tracks[t]:live_type()
-  return ty==TYPE_DRUM or ty==TYPE_OILCAN
+  return ty==TYPE_DRUM or ty==TYPE_OILCAN or tracks[t]:live_kit()
 end
 
 -- the note a pad plays for the selected track, as a pattern writes it (drum, oilcan: digit+1); nil:

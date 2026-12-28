@@ -76,7 +76,8 @@ end
 function Help.pattern_rows(inst)
   local rows={}
   local ty=inst~=nil and schema.types[inst.type] or nil
-  local hex=inst~=nil and (inst.type==TYPE_DRUM or inst.type==TYPE_OILCAN or inst.type==TYPE_CLIP)
+  local kit=inst~=nil and schema.is_kit(inst.type,function(f) return instrument_.value(inst,f) end)
+  local hex=inst~=nil and (inst.type==TYPE_DRUM or inst.type==TYPE_OILCAN or inst.type==TYPE_CLIP or kit)
 
   heading(rows,ty~=nil and ty.name or "no instrument")
   local has={}
@@ -159,6 +160,11 @@ function Help.pattern_rows(inst)
   elseif inst~=nil and inst.type==TYPE_OILCAN then
     item(rows,"0-6","timbre 1-7")
     item(rows,"03","timbres together")
+  elseif kit then
+    item(rows,"0-7","slot 1-8")
+    item(rows,"03","slots together")
+    note(rows,"j i k l M on a note go")
+    note(rows,"to the slot it plays")
   elseif inst~=nil and inst.type==TYPE_CLIP then
     note(rows,"plays from the slot launch,")
     note(rows,"looping by itself")
@@ -712,6 +718,23 @@ function Help.instrument_rows(inst)
     item(rows,"CTRL+V","paste timbre")
     note(rows,"into the shown timbre,")
     note(rows,"any oilcan instrument")
+  elseif ty.slots then
+    item(rows,"kit","on: digits 0-7 play")
+    note(rows,"eight slots, each a sound;")
+    note(rows,"off: one sound, by notes")
+    item(rows,"CTRL+R","a sound at random")
+    note(rows,"for the slot shown (kit")
+    note(rows,"off: the one sound);")
+    note(rows,"CTRL+Z: the old one")
+    item(rows,"CTRL+C","copy slot")
+    item(rows,"CTRL+V","paste slot")
+    note(rows,"into the shown slot")
+  end
+  if inst~=nil and (inst.type==TYPE_FLETTA or inst.type==TYPE_HRINGIR) then
+    note(rows,"a stand-in for now: the")
+    note(rows,"rows are Zyxi's, the sound")
+    note(rows,"is a simple one; the model")
+    note(rows,"row is kept, not heard")
   end
   if inst~=nil and inst.type==TYPE_MIDI then
     item(rows,"cc 1-4","a controller's number")

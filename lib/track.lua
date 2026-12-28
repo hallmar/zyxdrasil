@@ -43,7 +43,21 @@ local LIVE={
     db_sub=arg_fn("sub",util.dbamp),
     bend=arg_fn("bend"),
   })),
-  [TYPE_INFINITEPAD]=with_release(with_compression(with_common{})), -- its filter sweep is set when the note starts
+  -- fletta, a stand-in for now on einradda's voice: timbre from a saw to a pulse, color the sub
+  [TYPE_FLETTA]=with_release(with_compression(with_common{
+    filter=arg_fn("cutoff"),fletta_res=arg_fn("res"),bend=arg_fn("bend"),
+    fletta_timbre=function(t,v) return {{"saw",1-v},{"pulse",v}} end,
+    fletta_color=arg_fn("sub"),
+  })),
+  -- hringir, a stand-in for now: the rest of its rows are read when the note starts
+  [TYPE_HRINGIR]=with_compression(with_common{bend=arg_fn("bend")}),
+  -- annad and bilun: these move a hit that sounds; the rest, and a kit's slots, are read when a hit starts
+  [TYPE_ANNAD]=with_compression(with_common{
+    annad_morph=arg_fn("morph"),annad_fold=arg_fn("fold"),filter=arg_fn("cutoff"),annad_res=arg_fn("res"),bend=arg_fn("bend"),
+  }),
+  [TYPE_BILUN]=with_compression(with_common{
+    bilun_shape=arg_fn("shape"),bilun_sweep=arg_fn("sweep"),bilun_crush=arg_fn("crush"),
+  }),
   [TYPE_ZASSERSBY]=with_release(with_common{
     wavefold=arg_fn("waveFolds"),
     fm_low=arg_fn("fm1Amount"),fm_high=arg_fn("fm2Amount"),
@@ -95,7 +109,6 @@ local LIVE={
       return {{"rate",clock.get_tempo()/t:val("bpm")*v*2^(params:get(t.id.."pitch")/12)/(1+t:val("stretch"))}}
     end,
   })),
-  [TYPE_MXSAMPLES]=with_release(with_compression(with_common{})),
   -- clip: its speed follows the tempo (track:lfo_tempo_changed sends it again when the tempo moves)
   [TYPE_CLIP]=with_release(with_compression(with_common{
     djfilter=arg_fn("filter",dj),
@@ -397,20 +410,89 @@ function track:init()
       self:clip_start(mods.v or 0)
     end,
   }
-  -- mx.samples
-  self.play_fn[TYPE_MXSAMPLES]={
+  -- a kit (annad or bilun with kit on): the note is a digit (from 1) and picks the slot that sounds.
+  -- S reads a row for the hit: a kit slot's own, or the instrument's; a code on the note (j i k l M)
+  -- goes to the slot that note plays.
+  local function kit_slot(d)
+    if not schema.is_kit(self.v_type,V) then
+      return 0
+    end
+    return (math.floor(d.note_to_emit)-1)%ANNAD_SLOTS+1
+  end
+  local function slot_reader(slot)
+    return function(field)
+      if slot==0 then
+        return V(field)
+      end
+      local o=self.over~=nil and self.over[field] or nil
+      if o~=nil then
+        return o
+      end
+      return V(field.."_"..slot)
+    end
+  end
+  -- annad: a six-oscillator drum (the engine's "annad0", "annad1"). Not a kit: the note sets the pitch,
+  -- and it glides from the note before. A kit: the slot's tune is the pitch, and there is no filter
+  local function annad_hit(slot,note,db,retrig,duration,S)
+    local kit=slot>0
+    if kit then
+      note=S("annad_tune")+self:pitch()
+    end
+    if self.last_note==0 or kit then
+      self.last_note=note
+    end
+    local filtered=(not kit and (V("filter")<134.5 or V("annad_res")>0)) and 1 or 0
+    engine.annad_note_on(self.id,slot,note,self.last_note,db+(kit and S("annad_level") or 0),
+      kit and 0 or V("glide")/1000,V("bend"),V("send_delay"),S("annad_mode"),S("annad_sweep"),
+      S("annad_spread"),S("annad_morph"),S("annad_harmonic"),S("annad_attack"),S("annad_decay")/1000,S("annad_fold"),
+      V("filter"),V("annad_res"),filtered,V("pan"),
+      V("compressible"),V("compressing"),V("send_reverb"),V("monophonic_release")/1000,retrig,duration,
+      self:vol(),self.locked)
+    self.last_note=note
+  end
+  self.play_fn[TYPE_ANNAD]={
     note_on=function(d,mods)
-      if V("mx_sample")==1 or mx_sample_options==nil or mx_sample_options[V("mx_sample")]==nil then
+      if d.note_to_emit==nil then
         do return end
       end
-      local folder=_path.audio.."mx.samples/"..mx_sample_options[V("mx_sample")]
-      local note=d.note_to_emit+self:pitch()
-      local velocity=util.clamp(util.linlin(-48,12,0,127,self:db()+(mods.v or 0)),1,127)
-      local amp=util.dbamp(mods.v or 0) -- the track's volume goes live as vol
-      local duration=V("gate_note")/24*clock.get_beat_sec()
-      duration=duration>0 and duration or d.duration_scaled
-      engine.mx(folder,note,velocity,amp,V("pan"),V("attack")/1000,V("release")/1000,duration,
-        V("compressible"),V("compressing"),V("send_reverb"),V("send_flanger"),V("send_delay"),tostring(self.id),self:vol(),self.locked)
+      local slot=kit_slot(d)
+      annad_hit(slot,d.note_to_emit+self:pitch(),(mods.v or 0),util.clamp((mods.x or 1)-1,0,30) or 0,d.duration_scaled,slot_reader(slot))
+    end,
+    preview=function(slot)
+      annad_hit(slot,60,0,0,1,slot_reader(slot))
+    end,
+  }
+  -- bilun: glitch percussion (the engine's "bilun1"-"bilun6"). A kit: the slot's tune, level and pan
+  local function bilun_hit(slot,note,db,retrig,duration,S)
+    local kit=slot>0
+    if kit then
+      note=S("bilun_tune")+self:pitch()
+    end
+    engine.bilun_note_on(self.id,slot,note,db+(kit and S("bilun_level") or 0),S("bilun_mode"),
+      S("bilun_length")/1000,S("bilun_space")/1000,S("bilun_shape"),S("bilun_sweep"),S("bilun_repeat"),
+      S("bilun_crush"),S("bilun_fault"),util.clamp(V("pan")+(kit and S("bilun_pan") or 0),-1,1),
+      V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("monophonic_release")/1000,retrig,duration,
+      self:vol(),self.locked)
+  end
+  self.play_fn[TYPE_BILUN]={
+    note_on=function(d,mods)
+      if d.note_to_emit==nil then
+        do return end
+      end
+      local slot=kit_slot(d)
+      bilun_hit(slot,d.note_to_emit+self:pitch(),(mods.v or 0),util.clamp((mods.x or 1)-1,0,30) or 0,d.duration_scaled,slot_reader(slot))
+    end,
+    preview=function(slot)
+      bilun_hit(slot,84,0,0,1,slot_reader(slot))
+    end,
+  }
+  -- hringir, a stand-in for now (the engine's "hringir"): one struck resonator, it rings out by itself
+  self.play_fn[TYPE_HRINGIR]={
+    note_on=function(d,mods)
+      engine.hringir_note_on(self.id,d.note_to_emit+self:pitch(),(mods.v or 0),V("bend"),
+        V("hring_structure"),V("hring_brightness"),V("hring_damping"),V("hring_position"),V("pan"),
+        V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("monophonic_release")/1000,
+        util.clamp((mods.x or 1)-1,0,30) or 0,d.duration_scaled,self:vol(),self.locked)
     end,
   }
   -- mx.synths
@@ -571,22 +653,28 @@ function track:init()
     end,
   }
 
-  -- infinite pad
-  self.play_fn[TYPE_INFINITEPAD]={
+  -- fletta, a stand-in for now: einradda's voice with fletta's rows. timbre goes from a saw to a
+  -- pulse, color is the sub's level; the filter has no envelope of its own. The model is not heard.
+  self.play_fn[TYPE_FLETTA]={
+    note_off=function(d)
+      engine.note_off(self.id,d.note_to_emit+self:pitch())
+    end,
     note_on=function(d,mods)
       local note=d.note_to_emit+self:pitch()
+      if self.last_note==0 then
+        self.last_note=note
+      end
       local duration=V("gate_note")/24*clock.get_beat_sec()
       duration=duration>0 and duration or d.duration_scaled
-      engine.note_on(note,
-        -- the track's volume goes live as vol; v here is 0-100 (0-10 dB up), and a beat repeat's
-        -- decay (folded into v for the others) comes off after that
-        util.clamp(((mods.v or 0)-(self.br_db or 0))/10,0,10)+(self.br_db or 0),
-        V("attack")/1000,
-        V("release")/1000,
-        duration,
-        V("swell"),V("send_reverb"),
-      V("pan"),V("filter"),V("send_flanger"),self.id,V("send_delay"),
-      V("compressible"),V("compressing"),self:vol(),self.locked)
+      local retrig=util.clamp((mods.x or 1)-1,0,30) or 0
+      self.held_notes[math.floor(note)]=true
+      engine.einradda_note_on(self.id,note,self.last_note,(mods.v or 0),V("glide")/1000,V("bend"),duration,
+        1-V("fletta_timbre"),V("fletta_timbre"),0.5,V("fletta_color"),0,0,
+        V("filter"),V("fletta_res"),0,0,0,
+        V("attack")/1000,V("fletta_decay")/1000,V("fletta_sustain"),V("release")/1000,V("pan"),
+        V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("monophonic_release")/1000,retrig,
+        self:vol(),self.locked)
+      self.last_note=note
     end,
   }
   -- crow
@@ -1694,13 +1782,14 @@ function track:clip_resync(ptn)
   end
 end
 
--- Instrument screen "preview timbre": play one oilcan timbre of an instrument on this track,
+-- Instrument screen "preview timbre" and "preview slot": play one oilcan timbre, or one slot of an
+-- annad or bilun kit (0: the sound of one that is not a kit), of an instrument on this track,
 -- without changing what the track has loaded
 function track:play_fn_preview_oilcan(inst,timbre)
   local saved_v,saved_type=self.v,self.v_type
   self.v=instrument_.full_values(inst)
   self.v_type=inst.type
-  local ok,err=pcall(function() self.play_fn[TYPE_OILCAN].preview(timbre) end)
+  local ok,err=pcall(function() self.play_fn[inst.type].preview(timbre) end)
   self.v,self.v_type=saved_v,saved_type
   if not ok then
     print("preview: "..tostring(err))
@@ -1805,8 +1894,10 @@ function track:description()
       fname=fname:sub(1,12).."..."
     end
     s=s..string.format(" (%s)",fname)
-  elseif t==TYPE_MXSAMPLES then
-    s=s..string.format(" (%s)",(mx_sample_options or {})[self:val("mx_sample")] or "none")
+  elseif t==TYPE_ANNAD or t==TYPE_BILUN then
+    if schema.is_kit(t,function(f) return self:val(f) end) then
+      s=s.." (kit)"
+    end
   elseif t==TYPE_MIDI then
     s=s..string.format(" (%s:%d)",(midi_device_list or {})[self:val("midi_dev")] or "none",self:val("midi_ch"))
     if self.ext_input>0 then
@@ -1835,7 +1926,7 @@ end
 
 -- types whose notes last while the pad is held (track:live_off); the others play LIVE_SHORT pulses
 -- (drum and oilcan: a hit plays out, like a drum pad)
-local LIVE_RELEASE={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_EINRADDA]=true,[TYPE_THRIR]=true,
+local LIVE_RELEASE={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_EINRADDA]=true,[TYPE_FLETTA]=true,[TYPE_THRIR]=true,
   [TYPE_MELODIC]=true,[TYPE_MIDI]=true}
 local LIVE_LONG,LIVE_SHORT=768,24
 
@@ -1865,6 +1956,16 @@ function track:live_type()
     return instruments[i].type
   end
   return self.v_type
+end
+
+-- true when the track's live notes play a kit (an annad or bilun with kit on): the pads are its slots
+function track:live_kit()
+  local i=self:live_inst()
+  if i~=nil and instruments[i]~=nil then
+    local inst=instruments[i]
+    return schema.is_kit(inst.type,function(f) return instrument_.value(inst,f) end)
+  end
+  return schema.is_kit(self.v_type,function(f) return self:val(f) end)
 end
 
 -- load the instrument live notes play with, when it isn't loaded; a MIDI pattern's program change

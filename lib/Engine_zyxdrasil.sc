@@ -205,6 +205,7 @@ Engine_zyxdrasil : CroneEngine {
     alloc {
         // zyxdrasil specific v0.0.1
         var s=context.server;
+        var bilunOff,bilunLen,bilunBits,bilunData,percOut,percNote,annadWave;
 
 
         // mx.synths came from a script that sat them 10-30 dB under everything else, each voice by a
@@ -240,6 +241,41 @@ Engine_zyxdrasil : CroneEngine {
         bufs.put("tape",Buffer.alloc(context.server, context.server.sampleRate * 18.0, 2));
         // a take of one track alone (lib/recorder.lua, the "track" sources): up to 60 s
         bufs.put("rectrack",Buffer.alloc(context.server, context.server.sampleRate * 61.0, 2));
+        // bilun's two tables. Noise, upper half of shape: a short loop of bits, the bits of a 4- to
+        // 15-bit shift register one after the other (bilunOff, bilunLen: where each register's loop
+        // starts in the buffer and how long it is). Data: sixteen patterns, each the low byte of a
+        // small sum of a counter, which comes round every 32768 counts.
+        bilunOff=Array.newClear(12);
+        bilunLen=Array.newClear(12);
+        bilunBits=FloatArray.new(70000);
+        (4..15).do({ arg bits,i;
+            var x=1,n=0,go=true;
+            bilunOff[i]=bilunBits.size;
+            while({ go },{
+                var bit=(x bitXor: (x>>1)) bitAnd: 1;
+                x=(x>>1) bitOr: (bit<<(bits-1));
+                bilunBits=bilunBits.add(if((x bitAnd: 1)==1,{1.0},{-1.0}));
+                n=n+1;
+                go=(x!=1) and: { n<32768 };
+            });
+            bilunLen[i]=n;
+        });
+        bufs.put("bilun_bits",Buffer.loadCollection(context.server,bilunBits));
+        bilunData=FloatArray.newClear(16*32768);
+        16.do({ arg k;
+            var q=k div: 4, kind=k%4, at=k*32768;
+            32768.do({ arg c;
+                var o;
+                // (only the low byte is heard, and that of a product is the product of the low bytes')
+                o=switch(kind,
+                    0,{ (c bitAnd: 255)*(((c>>(3+q)) bitOr: (c>>5)) bitAnd: 255) },
+                    1,{ ((c>>1) bitXor: ((c bitAnd: 255)*(3+k))) bitXor: (c>>(2+q)) },
+                    2,{ (((c bitAnd: 255)*(5+k)) bitAnd: (c>>3)) bitOr: (((c bitAnd: 255)*3) bitAnd: (c>>(4+q))) },
+                    { (c<<(1+q)) bitXor: (((c>>2) bitAnd: 255)*((c>>(5-q)) bitAnd: 255)) });
+                bilunData[at+c]=((o bitAnd: 255)-128)/128*0.8;
+            });
+        });
+        bufs.put("bilun_data",Buffer.loadCollection(context.server,bilunData));
         // a sample voice's play position (seconds) and the instrument it plays (its watch arg): the
         // sample screen draws the playhead of its own instrument only
         oscs.put("position",OSCFunc({ |msg| NetAddr("127.0.0.1", 10111).sendMsg("progress",msg[3],msg[4]); }, '/position'));
@@ -1578,6 +1614,191 @@ Engine_zyxdrasil : CroneEngine {
             melodicTail.(snd,centre,buf,pan,filter,drive,attack,release,gate,duration,watch);
         }).add;
         });
+
+        // what a percussion voice ends with (bilun, annad, hringir): a hit of the same key cuts it
+        // (gate_done, over gate_release), a stolen voice fades, then the track's volume and the outs
+        percOut={ arg snd;
+            snd=snd*EnvGen.ar(Env.new([1,0],[\gate_release.kr(0.01)]),Trig.kr(\gate_done.kr(0)),doneAction:2);
+            snd=snd*EnvGen.ar(Env.new([1,0],[0.02]),Trig.kr(\kill.kr(0)),doneAction:2); // voice stealing: 20 ms fade
+            snd=snd*Lag.kr(\vol.kr(1),0.02); // live track volume
+            Out.ar(\outtrack.kr(0),snd);
+            Out.ar(\out.kr(0),\compressible.kr(0,0.01)*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outsc.kr(0),\compressing.kr(0,0.01)*snd);
+            Out.ar(\outnsc.kr(0),(1-\compressible.kr(0,0.01))*(1-\sendreverb.kr(0,0.01))*snd);
+            Out.ar(\outreverb.kr(0),\sendreverb.kr(0,0.01)*snd);
+            Out.ar(\outflanger.kr(0),\sendflanger.kr(0,0.05)*snd);
+            Out.ar(\outdelay.kr(0),\senddelay.kr(0,0.01)*snd);
+        };
+
+        // bilun (from Zyxi, core/bilun.cpp): short digital percussion in which nothing is smoothed. A hit
+        // is "repeat" grains, "space" apart, each "length" long; a grain starts and stops dead, and every
+        // phase starts again with it. shape, sweep and crush are read as it sounds. One synth for each
+        // mode: 1 click (a pulse into a resonance), 2 beep (a sine), 3 noise (stepped, the note its
+        // clock), 4 data (a pattern of bits), 5 zap (a sine that falls), 6 buzz (pulses that slow down
+        // or speed up). The fault is rolled before the hit (bilun_note_on).
+        6.do({ arg mi;
+        SynthDef("bilun"++(mi+1),{
+            arg hz=1000,amp=1,pan=0,length=0.03,space=0.03,repeat=1,shape=0.3,sweep=0,crush=0,bitsbuf=0,databuf=0;
+            var sr=SampleRate.ir;
+            var t=Sweep.ar(DC.ar(0),1);
+            var rep=repeat.round.clip(1,16);
+            var g=(t/space).floor.min(rep-1);
+            var tg=t-(g*space); // seconds into the grain
+            var on=tg<length;
+            var x=(tg/length).clip(0,1);
+            var gtrig=Changed.ar(g)+Impulse.ar(0); // a grain starts
+            var sh=shape.clip(0,1),sw=sweep.clip(-1,1),cr=crush.clip(0,1);
+            var f=(hz*(2**(sw*3*x))).clip(1,min(20000,sr*0.45));
+            var snd,hold,levels;
+            snd=switch(mi,
+            0,{ // click: shape 0 the bare pulse, up: it rings
+                var in=tg<(3/48000);
+                var r=exp(-1/((0.0004+(sh*sh*length*0.6))*sr));
+                var o=TwoPole.ar(in,f,r);
+                Select.ar(K2A.ar(sh<0.02),[((o*(2pi*f/sr).sin*0.7*(48000/sr))+(in*(1-sh)*0.5)).tanh,in]);
+            },
+            1,{ // beep: a sine that starts and stops dead; shape: it fades instead, then folds over
+                var s=(Phasor.ar(gtrig,f/sr,0,1)*2pi).sin;
+                s=Select.ar(K2A.ar(sh>0.5),[s,(s*(1+((sh-0.5)*8))*0.5pi).sin]);
+                s*(1-((sh*2).min(1)*x));
+            },
+            2,{ // noise: stepped, the note its clock; shape: fewer levels, then a short loop of bits
+                var tick=Impulse.ar(f*16);
+                var lv=2+((1-(sh*2)).max(0)*30).floor;
+                var stepped=Latch.ar((((WhiteNoise.ar*0.5)+0.5)*lv).floor.min(lv-1)/(lv-1)*2-1,tick);
+                var which=(11-(((sh-0.5).max(0)*2*11.99).floor)).clip(0,11);
+                var n=PulseCount.ar(tick,gtrig);
+                var loop=BufRd.ar(1,bitsbuf,Select.kr(which,bilunOff)+((n-1).max(0)%Select.kr(which,bilunLen)),0,1)*(n>0);
+                Select.ar(K2A.ar(sh>=0.5),[stepped,loop])*0.8;
+            },
+            3,{ // data: a counter at 8 times the note through a small sum; shape picks which of sixteen
+                var c=Phasor.ar(gtrig,f*8/sr,0,8000000).floor;
+                BufRd.ar(1,databuf,((sh*16).floor.min(15)*32768)+(c%32768),0,1);
+            },
+            4,{ // zap: a sine that comes down fast; shape: how far it falls
+                var inc=(f*(2**((1.5+(sh*6.5))*exp(tg.neg/((length*0.12)+0.0005))))/sr).min(0.45);
+                (Phasor.ar(gtrig,inc,0,1)*2pi).sin*exp(x* -2.5);
+            },
+            { // buzz: pulses that slow down (shape below the middle) or speed up (above)
+                var ph=Phasor.ar(gtrig,hz/8*(2**((sh-0.5)*10*x))/sr,0,1);
+                var since=Sweep.ar((ph<Delay1.ar(ph))+gtrig,1); // seconds since the last pulse
+                var w=max(2/48000,1/(f*6).max(1)); // the pulse's width follows the sweep
+                (since<w)-((since>=w)*(since<(2*w))*0.6);
+            });
+            // crush: held for a few samples, on fewer levels
+            hold=1+(cr*cr*40*sr/48000).floor;
+            levels=2**(15-(13.5*cr));
+            snd=Select.ar(K2A.ar(cr>0),[snd,Latch.ar((snd*levels).round/levels,Impulse.ar(sr/hold))]);
+            snd=snd*on*0.9*amp;
+            Line.kr(0,1,((rep-1)*space)+length+0.01,doneAction:2);
+            percOut.(Pan2.ar(snd,Lag.kr(pan,0.01)));
+        }).add;
+        });
+
+        // annad (from Zyxi, core/synth.cpp Engine::annad): a six-oscillator drum.
+        // one oscillator's wave at ph (0-1): morph 0 sine, 1/3 triangle, 2/3 saw, 1 square, and between.
+        // The saw's and the square's steps are made smooth over a sample each side (polyBLEP).
+        annadWave={ arg ph,inc,morph;
+            var x=morph*3;
+            var blep={ arg p,i;
+                var a=p/i,b=(p-1)/i;
+                ((p<i)*(a+a-(a*a)-1))+((p>(1-i))*((b*b)+b+b+1));
+            };
+            var half=(ph+0.5).wrap(0,1);
+            var tri=1-(4*((ph+0.25).wrap(0,1)-0.5).abs);
+            var saw=((2*half)-1)-blep.(half,inc);
+            var square=(((ph<0.5)*2)-1)+blep.(ph,inc)-blep.(half,inc);
+            ((ph*2pi).sin*(1-x).clip(0,1))+(tri*(1-(x-1).abs).clip(0,1))+(saw*(1-(x-2).abs).clip(0,1))+(square*0.8*(x-2).clip(0,1));
+        };
+        // annad0: skin (six partials) and liquid (the same, the pitch falling as it starts: liquid 1,
+        // oct how far above the note it starts, part the part of the decay it takes to come down).
+        // annad1: metal, two stacks of three, the upper two of each modulating the phase of the lowest.
+        // Zyxi runs it at twice the sample rate; here it runs at the sample rate, so a partial that
+        // would pass the top of the band is faded out, and the fold aliases more.
+        2.do({ arg metal;
+        SynthDef("annad"++metal,{
+            arg hz=110,fromhz=110,glide=0,amp=1,pan=0,liquid=0,oct=2,part=0.12,spread=0.2,morph=0,harm=0.4,
+                att=0,decay=0.35,fold=0.15,cutoff=135,res=0,filtered=0,bend=0;
+            var sr=SampleRate.ir;
+            var sp=spread.clip(0,1),mo=Lag.kr(morph.clip(0,1),0.01),ha=harm.clip(0,1),fo=Lag.kr(fold.clip(0,1),0.01);
+            var rise=Select.kr(att>0,[0.0004,att*att*0.15]);
+            var up=EnvGen.ar(Env.new([0,1],[rise]));
+            var note=(hz*Lag.kr(bend,0.01).midiratio).clip(8,12000)*EnvGen.kr(Env.new([(fromhz/hz).max(0.001),1],[glide],\exp));
+            var pitch=note*(2**(oct*liquid*EnvGen.ar(Env.new([1,0.0001],[9.21*((decay*part)+0.004)],\exp))));
+            var ratio,level,tau,e,osc,sum,top,total,norm,nz,ck,noiseAmt,noiseTau,click,x,dyn,pulseAmt,snd,fl;
+            ratio=6.collect({ arg k;
+                if (metal==1,{
+                    [1,1.41,2.83,1.34,1.97,3.61][k]*(1+(sp*if(k%3==0,{ if(k==0,{0},{0.62}) },{ 1.4+(0.37*k) })));
+                },{
+                    1+(k*(1+(sp*0.9)))+([0,0.19,-0.13,0.31,-0.27,0.43][k]*sp*(1+(k*0.5)));
+                });
+            });
+            // the second comes in over the first part of harmonic, the rest over the part after it
+            level=6.collect({ arg k;
+                if (k==0,{ 1 },{ if(k==1,{ (ha/0.35).clip(0,1) },{ ((ha-0.25)/0.75).clip(0,1) })*(0.85-(0.09*k)) });
+            });
+            // (the decay is the time to 40 dB down; the higher ones are shorter)
+            tau=6.collect({ arg k; decay/4.6*if(k==0,{ 1 },{ (0.25+(0.75*ha))/(1+(0.45*k)) }) });
+            e=6.collect({ arg k; level[k]*up*EnvGen.ar(Env.new([1,1,0.0001],[rise,9.21*tau[k]],\exp)) });
+            if (metal==1,{
+                sum=Mix.fill(2,{ arg st;
+                    var c=st*3;
+                    var inc=(pitch*ratio[c]/sr).min(0.45);
+                    var mod=((SinOsc.ar((pitch*ratio[c+1]).min(sr*0.45))*e[c+1])+(SinOsc.ar((pitch*ratio[c+2]).min(sr*0.45))*e[c+2]))*(0.4+(ha*5.5))*0.16;
+                    annadWave.((Phasor.ar(0,inc,0,1)+mod).wrap(0,1),inc,mo)*e[0];
+                });
+                top=e[0];
+                total=2;
+            },{
+                sum=Mix.fill(6,{ arg k;
+                    var inc=pitch*ratio[k]/sr;
+                    annadWave.(Phasor.ar(0,inc.min(0.45),0,1),inc.min(0.45),mo)*e[k]*(1-((inc-0.4)/0.05).clip(0,1));
+                });
+                top=e.reduce(\max);
+                total=level.sum;
+            });
+            norm=1/total.max(1).sqrt;
+            // the hit: below 0 on the attack row a burst of noise, at 0 a click
+            noiseAmt=Select.kr(att<0,[if(metal==1,{0.08},{0}),att.neg]);
+            noiseTau=0.012+(0.05*att.neg.max(0));
+            nz=BHiPass.ar(WhiteNoise.ar,1800+(2500*sp),1/0.7)*noiseAmt*EnvGen.ar(Env.new([1,0.0001],[9.21*noiseTau],\exp));
+            click=1-(att.abs*4).clip(0,1);
+            ck=click*0.6*EnvGen.ar(Env.new([1,0.0001],[9.21*0.0012],\exp));
+            // the fold: the sum is pushed past a threshold and turned back at it; in the top quarter a
+            // pulse made of the signal's own crossings is mixed in
+            x=(((sum*norm)+(nz*1.4)+ck)*(1+(fo*fo*9))).fold2(1);
+            pulseAmt=((fo-0.75)*4).clip(0,1)*0.45;
+            x=x+(pulseAmt*((((sum>=0)*2)-1)-(x*0.5)));
+            // the fold took the dynamics away: the envelopes give them back, the more the harder it folds
+            dyn=(top+nz.abs+ck).clip(0,1);
+            x=x*(1+((dyn-1)*(fo*1.6).clip(0,1)))/(1+(fo*0.6));
+            snd=LeakDC.ar(x,1-(2pi*12/sr))*0.5;
+            // a low-pass behind it all, the cutoff a note (not as a kit, and not all the way up with no resonance)
+            fl=MoogFF.ar(snd,Lag.kr(cutoff,0.01).midicps.min(18000),Lag.kr(res.clip(0,1),0.01)*3.95)*(1+res.clip(0,1));
+            snd=Select.ar(K2A.ar(filtered),[snd,fl])*amp;
+            Line.kr(0,1,rise+(max(decay/4.6,noiseTau)*9)+0.02,doneAction:2);
+            percOut.(Pan2.ar(snd,Lag.kr(pan,0.01)));
+        }).add;
+        });
+
+        // hringir, for now: a stand-in for Zyxi's resonator (which is on the code of Rings). A short
+        // burst into eight partials. structure: how far the partials are from harmonics; brightness: how
+        // loud and how long the upper ones are; damping: how long it rings (up: longer); position:
+        // where it is struck, which takes partials away. The model row is kept and not heard.
+        SynthDef("hringir",{
+            arg hz=220,amp=1,pan=0,structure=0.25,brightness=0.5,damping=0.5,position=0.3,bend=0;
+            var f=(hz*Lag.kr(bend,0.01).midiratio).clip(8,12000);
+            var st=structure.clip(0,1),br=brightness.clip(0,1),po=position.clip(0.02,0.98);
+            var ring=0.08*(60**damping.clip(0,1));
+            var exc=LPF.ar(WhiteNoise.ar*EnvGen.ar(Env.perc(0.0005,0.008)),(400*(2**(br*5.5))).min(18000))+Impulse.ar(0);
+            var snd=Mix.fill(8,{ arg k;
+                var n=k+1;
+                var pf=f*(n**(1+(st*0.7)));
+                Ringz.ar(exc,pf.min(SampleRate.ir*0.45),ring/(1+(k*(1.2-br))))*(n*po*pi).sin.abs/(n**(1.6-br))*(pf<(SampleRate.ir*0.45));
+            })*0.07*amp;
+            DetectSilence.ar(snd+Impulse.ar(0),0.0003,0.1,doneAction:2);
+            percOut.(Pan2.ar(snd,Lag.kr(pan,0.01)));
+        }).add;
 
         SynthDef("kick", { |basefreq = 40, ratio = 6, sweeptime = 0.05, preamp = 1, amp = 1,
             decay1 = 0.3, decay1L = 0.8, decay2 = 0.15, clicky=0.0, out|
@@ -2981,6 +3202,123 @@ Engine_zyxdrasil : CroneEngine {
                 syns.put(id,syn);
             });
             nons.put(id++note.floor,syn);
+        });
+
+        // one hit of a percussion voice (bilun, annad, hringir). key: what a hit with mono release above
+        // 0 cuts, the track or the track and a kit's slot. make: gives the synth's name and args for a
+        // hit, or nil for none (bilun's fault drops one now and then); called again for each retrig hit
+        // (x on a note, the hits spread over the note's duration).
+        percNote={ arg id,key,note,mono,retrig,duration,locked,make;
+            var hit=duration/(retrig+1);
+            var start={ arg live;
+                var m=make.value, syn=nil;
+                if (mono>0,{
+                    if (syns.at(key).notNil,{
+                        if (syns.at(key).isRunning,{
+                            syns.at(key).set("gate_release",mono);
+                            syns.at(key).set("gate_done",1);
+                        });
+                    });
+                });
+                if (m.notNil,{
+                    var args=m[1]++[
+                        out: buses.at("busCompressible"), outsc: buses.at("busCompressing"),
+                        outnsc: buses.at("busNotCompressible"), outreverb: buses.at("busReverb"),
+                        outflanger: buses.at("busFlanger"), outdelay: buses.at("busDelay"),
+                        outtrack: buses.at("bus"++id),
+                    ];
+                    if (live,{ args=this.withLive(id,args,locked); });
+                    this.lfoTrig(id);
+                    syn=Synth.new(m[0],this.withLfo(id,args,locked),syns.at("reverb"),\addBefore);
+                    NodeWatcher.register(syn);
+                    this.addVoice(id,syn,locked);
+                    if (mono>0,{ syns.put(key,syn); });
+                    nons.put(id++note.floor,syn);
+                });
+            };
+            start.value(false);
+            if (retrig>0 and: { hit>0.01 },{
+                Routine {
+                    retrig.do{
+                        hit.wait;
+                        start.value(true);
+                    };
+                }.play;
+            });
+        };
+
+        // bilun (lib/track.lua play_fn[TYPE_BILUN]): track, slot (0: not a kit), note, db, mode 1-6,
+        // length and spacing in seconds, shape, sweep, repeat, crush, fault, pan, compressible,
+        // compressing, reverb send, delay send, mono release, retrig, duration, vol, the locks.
+        // fault: how much a hit differs from the last: its pitch, length, repeats and spacing move at
+        // random, a single hit is sometimes doubled, and at high settings a hit is sometimes left out.
+        this.addCommand("bilun_note_on","sffffffffffffffffffffs",{ arg msg;
+            var id=msg[1].asString;
+            var slot=msg[2].asInteger, note=msg[3], db=msg[4], mode=msg[5].asInteger.clip(1,6);
+            var length=msg[6], space=msg[7], shape=msg[8], sweep=msg[9], repeat=msg[10].round.clip(1,16);
+            var crush=msg[11], fault=msg[12].clip(0,1), pan=msg[13];
+            var vol=msg[21];
+            var locked=this.lockSet(msg[22]);
+            percNote.value(id,id++"_bilun"++slot,note,msg[18],msg[19],msg[20],locked,{
+                var tune=1, len=max(0.0005,length), sp=max(0.002,space), rep=repeat, dropped=false;
+                if (fault>0,{
+                    tune=2**(fault*fault*1.0.rand2*1.5);
+                    len=len*(2**(fault*1.0.rand2*1.2));
+                    if (1.0.rand<(fault*0.5),{ rep=(rep+(1.0.rand2*fault*4).round).clip(1,16); });
+                    if (1.0.rand<(fault*0.35),{ sp=sp*if(0.5.coin,{0.5},{2/3}); });
+                    if ((1.0.rand<(fault*0.3)) and: { rep==1 },{ rep=2; sp=min(sp,0.02+0.04.rand); });
+                    dropped=1.0.rand<(fault*fault*0.2);
+                });
+                if (dropped,{ nil },{
+                    ["bilun"++mode,[
+                        hz: (note.midicps*tune).clip(1,20000), amp: db.dbamp, pan: pan,
+                        length: len.clip(0.0005,4), space: sp, repeat: rep,
+                        shape: shape, sweep: sweep, crush: crush,
+                        bitsbuf: bufs.at("bilun_bits"), databuf: bufs.at("bilun_data"),
+                        compressible: msg[14], compressing: msg[15], sendreverb: msg[16], senddelay: msg[17],
+                        vol: vol,
+                    ]]
+                });
+            });
+        });
+
+        // annad (lib/track.lua play_fn[TYPE_ANNAD]): track, slot (0: not a kit), note, the note
+        // before (for the glide), db, glide in seconds, bend, mode 1-3 (skin, liquid, metal), sweep 1-4
+        // (liquid's: +4, +7, +12, +24 semitones), spread, morph, harmonic, attack, decay in seconds,
+        // fold, cutoff (a note), resonance, filtered 0/1, pan, compressible, compressing, reverb send,
+        // delay send, mono release, retrig, duration, vol, the locks
+        this.addCommand("annad_note_on","sffffffffffffffffffffffffffs",{ arg msg;
+            var id=msg[1].asString;
+            var slot=msg[2].asInteger, note=msg[3], from=msg[4], db=msg[5];
+            var mode=msg[9].asInteger.clip(1,3), sw=msg[10].asInteger.clip(1,4)-1;
+            var locked=this.lockSet(msg[28]);
+            percNote.value(id,id++"_annad"++slot,note,msg[24],msg[25],msg[26],locked,{
+                ["annad"++if(mode==3,{1},{0}),[
+                    hz: note.midicps, fromhz: from.midicps, glide: msg[6], bend: msg[7], amp: db.dbamp,
+                    liquid: if(mode==2,{1},{0}), oct: [4/12,7/12,1,2][sw], part: [0.22,0.06,0.12,0.12][sw],
+                    spread: msg[11], morph: msg[12], harm: msg[13], att: msg[14], decay: max(0.01,msg[15]),
+                    fold: msg[16], cutoff: msg[17], res: msg[18], filtered: msg[19], pan: msg[20],
+                    compressible: msg[21], compressing: msg[22], sendreverb: msg[23], senddelay: msg[8],
+                    vol: msg[27],
+                ]]
+            });
+        });
+
+        // hringir, the stand-in (lib/track.lua play_fn[TYPE_HRINGIR]): track, note, db, bend, structure,
+        // brightness, damping, position, pan, compressible, compressing, reverb send, delay send, mono
+        // release, retrig, duration, vol, the locks
+        this.addCommand("hringir_note_on","sffffffffffffffffs",{ arg msg;
+            var id=msg[1].asString;
+            var note=msg[2];
+            var locked=this.lockSet(msg[18]);
+            percNote.value(id,id++"_hringir",note,msg[14],msg[15],msg[16],locked,{
+                ["hringir",[
+                    hz: note.midicps, amp: msg[3].dbamp, bend: msg[4], structure: msg[5], brightness: msg[6],
+                    damping: msg[7], position: msg[8], pan: msg[9],
+                    compressible: msg[10], compressing: msg[11], sendreverb: msg[12], senddelay: msg[13],
+                    vol: msg[17],
+                ]]
+            });
         });
 
         this.addCommand("oilcan_note_on","fffffffffffffffffffffsffffffs",{ arg msg;

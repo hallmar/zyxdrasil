@@ -121,6 +121,15 @@ function Instrument.set_value(inst,field,value)
   if field=="midi_audio" then
     load_on_stopped(inst)
   end
+  -- annad's and bilun's kit row: with it on the patterns are digits, off they are notes: read again
+  local ty=schema.types[inst.type]
+  if ty~=nil and ty.kit==field and patterns~=nil then
+    for _,ptn in pairs(patterns) do
+      if ptn.instrument==inst.id then
+        ptn:parse_tli()
+      end
+    end
+  end
 end
 
 -- one of the 4 LFOs changed: tracks playing the instrument hear it right away
@@ -463,19 +472,32 @@ function Instrument.import_oilkit(inst,path)
 end
 
 -- one oilcan timbre's values, by field id (the Instrument screen's CTRL+C)
+-- the fields one timbre (oilcan) or one slot (an annad or bilun kit) has, without its number
+local function part_fields(inst)
+  local ty=schema.types[inst.type]
+  if ty~=nil and ty.slots then
+    return ty.slot_fields
+  end
+  local ids={}
+  for i,f in ipairs(schema.oilcan_fields) do
+    ids[i]=f.id
+  end
+  return ids
+end
+
 function Instrument.copy_timbre(inst,j)
   local t={}
-  for _,f in ipairs(schema.oilcan_fields) do
-    t[f.id]=Instrument.value(inst,f.id.."_"..j)
+  for _,id in ipairs(part_fields(inst)) do
+    t[id]=Instrument.value(inst,id.."_"..j)
   end
   return t
 end
 
 -- put copied values into timbre j (CTRL+V): tracks playing the instrument hear it right away
 function Instrument.paste_timbre(inst,j,t)
-  for _,f in ipairs(schema.oilcan_fields) do
-    if t[f.id]~=nil then
-      Instrument.set_value(inst,f.id.."_"..j,t[f.id])
+  for _,id in ipairs(part_fields(inst)) do
+    if t[id]~=nil then
+      Instrument.set_value(inst,id.."_"..j,t[id])
     end
   end
 end

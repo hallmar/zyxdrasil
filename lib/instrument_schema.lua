@@ -18,6 +18,12 @@ TYPE_MIDI=11
 TYPE_JF=12 -- Just Friends: now Crow's "jf" outputs; old jf saves load as crow (Instrument.loads)
 TYPE_THRIR=13 -- a TB-303-style mono bass (was wsyn, dropped; old wsyn saves load as it)
 TYPE_CLIP=14 -- a looping sample, like a clip in Ableton: starts when its slot launches, loops by itself
+-- the type numbers are Zyxi's, so a project goes from one to the other
+TYPE_BILUN=15 -- glitch percussion: clicks, beeps, bits; a kit of eight (from Zyxi)
+TYPE_HRINGIR=16 -- Zyxi's resonator. Here a stand-in for now: a struck resonator with the same rows
+TYPE_FLETTA=TYPE_INFINITEPAD -- Zyxi's macro oscillator, under the infinite pad's number. A stand-in for now
+TYPE_ANNAD=TYPE_MXSAMPLES -- a six-oscillator drum, as one sound or a kit of eight (from Zyxi), under mx.samples' number
+ANNAD_SLOTS=8 -- the slots of a kit, annad's and bilun's
 CROW_JF=3 -- crow_type "jf": notes go to Just Friends over ii instead of crow's outputs
 
 OILCAN_NUM_TIMBERS=7
@@ -102,6 +108,66 @@ Schema.fields={
   oil_release={label="release macro",min=0,max=5,step=0.01,default=1,fmt=function(v) return string.format("%.2fx",v) end},
   -- bend: a live pitch offset (einradda, zassersby), for small bends and vibrato through the LFOs
   bend={label="bend",min=-2,max=2,step=0.01,default=0,fmt=function(v) return string.format("%+.2f st",v) end},
+  -- fletta (from Zyxi: a macro oscillator based on Braids' code). The rows are Zyxi's; the sound is a
+  -- stand-in for now (track.lua play_fn[TYPE_FLETTA]): timbre goes from a saw to a pulse, color adds
+  -- a sub. The model is kept and not heard.
+  fletta_model={label="model",kind="option",options={"csaw","morph","saw square","fold","buzz","square sub","saw sub",
+    "square sync","saw sync","3 saw","3 square","3 triangle","3 sine","3 ring","swarm","comb","toy","z lowpass","z peak",
+    "z bandpass","z highpass","vosim","harmonics","fm","feedback fm","chaotic fm","wavetables","wave map","wave line",
+    "wave x4","noise","clocked noise"},default=1},
+  fletta_timbre={label="timbre",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  fletta_color={label="color",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  fletta_decay={label="decay",min=5,max=4000,step=5,default=300,exp=true,fmt=ms},
+  fletta_sustain={label="sustain",min=0,max=1,step=0.01,default=0.7,fmt=pct},
+  fletta_res={label="resonance",min=0,max=1,step=0.01,default=0,fmt=pct},
+  -- hringir (from Zyxi: a resonator on the code of Rings). The rows are Zyxi's; the sound is a stand-in
+  -- for now (the engine's "hringir"). The model, the odd/even spread and the polyphony are kept and not heard.
+  hring_model={label="model",kind="option",options={"modal","sympathetic strings","string","fm voice","chord strings","string and reverb"},default=1},
+  hring_structure={label="structure",min=0,max=1,step=0.01,default=0.25,fmt=pct},
+  hring_brightness={label="brightness",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  hring_damping={label="damping",min=0,max=1,step=0.01,default=0.5,fmt=pct},
+  hring_position={label="position",min=0,max=1,step=0.01,default=0.3,fmt=pct},
+  hring_spread={label="odd/even spread",min=0,max=1,step=0.01,default=1,fmt=pct},
+  hring_poly={label="polyphony",kind="option",options={"1","2","4"},default=3},
+  -- annad (from Zyxi): a six-oscillator drum (the engine's "annad0" and "annad1" say what each does).
+  -- The note sets the pitch
+  annad_mode={label="mode",kind="option",options={"skin","liquid","metal"},default=1},
+  -- liquid: how far above the note the pitch starts, in semitones
+  annad_sweep={label="sweep",kind="option",options={"+4","+7","+12","+24"},default=4},
+  annad_spread={label="spread",min=0,max=1,step=0.01,default=0.2,fmt=pct},
+  annad_morph={label="morph",min=0,max=1,step=0.01,default=0,fmt=function(v)
+    local names={"sine","triangle","saw","square"}
+    local x=v*3
+    local i=math.floor(x+0.5)
+    return math.abs(x-i)<0.02 and names[i+1] or string.format("%d%%",util.round(100*v))
+  end},
+  annad_harmonic={label="harmonic",min=0,max=1,step=0.01,default=0.4,fmt=pct},
+  annad_attack={label="attack",min=-1,max=1,step=0.01,default=0,fmt=function(v)
+    local p=util.round(100*math.abs(v))
+    return p==0 and "click" or ((v<0 and "noise " or "slow ")..p.."%")
+  end},
+  annad_decay={label="decay",min=10,max=4000,step=2,default=350,exp=true,fmt=ms},
+  annad_fold={label="fold",min=0,max=1,step=0.01,default=0.15,fmt=pct},
+  annad_res={label="resonance",min=0,max=1,step=0.01,default=0,fmt=pct}, -- of its low-pass (the "filter" row)
+  -- annad as a kit: a pattern's digit plays one of eight slots, each with these two and the seven above
+  -- (stored as "<field>_<slot>", annad_decay_3)
+  annad_kit={label="kit",kind="option",options={"off","on"},default=1},
+  annad_tune={label="tune",min=12,max=108,step=1,default=36,fmt=note_name},
+  annad_level={label="level",min=-30,max=6,step=0.5,default=0,fmt=function(v) return string.format("%+.1f dB",v) end},
+  -- bilun (from Zyxi): short digital percussion. A hit is "repeat" grains, "space" apart, each "length" long
+  bilun_mode={label="mode",kind="option",options={"click","beep","noise","data","zap","buzz"},default=1},
+  bilun_length={label="length",min=1,max=2000,step=1,default=30,exp=true,fmt=ms},
+  bilun_shape={label="shape",min=0,max=1,step=0.01,default=0.3,fmt=pct},
+  bilun_sweep={label="sweep",min=-1,max=1,step=0.01,default=0,fmt=pct}, -- the pitch falls (below 0) or rises over a grain
+  bilun_repeat={label="repeat",min=1,max=16,step=1,default=1,fmt=function(v) return string.format("%d",math.floor(v+0.5)) end},
+  bilun_space={label="spacing",min=5,max=250,step=1,default=30,exp=true,fmt=ms},
+  bilun_crush={label="crush",min=0,max=1,step=0.01,default=0,fmt=pct},
+  bilun_fault={label="fault",min=0,max=1,step=0.01,default=0,fmt=pct}, -- how much a hit differs from the last
+  -- bilun as a kit: a pattern's digit plays one of eight slots, each with these three and the eight above
+  bilun_kit={label="kit",kind="option",options={"off","on"},default=2},
+  bilun_tune={label="tune",min=12,max=127,step=1,default=84,fmt=note_name},
+  bilun_level={label="level",min=-30,max=6,step=0.5,default=0,fmt=function(v) return string.format("%+.1f dB",v) end},
+  bilun_pan={label="pan",min=-1,max=1,step=0.01,default=0,fmt=pct},
   -- einradda: saw, pulse, sub and noise into a 4-pole ladder filter, one ADSR for filter and amp
   ein_range={label="range",kind="option",options={"16'","8'","4'","2'"},default=2},
   ein_saw={label="saw",min=0,max=1,step=0.01,default=1,fmt=pct},
@@ -192,50 +258,128 @@ for _,f in ipairs(Schema.oilcan_fields) do
   Schema.oilcan_by_id[f.id]=f
 end
 
--- a sound at random for an oilcan timbre (from Zyxi): {field=value}, the fields without the timbre's
--- number. Not rolled evenly: each row has its own odds, so that most rolls are of use. What sets the
--- pitch and the level stays (freq, gain, headroom). rnd: a function that gives 0..1 (math.random
+-- annad's kit: the fields of a slot, and what the eight are when new
+Schema.annad_slot_fields={"annad_mode","annad_spread","annad_morph","annad_harmonic","annad_attack","annad_decay","annad_fold",
+  "annad_tune","annad_level","annad_sweep"}
+-- bilun's kit, the same way
+Schema.bilun_slot_fields={"bilun_mode","bilun_length","bilun_shape","bilun_sweep","bilun_repeat","bilun_space","bilun_crush","bilun_fault",
+  "bilun_tune","bilun_level","bilun_pan"}
+-- every field a kit's slot has, of either
+Schema.slot_set={}
+for _,id in ipairs(Schema.annad_slot_fields) do
+  Schema.slot_set[id]=true
+end
+for _,id in ipairs(Schema.bilun_slot_fields) do
+  Schema.slot_set[id]=true
+end
+-- mode, length, shape, sweep, repeat, spacing, crush, fault, tune, level, pan
+local BILUN_KIT={
+  {1,  4,0.00,0.0,1,30,0.0,0, 98, 0, 0.0}, -- 0: a dry tick
+  {2, 12,0.00,0.0,1,30,0.0,0,103,-5, 0.3}, -- 1: a high blip
+  {5,220,0.45,0.0,1,30,0.0,0, 31, 0, 0.0}, -- 2: a sub thump
+  {3, 25,0.10,0.0,1,30,0.0,0, 81,-5,-0.3}, -- 3: a noise hat
+  {4, 90,0.45,0.0,1,30,0.2,0, 77,-5, 0.4}, -- 4: a data burst
+  {6,180,0.80,0.3,1,30,0.0,0, 71,-4,-0.4}, -- 5: a ratchet that speeds up
+  {2,120,0.00,0.0,1,30,0.0,0, 81,-9, 0.0}, -- 6: a test tone
+  {3, 60,0.80,0.0,4,12,0.5,0, 62,-5, 0.2}, -- 7: crushed bits, four times
+}
+-- mode, spread, morph, harmonic, attack, decay, fold, tune, level, sweep
+local ANNAD_KIT={
+  {2,0.10,0.00,0.15, 0.0,350,0.20,36, 0,4}, -- 0: a kick
+  {1,0.45,0.10,0.60,-0.7,220,0.30,50, 0,4}, -- 1: a snare
+  {3,0.70,0.60,0.80,-0.3, 60,0.50,84,-6,4}, -- 2: a closed hat
+  {3,0.70,0.60,0.80,-0.3,400,0.50,84,-6,4}, -- 3: an open hat
+  {2,0.20,0.00,0.30, 0.0,400,0.15,43, 0,4}, -- 4: a low tom
+  {2,0.20,0.00,0.30, 0.0,300,0.15,52, 0,4}, -- 5: a high tom
+  {1,0.80,0.70,0.50,-1.0,120,0.60,62, 0,4}, -- 6: a clap
+  {3,0.30,1.00,0.50, 0.0,250,0.30,69,-6,4}, -- 7: a bell
+}
+
+-- a sound at random (from Zyxi) for a kit's slot, an oilcan timbre, or an annad or bilun that is not a
+-- kit: {field=value}, the fields without a slot's number. Not rolled evenly: each row has its own odds,
+-- so that most rolls are of use. What sets the pitch, the level and the place stays (tune, level, pan,
+-- oilcan's freq, gain and headroom), and bilun's fault. rnd: a function that gives 0..1 (math.random
 -- when left out). nil: not for the type
 function Schema.random_sound(t,rnd)
   rnd=rnd or math.random
   local function u() return rnd() end
   local function pick(n) return math.min(n,math.floor(u()*n)+1) end
-  if t~=TYPE_OILCAN then
+  local v
+  if t==TYPE_BILUN then
+    local rep=u()<0.7 and 1 or pick(7)+1
+    v={bilun_mode=pick(6),
+      bilun_length=u()<0.1 and 300*4^u() or 2*150^u(), -- mostly 2-300 ms
+      bilun_shape=u(),
+      bilun_sweep=u()<0.6 and 0 or u()*2-1,
+      bilun_repeat=rep,
+      bilun_space=rep>1 and 8*10^u() or 30,
+      bilun_crush=u()<0.65 and 0 or u()^2*0.9}
+  elseif t==TYPE_ANNAD then
+    v={annad_mode=pick(3),annad_spread=u(),annad_morph=u(),annad_harmonic=u(),
+      annad_attack=u()<0.4 and 0 or u()*2-1,
+      annad_decay=40*40^(u()^1.5), -- 40-1600 ms, mostly short
+      annad_fold=u()^1.5,
+      annad_sweep=pick(4)}
+  elseif t==TYPE_OILCAN then
+    local ratios={0.5,1,1.41,2,2.5,3,3.5,4,5,7}
+    v={sweep_time=0.1*600^u(),
+      sweep_ix=u()<0.3 and (u()*2-1)*0.05 or (u()*2-1)*0.5,
+      atk=u()<0.8 and 0 or u()*0.1,
+      car_rel=math.min(2,0.05*40^u()),
+      mod_rel=5*40^u(),
+      mod_ix=u()^1.5,
+      mod_ratio=u()<0.5 and ratios[pick(#ratios)] or 0.2*60^u(),
+      fb=u()<0.6 and 0 or u()^2*4,
+      fold=u()<0.6 and 0 or u()^2*20,
+      routing=u()}
+  else
     return nil
   end
-  local ratios={0.5,1,1.41,2,2.5,3,3.5,4,5,7}
-  local v={sweep_time=0.1*600^u(),
-    sweep_ix=u()<0.3 and (u()*2-1)*0.05 or (u()*2-1)*0.5,
-    atk=u()<0.8 and 0 or u()*0.1,
-    car_rel=math.min(2,0.05*40^u()),
-    mod_rel=5*40^u(),
-    mod_ix=u()^1.5,
-    mod_ratio=u()<0.5 and ratios[pick(#ratios)] or 0.2*60^u(),
-    fb=u()<0.6 and 0 or u()^2*4,
-    fold=u()<0.6 and 0 or u()^2*20,
-    routing=u()}
   -- each onto its row's steps, within its range
   for id,x in pairs(v) do
-    local f=Schema.oilcan_by_id[id]
-    local step=f.step or 0.01
-    x=math.floor(x/step+0.5)*step
-    v[id]=math.max(f.min,math.min(f.max,x))
+    local f=Schema.fields[id] or Schema.oilcan_by_id[id]
+    if f.min~=nil then
+      local step=f.step or 0.01
+      x=math.floor(x/step+0.5)*step
+      x=math.max(f.min,math.min(f.max,x))
+    end
+    v[id]=x
   end
   return v
+end
+
+-- a kit slot's field: its name without the number, and the number: "annad_decay_3" -> "annad_decay",3
+function Schema.slot_field(name)
+  local base,n=(name or ""):match("^(%a+_%a+)_(%d+)$")
+  if base~=nil and Schema.slot_set[base] then
+    return base,tonumber(n)
+  end
+end
+
+-- true when the instrument (its type, and get for its values) plays as a kit of slots: annad or bilun
+-- with kit on. Its patterns are then digits 0-7, as a drum's and oilcan's are digits
+function Schema.is_kit(t,get)
+  local ty=Schema.types[t]
+  return ty~=nil and ty.kit~=nil and get~=nil and get(ty.kit)==2
 end
 
 -- types, in screen order. Every type starts with volume. knobs are the default knob fields 1-4.
 Schema.types={
   [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","bend","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","mod1","mod2","release"}},
   -- defaults: this type's own defaults where they differ from the field's (pads were always compressed)
-  [TYPE_INFINITEPAD]={name="infinite pad",fields={"volume","swell","filter","attack","release","gate_note","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"swell","filter","attack","release"},defaults={compressible=1}},
+  -- fletta, under the infinite pad's number. swell is the pad's own: kept, and not shown
+  [TYPE_FLETTA]={name="fletta",fields={"volume","fletta_model","fletta_timbre","fletta_color","filter","fletta_res","attack","fletta_decay","fletta_sustain","release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger","swell"},knobs={"fletta_timbre","fletta_color","filter","fletta_decay"},defaults={compressible=1}},
   [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","send_reverb","send_delay","send_flanger"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
   -- mono out of the box (mono release); mono release 0 lets notes overlap, so chords play
   [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
   [TYPE_TROM]={name="trom",fields={"volume","trom_mode","trom_sweep","trom_sweep_dir","trom_sweep_speed","trom_decay","trom_width","trom_lfo","trom_lfo_speed","trom_lfo_shape","trom_sh","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"trom_sweep","trom_sweep_speed","trom_decay","trom_width"},defaults={monophonic_release=10}},
   [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay","send_flanger"},knobs={"oil_release","decimate","filter","pan"}},
   [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","mel_mode","mel_position","mel_cycle","grain_size","grain_density","grain_spray","grain_pitch","source_note","djfilter","drive","attack","release","monophonic_release","gate_note","gate","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","attack","release"}},
-  [TYPE_MXSAMPLES]={name="mx.samples",fields={"volume","mx_sample","attack","release","gate_note","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"attack","release","pan","send_reverb"}},
+  -- annad, under mx.samples' number. Its last four fields are mx.samples' own, kept and not shown
+  -- a new hit cuts the one before it of the same slot (mono release)
+  [TYPE_ANNAD]={name="annad",slots=true,kit="annad_kit",slot_fields=Schema.annad_slot_fields,fields={"volume","annad_kit","annad_mode","annad_sweep","annad_spread","annad_morph","annad_harmonic","annad_attack","annad_decay","annad_fold","filter","annad_res","glide","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger","mx_sample","attack","release","gate_note"},knobs={"annad_decay","annad_harmonic","annad_fold","annad_morph"},defaults={monophonic_release=10}},
+  [TYPE_HRINGIR]={name="hringir",fields={"volume","hring_model","hring_structure","hring_brightness","hring_damping","hring_position","hring_spread","hring_poly","glide","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"hring_structure","hring_brightness","hring_damping","hring_position"},defaults={compressible=1}},
+  [TYPE_BILUN]={name="bilun",slots=true,kit="bilun_kit",slot_fields=Schema.bilun_slot_fields,fields={"volume","bilun_kit","bilun_mode","bilun_length","bilun_shape","bilun_sweep","bilun_repeat","bilun_space","bilun_crush","bilun_fault","monophonic_release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"bilun_shape","bilun_sweep","bilun_crush","bilun_fault"},defaults={monophonic_release=5}},
   [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","djfilter","decimate","drive","compression","attack","release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","djfilter"}},
   [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
   -- audio (midi_audio, right under the type) off: a plain MIDI instrument, its input's fields are hidden (Schema.unused)
@@ -247,7 +391,18 @@ Schema.types={
   [TYPE_THRIR]={name="thrir",fields={"volume","thrir_wave","filter","thrir_res","thrir_keyfollow","thrir_envmod","thrir_decay","thrir_accent","thrir_slide","thrir_slidetime","drive","gate_note","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","thrir_res","thrir_envmod","thrir_decay"},defaults={filter=48}},
 }
 -- the order the Instrument screen cycles through: synths, then samples and percussion, then external
-Schema.type_order={TYPE_MXSYNTHS,TYPE_EINRADDA,TYPE_THRIR,TYPE_ZASSERSBY,TYPE_INFINITEPAD,TYPE_MXSAMPLES,TYPE_OILCAN,TYPE_TROM,TYPE_DRUM,TYPE_MELODIC,TYPE_CLIP,TYPE_MIDI,TYPE_CROW}
+for slot,row in ipairs(ANNAD_KIT) do
+  for k,id in ipairs(Schema.annad_slot_fields) do
+    Schema.types[TYPE_ANNAD].defaults[id.."_"..slot]=row[k]
+  end
+end
+Schema.types[TYPE_BILUN].defaults=Schema.types[TYPE_BILUN].defaults or {}
+for slot,row in ipairs(BILUN_KIT) do
+  for k,id in ipairs(Schema.bilun_slot_fields) do
+    Schema.types[TYPE_BILUN].defaults[id.."_"..slot]=row[k]
+  end
+end
+Schema.type_order={TYPE_MXSYNTHS,TYPE_EINRADDA,TYPE_THRIR,TYPE_ZASSERSBY,TYPE_FLETTA,TYPE_HRINGIR,TYPE_ANNAD,TYPE_BILUN,TYPE_OILCAN,TYPE_TROM,TYPE_DRUM,TYPE_MELODIC,TYPE_CLIP,TYPE_MIDI,TYPE_CROW}
 
 -- the sample kind of a type: how its sample screen works (drum: slices, melodic: 4 markers and a
 -- back-and-forth loop, clip: a loop's start and end), nil for types without a sample
@@ -313,6 +468,11 @@ function Schema.label_for(t,get,field)
       return names[m]
     end
   end
+  -- a slot's field, where it stands alone (a knob's row): "decay 3"
+  local base,slot=Schema.slot_field(field)
+  if base~=nil and f~=nil then
+    return f.label.." "..slot
+  end
   return f~=nil and f.label or field
 end
 
@@ -322,9 +482,36 @@ end
 local CROW_JF_USES={volume=true,crow_type=true}
 -- midi: the fields of its external input, unused while audio is off
 MIDI_AUDIO_FIELDS={djfilter=true,drive=true,pan=true,compressing=true,compressible=true,send_reverb=true,send_delay=true,send_flanger=true}
+-- annad: mx.samples' fields, kept for projects from before; fletta: the infinite pad's
+local ANNAD_KEPT={mx_sample=true,attack=true,release=true,gate_note=true}
+local FLETTA_KEPT={swell=true}
+-- annad as a kit: these are each slot's own, or (filter, resonance, glide) not there for a kit
+local ANNAD_SLOTTED={filter=true,annad_res=true,glide=true,annad_sweep=true,annad_mode=true,annad_spread=true,annad_morph=true,annad_harmonic=true,annad_attack=true,annad_decay=true,annad_fold=true}
 function Schema.unused(t,get,field)
   if t==TYPE_CROW and get~=nil and get("crow_type")==CROW_JF then
     return not CROW_JF_USES[field]
+  end
+  if t==TYPE_ANNAD then
+    local kit=get~=nil and get("annad_kit")==2
+    local base,slot=Schema.slot_field(field)
+    if base~=nil then
+      return not kit or (base=="annad_sweep" and get("annad_mode_"..slot)~=2) -- the sweep is liquid's
+    end
+    if field=="annad_sweep" and get~=nil and get("annad_mode")~=2 then
+      return true
+    end
+    return ANNAD_KEPT[field]==true or (kit and ANNAD_SLOTTED[field]==true)
+  end
+  if t==TYPE_BILUN then
+    -- as a kit the sound's rows are each slot's own; not as a kit there are no slots
+    local kit=get~=nil and get("bilun_kit")==2
+    if Schema.slot_field(field)~=nil then
+      return not kit
+    end
+    return kit and Schema.slot_set[field]==true
+  end
+  if t==TYPE_FLETTA then
+    return FLETTA_KEPT[field]==true
   end
   if t==TYPE_MIDI then
     -- a cc row's value while the row is off
@@ -384,6 +571,9 @@ function Schema.field(name)
   end
   local base=name:match("^(.-)_%d+$")
   if base~=nil then
+    if Schema.slot_set[base] then
+      return Schema.fields[base]
+    end
     return Schema.oilcan_by_id[base]
   end
 end
@@ -479,6 +669,13 @@ function Schema.field_names(t)
       end
     end
   end
+  if ty.slots then
+    for j=1,ANNAD_SLOTS do
+      for _,id in ipairs(ty.slot_fields) do
+        table.insert(names,id.."_"..j)
+      end
+    end
+  end
   return names
 end
 
@@ -528,7 +725,10 @@ Schema.shortcodes={
     [TYPE_DRUM]=decimate,
     [TYPE_OILCAN]=decimate,
     [TYPE_CLIP]=decimate,
-    [TYPE_INFINITEPAD]=function(x) return {{"swell",util.clamp(x,0,200)/100}} end,
+    [TYPE_FLETTA]=function(x) return {{"fletta_timbre",util.clamp(x,0,100)/100}} end,
+    [TYPE_HRINGIR]=function(x) return {{"hring_structure",util.clamp(x,0,100)/100}} end,
+    [TYPE_ANNAD]=function(x) return {{"annad_harmonic",util.clamp(x,0,100)/100}} end,
+    [TYPE_BILUN]=function(x) return {{"bilun_shape",util.clamp(x,0,100)/100}} end,
     [TYPE_MXSYNTHS]=function(x)
       x=util.clamp(x,0,400)
       local i=math.floor((x-1)/100)+1
@@ -545,15 +745,25 @@ Schema.shortcodes={
     default=function(x) return {{"filter",x+30},{"djfilter",util.clamp(x,-100,100)}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"fm_low",util.clamp(x,0,100)/100}} end,
     [TYPE_TROM]=function(x) return {{"trom_width",util.clamp(x,0,100)/100}} end,
+    [TYPE_FLETTA]=function(x) return {{"fletta_color",util.clamp(x,0,100)/100}} end,
+    [TYPE_HRINGIR]=function(x) return {{"hring_brightness",util.clamp(x,0,100)/100}} end,
+    [TYPE_ANNAD]=function(x) return {{"annad_morph",util.clamp(x,0,100)/100}} end,
+    [TYPE_BILUN]=function(x) return {{"bilun_sweep",util.clamp(x,-100,100)/100}} end,
   },
   h={default=function(x) return {{"gate",x},{"gate_note",x}} end},
   k={
     default=function(x) return {{"attack",x}} end,
     [TYPE_ZASSERSBY]=function(x) return {{"fm_high",util.clamp(x,0,100)/100}} end,
+    [TYPE_HRINGIR]=function(x) return {{"hring_position",util.clamp(x,0,100)/100}} end,
+    [TYPE_ANNAD]=function(x) return {{"annad_attack",util.clamp(x,-100,100)/100}} end,
+    [TYPE_BILUN]=function(x) return {{"bilun_repeat",util.clamp(math.floor(x),1,16)}} end,
   },
   l={
     default=function(x) return {{"release",x},{"oil_release",util.clamp(x,0,500)/100}} end,
     [TYPE_TROM]=function(x) return {{"trom_decay",util.clamp(x,6,2500)}} end,
+    [TYPE_HRINGIR]=function(x) return {{"hring_damping",util.clamp(x,0,100)/100}} end,
+    [TYPE_ANNAD]=function(x) return {{"annad_decay",util.clamp(x,10,4000)}} end,
+    [TYPE_BILUN]=function(x) return {{"bilun_length",util.clamp(x,1,2000)}} end,
   },
   w={default=function(x) return {{"pan",x/100}} end},
   u={default=function(x) return {{"rate",x/100}} end},
@@ -566,11 +776,18 @@ Schema.shortcodes={
     [TYPE_ZASSERSBY]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_EINRADDA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
     [TYPE_TROM]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [TYPE_FLETTA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [TYPE_HRINGIR]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [TYPE_ANNAD]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
   },
   -- M: trom's mode, 1-6 = A-F; thrir: M<slide>!<accent>, each on above 0 (M1!1, M1 = M1!0, M!1).
   -- (":" as the divider, as it was written before, is still read)
   M={
     [TYPE_TROM]=function(x) return {{"trom_mode",util.clamp(math.floor(x),1,6)}} end,
+    [TYPE_FLETTA]=function(x) return {{"fletta_model",util.clamp(math.floor(tonumber(x) or 1),1,32)}} end,
+    [TYPE_HRINGIR]=function(x) return {{"hring_model",util.clamp(math.floor(tonumber(x) or 1),1,6)}} end,
+    [TYPE_ANNAD]=function(x) return {{"annad_mode",util.clamp(math.floor(tonumber(x) or 1),1,3)}} end,
+    [TYPE_BILUN]=function(x) return {{"bilun_mode",util.clamp(math.floor(tonumber(x) or 1),1,6)}} end,
     [TYPE_THRIR]=function(x)
       local slide,accent=x,0
       if type(x)~="number" then
@@ -587,7 +804,24 @@ Schema.shortcodes={
 -- Keep in step with Schema.shortcodes above. label replaces the field's label, note adds a line under it.
 Schema.shortcode_hints={
   ["j.decimate"]={range="0-100"},
-  ["j.swell"]={range="0-200"},
+  ["j.fletta_timbre"]={range="0-100"},
+  ["j.hring_structure"]={range="0-100"},
+  ["j.annad_harmonic"]={range="0-100"},
+  ["j.bilun_shape"]={range="0-100"},
+  ["i.fletta_color"]={range="0-100"},
+  ["i.hring_brightness"]={range="0-100"},
+  ["i.annad_morph"]={range="0-100",note="0 sine, 33 triangle, 67 saw, 100 square"},
+  ["i.bilun_sweep"]={range="-100..100",note="below 0 the pitch falls, above it rises"},
+  ["k.hring_position"]={range="0-100"},
+  ["k.annad_attack"]={range="-100..100",note="below 0 noise, 0 a click, above slow"},
+  ["k.bilun_repeat"]={range="1-16"},
+  ["l.hring_damping"]={range="0-100"},
+  ["l.annad_decay"]={range="10-4000 ms"},
+  ["l.bilun_length"]={range="1-2000 ms"},
+  ["M.fletta_model"]={range="1-32"},
+  ["M.hring_model"]={range="1-6"},
+  ["M.annad_mode"]={range="1-3",note="skin, liquid, metal"},
+  ["M.bilun_mode"]={range="1-6",note="click, beep, noise, data, zap, buzz"},
   ["j.wavefold"]={range="0-300"},
   ["j.ein_res"]={range="0-100"},
   ["j.mel_position"]={range="0-100",note="wavetable, granular"},

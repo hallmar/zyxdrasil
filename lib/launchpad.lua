@@ -258,6 +258,8 @@ local function hex_type(t)
     return true,15
   elseif ty==TYPE_OILCAN then
     return true,6
+  elseif tracks[t]:live_kit() then
+    return true,ANNAD_SLOTS-1
   end
   return false
 end

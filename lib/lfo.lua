@@ -55,8 +55,22 @@ Lfo.targets={
     filter=note("lpf"),mod1=lin("mod1"),mod2=lin("mod2"),mod3=lin("mod3"),mod4=lin("mod4"),
     db_sub=db("sub"),attack=ms("attack"),release=ms("release"),glide=ms("glide"),bend=lin("bend"),
   },
-  [TYPE_INFINITEPAD]=common{
-    filter=note("lpf"),swell=lin("swell"),attack=ms("attack"),release=ms("release"),
+  -- fletta and hringir are stand-ins for now (track.lua); fletta is on einradda's voice
+  [TYPE_FLETTA]=common{
+    filter=lin("cutoff"),fletta_res=lin("res"),fletta_timbre=lin("pulse"),fletta_color=lin("sub"),bend=lin("bend"),
+    attack=ms("attack"),fletta_decay=ms("decay"),release=ms("release"),glide=ms("glide"),
+  },
+  [TYPE_HRINGIR]=common{
+    hring_structure=lin("structure"),hring_brightness=lin("brightness"),hring_damping=lin("damping"),
+    hring_position=lin("position"),bend=lin("bend"),
+  },
+  -- annad and bilun: these of one that is not a kit (a kit's slots are not LFO targets)
+  [TYPE_ANNAD]=common{
+    annad_morph=lin("morph"),annad_fold=lin("fold"),annad_harmonic=lin("harm"),annad_spread=lin("spread"),
+    filter=lin("cutoff"),annad_res=lin("res"),bend=lin("bend"),annad_decay=ms("decay"),
+  },
+  [TYPE_BILUN]=common{
+    bilun_shape=lin("shape"),bilun_sweep=lin("sweep"),bilun_crush=lin("crush"),bilun_length=ms("length"),bilun_space=ms("space"),
   },
   [TYPE_ZASSERSBY]=common{
     wavefold=lin("waveFolds"),fm_low=lin("fm1Amount"),fm_high=lin("fm2Amount"),
@@ -91,9 +105,6 @@ Lfo.targets={
   [TYPE_DRUM]=common{
     djfilter=lin("filter",0.01),drive=lin("drive"),compression=lin("compression"),decimate=lin("decimate"),
     rate={arg="rate",conv=0,mul=drum_rate_mul},attack=ms("attack"),release=ms("release"),
-  },
-  [TYPE_MXSAMPLES]=common{
-    attack=ms("attack"),release=ms("release"),
   },
   -- clip: attack is read when the loop starts
   [TYPE_CLIP]=common{
