@@ -708,11 +708,12 @@ function Recorder:redraw(inst)
   screen.fill()
   screen.level(look.bar_text)
   screen.move(1,6)
-  screen.text("REC I"..instrument_.hex(self.inst_id or inst.id)..((inst.name or "")~="" and " "..inst.name or ""))
-  screen.move(127,6)
   local status={setup="ready",armed="waiting",counting="count-in",recording="recording",stopping="stopping",
     trim="trim",saving="saving",loading="reading",reading="reading"}
-  screen.text_right(self.playing and "playing" or status[self.state])
+  local state=self.playing and "playing" or status[self.state]
+  screen.text(look.left(1,"REC I"..instrument_.hex(self.inst_id or inst.id)..((inst.name or "")~="" and " "..inst.name or ""),state))
+  screen.move(127,6)
+  screen.text_right(state)
 
   if self.state=="setup" then
     local values={source=Recorder.SOURCES[self.source],track=tostring(self.track),
@@ -734,7 +735,7 @@ function Recorder:redraw(inst)
       screen.move(4,y)
       screen.text(r[1])
       screen.move(127,y)
-      screen.text_right(r[2])
+      screen.text_right(look.value(4,r[1],r[2]))
     end
     self:draw_meters(track_row and 40 or 36)
     screen.level(look.text)

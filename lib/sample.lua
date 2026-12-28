@@ -1047,7 +1047,7 @@ function Sample:draw_menu()
     if r.value~=nil then
       screen.level(selected and look.selected or look.label)
       screen.move(127,y)
-      screen.text_right(r.value())
+      screen.text_right(look.value(left+4,r.label,r.value()))
     end
   end
 end

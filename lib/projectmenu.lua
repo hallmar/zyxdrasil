@@ -47,9 +47,9 @@ local ROWS={
   {param="midi_feedback",label="MIDI feedback"},
   {param="midi_program_base",label="MIDI programs from"},
   -- a Launchpad Pro (lib/launchpad.lua): this norns', not saved with the project
-  {param="launchpad_velocity",label="launchpad notes: velocity"},
-  {param="launchpad_throw_velocity",label="launchpad throws: velocity"},
-  {param="launchpad_dj",label="launchpad dj filter"},
+  {param="launchpad_velocity",label="LP note velocity"},
+  {param="launchpad_throw_velocity",label="LP throw velocity"},
+  {param="launchpad_dj",label="LP dj filter"},
   {param="launchpad_port",label="launchpad port"},
 }
 projectmenu.ROWS=ROWS
@@ -505,7 +505,7 @@ local function draw_row(i,y,label,value,selected,dim)
   screen.text(label)
   if value~=nil then
     screen.move(127,y)
-    screen.text_right(value)
+    screen.text_right(look.value(4,label,value))
   end
 end
 

@@ -177,7 +177,7 @@ function Mixer:select(d)
   self:select_strip(order[util.clamp(idx+d,1,#order)])
 end
 
--- the help page (hold CTRL+H): this screen's keys
+-- the help page (CTRL+H): this screen's keys
 function Mixer:help_rows()
   return help_.mixer_rows(),"HELP mixer"
 end

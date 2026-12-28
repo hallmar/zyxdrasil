@@ -1,4 +1,5 @@
--- the help page: shown only while CTRL+H is held, on the screens that have one (help_rows).
+-- the help page: CTRL+H opens it and it stays, on the screens that have one (help_rows); CTRL+H
+-- again or ESC closes it, and a key that goes to a screen (CTRL+K, P, I, J, L, U) closes it and goes there.
 -- Pattern screen: the shortcodes for the pattern's instrument (from schema.shortcodes, so it follows
 -- the code) and a short summary of the pattern syntax. Project and Mixer: their key combinations.
 -- Keep the key lists in step with the keyboard code of those screens and of zyxdrasil.lua.
@@ -11,7 +12,6 @@ function Help:new(o)
   setmetatable(o,self)
   self.__index=self
   o.on=false
-  o.h_down=false -- H is still down after opening: its repeats and release must not reach the editor
   o.top=1
   o.rows={}
   return o
@@ -51,11 +51,13 @@ local function everywhere_keys(rows)
   item(rows,"ALT+SHIFT+1-8","reverb throw")
   item(rows,"ALT+SHIFT+Q-I","delay throw")
   note(rows,"track 1-8, while held")
-  item(rows,"CTRL+SHIFT+M","MIDI learn, on a")
-  note(rows,"row of FX, audio in/out,")
-  note(rows,"track, a mixer strip, an")
-  note(rows,"instrument's knob row")
-  item(rows,"CTRL+H","this help (hold)")
+  item(rows,"CTRL+SHIFT+M","MIDI learn")
+  note(rows,"on a row of FX, audio in or")
+  note(rows,"out, track, a mixer strip,")
+  note(rows,"an instrument's knob row")
+  item(rows,"CTRL+H","this help; again: close")
+  note(rows,"UP DOWN scroll, ESC closes;")
+  note(rows,"a screen's key goes there")
 end
 
 local function global_keys(rows)
@@ -109,7 +111,9 @@ function Help.pattern_rows(inst)
         local f=schema.field(field)
         item(rows,letter,hint.label or (f~=nil and f.label or field),hint.range)
         if hint.note~=nil then
-          note(rows,hint.note)
+          for line in hint.note:gmatch("[^\n]+") do -- a hint wider than the screen is written as lines
+            note(rows,line)
+          end
         end
         any=true
       end
@@ -185,7 +189,7 @@ function Help.pattern_rows(inst)
   item(rows,'"',"the note before, again")
   note(rows,'c4 c5 " . plays c4 c5 c5')
   item(rows,"c x3 v-6","codes after a note")
-  item(rows,"q50!2","chance, every 2nd round")
+  item(rows,"q50!2","chance, each 2nd time")
   note(rows,"the 1st round first; !2-!255")
   item(rows,"p48","pulses per line")
   note(rows,"m96 h48 q24 s12 e6, p2*q")
@@ -200,21 +204,21 @@ function Help.pattern_rows(inst)
   item(rows,"CTRL+Y","redo")
   note(rows,"replaces the text: CTRL+Z")
   item(rows,"SHIFT+UP DOWN","mark lines")
-  note(rows,"ESC, typing: drops the marks")
+  note(rows,"ESC, typing: no marks")
   item(rows,"CTRL+C","copy the line")
   item(rows,"CTRL+X","cut the line")
   item(rows,"CTRL+V","paste above")
   item(rows,"CTRL+D","duplicate the line")
   item(rows,"ALT+UP DOWN","move the line")
-  note(rows,"these, octave and semitone:")
+  note(rows,"these, octave, semitone:")
   note(rows,"the marked lines, if any")
   item(rows,"CTRL+B","rewrite the line")
   note(rows,"invert, reverse, rotate,")
-  note(rows,"shuffle, strip codes, mirror,")
+  note(rows,"shuffle, strip codes, mirror")
   note(rows,"octave fold and scatter,")
   note(rows,"chords and arp to notes,")
-  note(rows,"euclid, to scale, ramp a code")
-  note(rows,"ENTER: the line or the marks")
+  note(rows,"euclid, to scale, ramp code")
+  note(rows,"ENTER: the line or marks")
   note(rows,"SHIFT+ENTER: every line")
   note(rows,"L/R: a setting  ESC: close")
   note(rows,"E2 E3 K3 K2 do the same")
@@ -224,8 +228,8 @@ function Help.pattern_rows(inst)
   note(rows,"replaces the whole text")
   item(rows,"CTRL+Q","clear the text")
   item(rows,"CTRL+UP DOWN","line octave")
-  item(rows,"CTRL+SHIFT+UP","line semitone up")
-  item(rows,"CTRL+SHIFT+DOWN","semitone down")
+  item(rows,"CTRL+SHIFT+UP","semitone up")
+  item(rows,"CTRL+SHIFT+DOWN","and down")
   note(rows,"drum, oilcan: digit +-1")
   item(rows,"HOME END","line start, end")
   item(rows,"PAGE UP DOWN","4 rows")
@@ -269,13 +273,14 @@ function Help.project_rows()
   note(rows,"the rest moves up")
   item(rows,"ALT+UP DOWN","move the row")
   item(rows,"CTRL+D","duplicate the row")
-  note(rows,"right below, over what's there")
-  item(rows,"CTRL+SHIFT+D","as new patterns")
-  note(rows,"these four: the selected rows")
+  note(rows,"right below, over what's")
+  note(rows,"there")
+  item(rows,"CTRL+SHIFT+D","as new ptns")
+  note(rows,"these four: selected rows")
   note(rows,"too. Names, what plays and")
   note(rows,"jump rows go along")
-  item(rows,"HOME END","first, last filled row")
-  item(rows,"CTRL+HOME","the row that plays")
+  item(rows,"HOME END","first, last filled")
+  item(rows,"CTRL+HOME","the playing row")
   item(rows,"PAGE UP DOWN","6 rows")
   item(rows,"CTRL+F","where the pattern is")
   item(rows,"CTRL+LEFT","previous pattern")
@@ -296,8 +301,8 @@ function Help.project_rows()
   note(rows,"4 characters, shown right")
   note(rows,"ENTER or ESC: done")
   item(rows,"CTRL+SHIFT+N","name the track")
-  note(rows,"3 characters, for its number")
-  note(rows,"lap timer (CTRL+U): top right,")
+  note(rows,"3 letters, for its number")
+  note(rows,"lap timer (CTRL+U): top right")
   note(rows,"the time since a named row")
   note(rows,"started; stop all: zero")
   item(rows,"SPACE","mark slot")
@@ -364,13 +369,16 @@ function Help.project_rows()
   item(rows,"Shift+pad","mark; Click: go")
   item(rows,"Undo","take back launches")
   item(rows,"Quantise","launch quantize")
-  item(rows,"Double+pad","beat repeat (rows 1-6)")
-  item(rows,"Sends+pad","row 1 delay, 2 reverb")
+  item(rows,"Double+pad","beat repeat")
+  note(rows,"rows 1-6: repeat 1-6")
+  item(rows,"Sends+pad","throws, punches")
+  note(rows,"row 1 delay, 2 reverb")
   note(rows,"throw; rows 3-6 punch")
   note(rows,"knobs 1-4; harder: more")
   item(rows,"Arm+pad","retrig hold (drums)")
   item(rows,"Track+pad","pick the track")
-  item(rows,"Mute/Solo+pad","mute, solo the track")
+  item(rows,"Mute+pad","mute the track")
+  item(rows,"Solo+pad","solo the track")
   item(rows,"Stop+pad","stop the track")
   item(rows,"Shift+Stop","stop every track")
   item(rows,"Note","play the track's notes")
@@ -430,7 +438,7 @@ function Help.project_menu_rows()
   note(rows,"tracks 1-8 in one row")
   item(rows,"new project","ENTER twice")
   note(rows,"empty, settings kept")
-  item(rows,"template","ENTER: pick a project")
+  item(rows,"template","ENTER: pick one")
   note(rows,"new project is then a copy")
   note(rows,"of it, with no name")
   note(rows,"BACKSPACE: none")
@@ -440,7 +448,7 @@ function Help.project_menu_rows()
   note(rows,"library; no name: named")
   note(rows,"<project>-NN")
   item(rows,"recover","ENTER twice: the")
-  note(rows,"unsaved work autosave kept")
+  note(rows,"work that autosave kept")
   item(rows,"autosave","a recovery copy")
   note(rows,"while stopped, every 30 s")
   note(rows,"at most; never while it")
@@ -465,7 +473,7 @@ function Help.project_menu_rows()
   item(rows,"launch quantize","")
   note(rows,"when queued ones start")
   item(rows,"swing","off, 16th or 8th")
-  item(rows,"lap timer","on the project screen")
+  item(rows,"lap timer","on project screen")
   note(rows,"its value here: the total")
   note(rows,"the 2nd of each pair late")
   note(rows,"all saved with the project")
@@ -496,9 +504,9 @@ function Help.project_menu_rows()
   note(rows,"projects (load, merge)")
   note(rows,"found: save to keep them")
   heading(rows,"launchpad")
-  note(rows,"notes: velocity - a harder")
+  note(rows,"LP note velocity - a harder")
   note(rows,"hit is louder, or not")
-  note(rows,"throws: velocity - a harder")
+  note(rows,"LP throw velocity - harder")
   note(rows,"hit throws, punches more")
   note(rows,"dj filter - its column on")
   note(rows,"the User page: both, the")
@@ -532,8 +540,8 @@ function Help.mixer_rows()
   item(rows,"E2","select strip")
   item(rows,"E3","change value")
   note(rows,"in, out: -60..+6 dB")
-  item(rows,"CTRL+SHIFT+M","MIDI learn: move")
-  note(rows,"a controller for the strip")
+  item(rows,"CTRL+SHIFT+M","MIDI learn")
+  note(rows,"move a controller: the strip")
   note(rows,"shown; again: off")
   item(rows,"ENTER","on in / out:")
   note(rows,"audio in / out settings")
@@ -555,8 +563,8 @@ local function setting_keys(rows)
   item(rows,"BACKSPACE","back to default")
   item(rows,"CTRL+Z","undo a row's change")
   item(rows,"CTRL+Y","redo (CTRL+SHIFT+Z)")
-  item(rows,"CTRL+SHIFT+M","MIDI learn: move")
-  note(rows,"a controller; again: off")
+  item(rows,"CTRL+SHIFT+M","MIDI learn")
+  note(rows,"move a control; again: off")
   item(rows,"ENTER ESC","back to mixer")
   item(rows,"CTRL+L","back to mixer")
   item(rows,"E2","select setting")
@@ -633,8 +641,8 @@ function Help.fx_rows()
   item(rows,"BACKSPACE","back to default")
   item(rows,"CTRL+Z","undo a row's change")
   item(rows,"CTRL+Y","redo (CTRL+SHIFT+Z)")
-  item(rows,"CTRL+SHIFT+M","MIDI learn: move")
-  note(rows,"a controller; again: off")
+  item(rows,"CTRL+SHIFT+M","MIDI learn")
+  note(rows,"move a control; again: off")
   item(rows,"CTRL+K","back to project")
   item(rows,"E2","select setting")
   item(rows,"E3","change it")
@@ -664,8 +672,8 @@ function Help.fx_rows()
   item(rows,"type","tape, or pitch: each")
   note(rows,"repeat moved once more by")
   note(rows,"'repeat pitch'")
-  item(rows,"wow and flutter","pitch wavers")
-  item(rows,"saturation","holds repeats down")
+  item(rows,"wow and flutter","wavers")
+  item(rows,"saturation","tames repeats")
   item(rows,"repeat tone","lower: each one")
   note(rows,"darker")
   heading(rows,"flanger")
@@ -698,9 +706,9 @@ function Help.instrument_rows(inst)
   note(rows,"or keypad + -")
   item(rows,"CTRL+LEFT","prev instrument")
   item(rows,"CTRL+RIGHT","next instrument")
-  item(rows,"CTRL+SHIFT+L/R","new instrument")
-  note(rows,"RIGHT: lowest free, then the")
-  note(rows,"next free up; LEFT: next down")
+  item(rows,"CTRL+SHIFT+L/R","a new one")
+  note(rows,"RIGHT: lowest free, then")
+  note(rows,"next free up; LEFT: down")
   item(rows,"ENTER","assign to pattern")
   item(rows,"library","top row: save, load")
   note(rows,"LEFT RIGHT pick, ENTER")
@@ -709,8 +717,8 @@ function Help.instrument_rows(inst)
   item(rows,"CTRL+SHIFT+C","clone")
   note(rows,"to the next free number")
   item(rows,"CTRL+ALT+C","copy all of it")
-  item(rows,"CTRL+ALT+V","paste over this one")
-  note(rows,"kept from project to project")
+  item(rows,"CTRL+ALT+V","paste over this")
+  note(rows,"kept between projects")
   item(rows,"CTRL+Z","undo")
   item(rows,"CTRL+Y","redo (CTRL+SHIFT+Z)")
   note(rows,"here and on the LFO page")
@@ -777,14 +785,14 @@ function Help.instrument_rows(inst)
     note(rows,"value: sent as it changes;")
     note(rows,"a knob or an LFO moves it")
     note(rows,"bend: 64 is none")
-    item(rows,"timing","its MIDI this much later")
+    item(rows,"timing","its MIDI comes later")
   end
   if lfo_.has_lfos(inst~=nil and inst.type or -1) then
     item(rows,"CTRL+I","LFO page")
     note(rows,"~ after a label: an LFO")
     note(rows,"moves that field")
   end
-  item(rows,"CTRL+F","its patterns, their slots")
+  item(rows,"CTRL+F","its patterns, slots")
   note(rows,"spread: each note has its")
   note(rows,"own place left or right of")
   note(rows,"the pan (order: in turn or")
@@ -794,7 +802,7 @@ function Help.instrument_rows(inst)
   note(rows,"knob 1-4, punch: where the")
   note(rows,"field jumps while the knob")
   note(rows,"is punched (grid: THROW +")
-  note(rows,"rows 3-6; PARAMS: punch 1-4)")
+  note(rows,"rows 3-6; PARAMS: punch)")
   item(rows,"CTRL+M","mute track")
   item(rows,"E2","select row")
   item(rows,"E3","change value")
@@ -833,8 +841,8 @@ function Help.lfo_rows()
   item(rows,"once","once, then rests")
   note(rows,"restarts: transport start")
   heading(rows,"envelopes")
-  note(rows,"shape, past the LFO shapes:")
-  item(rows,"AD AHD ADSR","restart each note")
+  note(rows,"shape, past LFO shapes:")
+  item(rows,"AD AHD ADSR","once a note")
   note(rows,"times in ms, sustain in %")
   note(rows,"ADSR lets go at note end")
   note(rows,"amount below 0: down")
@@ -925,7 +933,7 @@ function Help.sample_rows(kind)
     item(rows,"e","end")
     heading(rows,"mode (instrument)")
     note(rows,"wavetable: the file is a row")
-    note(rows,"of cycles, position picks one")
+    note(rows,"of cycles, position picks")
     note(rows,"marks on top: the cycles")
     note(rows,"granular: grains around the")
     note(rows,"position, from start to end")
@@ -965,7 +973,7 @@ function Help.record_rows()
   note(rows,"stops like queued patterns")
   note(rows,"ENTER twice: stop now")
   item(rows,"now","right away")
-  item(rows,"pattern end","where the track's")
+  item(rows,"pattern end","where its")
   note(rows,"pattern starts again: the")
   note(rows,"recorded or selected track")
   heading(rows,"trim")
@@ -998,7 +1006,7 @@ function Help.files_rows()
   item(rows,"M","mark / unmark a file")
   item(rows,"CTRL+A","mark all here")
   item(rows,"ESC","no marks")
-  item(rows,"hold ENTER","2+ marked: one file")
+  item(rows,"hold ENTER","marked: one file")
   note(rows,"of them, in the order")
   note(rows,"marked, then loaded")
   note(rows,"drum: each is a slice")
@@ -1055,41 +1063,48 @@ function Help:open(rows,title)
   self.title=title or "HELP"
   self.top=1
   self.on=true
-  self.h_down=true
 end
 
 function Help:close()
   self.on=false
 end
 
--- changing screens: forget the held H too
+-- changing screens: the page goes
 function Help:reset()
   self.on=false
-  self.h_down=false
 end
 
 function Help:scroll(d)
   self.top=util.clamp(self.top+d,1,math.max(1,#self.rows-VISIBLE_ROWS+1))
 end
 
--- keys while the page is up or H is still down. Returns true if the key was used here.
+-- the keys that go to a screen: with the page up they close it and do what they always do
+local PAGE_KEYS={["CTRL+K"]=true,["CTRL+P"]=true,["CTRL+I"]=true,["CTRL+J"]=true,["CTRL+L"]=true,["CTRL+U"]=true}
+local SCROLL={UP=-1,DOWN=1,["CTRL+UP"]=-1,["CTRL+DOWN"]=1,PAGEUP=-VISIBLE_ROWS,PAGEDOWN=VISIBLE_ROWS}
+
+-- keys while the page is up (it stays until CTRL+H again, ESC or a screen's key). Returns true if
+-- the key was used here: nothing else reaches the screen under the page.
 function Help:keyboard(k,v)
-  local is_h=k=="H" or k:sub(-2)=="+H"
-  if is_h and v==0 then
-    self.h_down=false
-    self:close()
-    return true
-  end
-  if is_h and self.h_down then
-    return true -- key repeat of the H that opened the page
-  end
   if not self.on then
     return false
   end
-  if v>0 and (k=="CTRL+UP" or k=="CTRL+DOWN") then
-    self:scroll(k=="CTRL+UP" and -1 or 1)
+  if PAGE_KEYS[k] then
+    if v==1 then
+      self:close()
+      return false -- on to the screen it names
+    end
+    return true
   end
-  return true -- nothing reaches the screen while the page is up
+  if v==1 and (k=="CTRL+H" or k=="ESC") then
+    self:close()
+  elseif v>0 and SCROLL[k]~=nil then
+    self:scroll(SCROLL[k])
+  elseif v>0 and k=="HOME" then
+    self.top=1
+  elseif v>0 and k=="END" then
+    self:scroll(#self.rows)
+  end
+  return true
 end
 
 function Help:redraw()
@@ -1103,7 +1118,7 @@ function Help:redraw()
   screen.move(1,6)
   screen.text(self.title or "HELP")
   screen.move(127,6)
-  screen.text_right("E2 scroll")
+  screen.text_right("CTRL+H closes")
 
   for i=self.top,math.min(#self.rows,self.top+VISIBLE_ROWS-1) do
     local r=self.rows[i]

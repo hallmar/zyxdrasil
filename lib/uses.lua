@@ -162,8 +162,9 @@ function uses:redraw()
     else
       -- the pattern, its row and the row's name, its track; "plays" while that slot plays
       local name=row_names[it.row]
-      screen.text("P"..hex(it.pattern).."  "..hex(it.row)..(name~=nil and (" "..name) or "").."  "..project_.track_label(it.track))
       local t=tracks[it.track]
+      local state=(params:get("play")==1 and t.CurrentPtn==it.row) and "plays" or (t.queuedRow==it.row and "waits" or nil)
+      screen.text(look.left(4,"P"..hex(it.pattern).."  "..hex(it.row)..(name~=nil and (" "..name) or "").."  "..project_.track_label(it.track),state))
       if params:get("play")==1 and t.CurrentPtn==it.row then
         screen.move(127,y)
         screen.text_right("plays")

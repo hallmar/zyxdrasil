@@ -407,7 +407,7 @@ function fxview:redraw()
         self:center_bar(r,y)
       end
       screen.move(127,y)
-      screen.text_right(self:value(r))
+      screen.text_right(look.value(4,r.label,self:value(r)))
     end
   end
 end

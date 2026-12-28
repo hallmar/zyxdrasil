@@ -960,7 +960,7 @@ function Project:init()
 
 end
 
--- the help page (hold CTRL+H): this screen's keys
+-- the help page (CTRL+H): this screen's keys
 function Project:help_rows()
   return help_.project_rows(),"HELP project"
 end

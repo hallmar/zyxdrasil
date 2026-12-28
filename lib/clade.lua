@@ -556,7 +556,7 @@ local function typed_char(k)
   return nil
 end
 
--- the help page (hold CTRL+H): the keys of the part that is shown
+-- the help page (CTRL+H): the keys of the part that is shown
 function clade:help_rows()
   local inst=self:inst()
   if self.mode=="sample" then
@@ -940,15 +940,15 @@ function clade:redraw()
   if inst.name~="" then
     title=title.." "..inst.name
   end
-  screen.text(title)
-  screen.move(127,6)
+  local right="not assigned"
   if self:assigned() then
-    screen.text_right(string.format("[P %s, x%d]",instrument_.hex(self.target.id),instrument_.users(inst.id)))
+    right=string.format("[P %s, x%d]",instrument_.hex(self.target.id),instrument_.users(inst.id))
   elseif instrument_.users(inst.id)>0 then
-    screen.text_right(string.format("%d pat",instrument_.users(inst.id))) -- in use on other patterns
-  else
-    screen.text_right("not assigned")
+    right=string.format("%d pat",instrument_.users(inst.id)) -- in use on other patterns
   end
+  screen.text(look.left(1,title,right))
+  screen.move(127,6)
+  screen.text_right(right)
 
   local rows=self:rows()
   if self.row>#rows then
@@ -983,7 +983,7 @@ function clade:redraw()
     if r.kind=="name" and selected and math.floor(clock.get_beats()*2)%2==0 then
       value=(inst.name)..""..(#inst.name<NAME_MAX and "_" or "")
     end
-    screen.text_right(value)
+    screen.text_right(look.value(2,label,value))
     ::next_row::
   end
 end

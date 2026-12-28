@@ -264,7 +264,7 @@ function patternview:redraw()
       title=title.." I"..instrument_.hex(inst.id)..(inst.name~="" and " "..inst.name or "")
     end
   end
-  screen.text(title)
+  screen.text(look.left(1,title,"T"..TP_x.." "..hex(TP_y)))
   screen.move(127,6)
   screen.text_right("T"..TP_x.." "..hex(TP_y))
 
@@ -291,7 +291,7 @@ function patternview:redraw()
       screen.move(4,y)
       screen.text(r.label)
       screen.move(127,y)
-      screen.text_right(self:value(r))
+      screen.text_right(look.value(4,r.label,self:value(r)))
     end
   end
 end

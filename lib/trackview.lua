@@ -231,7 +231,7 @@ function trackview:redraw()
   else
     title=title.." I--"
   end
-  screen.text(title)
+  screen.text(look.left(1,title,self:pattern_text(t)))
   screen.move(127,6)
   screen.text_right(self:pattern_text(t))
 
@@ -257,7 +257,7 @@ function trackview:redraw()
       screen.move(4,y)
       screen.text(r.label)
       screen.move(127,y)
-      screen.text_right(self:value(r))
+      screen.text_right(look.value(4,r.label,self:value(r)))
     end
   end
 end

@@ -60,7 +60,7 @@ project_=include("lib/project")
 ggrid_=include("lib/ggrid") -- the grid (16x8): pattern launching, mute, solo, retrig hold, transport, note page
 garc_=include("lib/garc") -- the arc: rings 1-4 are the selected track's knobs 1-4; a press names it
 midifb_=include("lib/midifb") -- MIDI feedback: mapped knob 1-4 params send their live value back
-help_=include("lib/help") -- the help page (hold CTRL+H) of the Pattern, Project and Mixer screens
+help_=include("lib/help") -- the help page (CTRL+H; again closes it) of the screens
 help_page=help_:new()
 midifile_=include("lib/midifile") -- .mid files read, and turned into pattern text
 midiimport_=include("lib/midiimport") -- the MIDI import page (CTRL+O on the Pattern screen)
@@ -539,9 +539,6 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   --print(alt_on)
   if string.find(k,"CTRL") then
     ctrl_on=v>0
-    if v==0 then
-      help_page:close() -- the help page shows only while CTRL+H is held
-    end
     -- if norns_keyboard>0 then
     --   osc.send({other_norns[norns_keyboard],10111},"/remote/brd",{codes_keyboard[k],v})
     -- end
@@ -628,12 +625,17 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   k=shift_on and "SHIFT+"..k or k
   k=ctrl_on and "CTRL+"..k or k
   k=alt_on and "ALT+"..k or k
-  -- help page: held CTRL+H on a screen that has one; while it is up no key reaches the screen
-  if k=="CTRL+H" and v==1 and screens[screen_ind].help_rows~=nil then
-    help_page:open(screens[screen_ind]:help_rows())
-    do return end
-  end
-  if (help_page.on or help_page.h_down) and help_page:keyboard(k,v) then
+  -- help page: CTRL+H on a screen that has one, and it stays: CTRL+H again or ESC closes it, a
+  -- screen's key (CTRL+K, P, I, J, L, U) closes it and goes there. While it is up no other key
+  -- reaches the screen (lib/help.lua)
+  if help_page.on then
+    if help_page:keyboard(k,v) then
+      do return end
+    end
+  elseif k=="CTRL+H" then
+    if v==1 and screens[screen_ind].help_rows~=nil then
+      help_page:open(screens[screen_ind]:help_rows())
+    end
     do return end
   end
   if bounce_.active() and bounce_.keyboard(k,v) then -- a bounce asks, or ESC ends it (lib/bounce.lua)

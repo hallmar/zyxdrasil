@@ -300,7 +300,9 @@ zxcvbn. New or different:
 
 Everything zyxdrasil does, by screen and area. *(zxcvbn)* marks what works as it did in zxcvbn; the rest is
 new or reworked. Keys are for a USB keyboard; the norns keys and encoders are given where they do something.
-Hold CTRL+H on any screen for the same keys on the norns itself.
+CTRL+H on any screen shows the same keys on the norns itself. The page stays: UP, DOWN, PAGE UP, PAGE DOWN
+and E2 scroll it, CTRL+H again or ESC closes it, and a key that goes to a screen (CTRL+K, P, I, J, L, U)
+closes it and goes there.
 
 ### Screens
 
@@ -321,7 +323,7 @@ Hold CTRL+H on any screen for the same keys on the norns itself.
 | AUDIO IN, AUDIO OUT | ENTER on the Mixer's in or out strip (AUDIO OUT also CTRL+L on the Mixer) | input settings; the output level and everything on the whole mix: DJ filter, limiter, sidechain, EQ |
 | Project settings | CTRL+U | save, load, bundles, merge, new project, template, save all instruments, clean up, tempo, launch quantize, swing, lap timer, MIDI feedback |
 | Where used | CTRL+F on the Project, Pattern or Instrument screen | the slots of a pattern, the patterns of an instrument |
-| Help | hold CTRL+H | the screen's keys; on the Pattern screen, the instrument's codes and the editor keys. The Project help starts with the list of screens |
+| Help | CTRL+H (again: close) | the screen's keys; on the Pattern screen, the instrument's codes and the editor keys. The Project help starts with the list of screens |
 
 On every screen:
 

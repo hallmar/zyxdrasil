@@ -15,7 +15,7 @@ function Tracker:init()
   self.midi=midiimport_:new()
 end
 
--- the help page (hold CTRL+H): the shortcodes of this pattern's instrument
+-- the help page (CTRL+H): the shortcodes of this pattern's instrument
 function Tracker:help_rows()
   return help_.pattern_rows(self:instrument()),"HELP pattern"
 end
