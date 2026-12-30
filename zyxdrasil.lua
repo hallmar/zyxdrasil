@@ -15,13 +15,13 @@
 --
 -- keyboard quickstart
 --
--- ctrl+p plays
--- ctrl+<num> change clade
--- tab toggles sample mode
--- ctrl+s saves and parses
+-- ctrl+right creates new pattern
+-- ctrl+s saves and parses pattern
+-- ctrl+space queues pattern
+-- ctrl+enter starts transport
+
 --
--- see zyxdrasil.norns.online
---    for further help.
+-- see User manual for further help
 --
 if not string.find(package.cpath,"/home/we/dust/code/zyxdrasil/lib/") then
   package.cpath=package.cpath..";/home/we/dust/code/zyxdrasil/lib/?.so"
