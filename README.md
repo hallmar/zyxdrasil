@@ -1,5 +1,5 @@
 # zyxdrasil
-Music tracker which is a mashup of zyxdrasil's architecture, Yggdrasil's UI, Dirtywave M8's features, Ableton clip launching and more.
+Music tracker which is a mashup of zxcvbn's architecture, Yggdrasil's UI, Dirtywave M8's features, Ableton clip launching and more.
 
 ## LLM disclosure
 This was handcoded to a point where I had the Tracker/Project view and was able to swap between basic pages. It was built on InfiniteDigits zxcvbn's codebase, which I had maintained and improved over a couple of years. 
