@@ -837,6 +837,9 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
 
 ### Saving
 
+- **Track volume down to −inf.** The bottom of a track's volume (below −47.9 dB) is off: it reads "-inf dB" and
+  the track makes no sound at all, whatever its instrument's volume. The lowest pad of a Launchpad or grid
+  volume column is that. MIDI and Crow out are not sound of the engine: their velocity and level go on as before.
 - **Update** (Project settings > "update zyxdrasil", or PARAMETERS > META): the script's newest version, by
   Maiden's own `maiden project update zyxdrasil`, the same step as the update button of Maiden's project
   manager (a pull from where the script was installed). It runs in the background and says what came of it:

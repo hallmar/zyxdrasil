@@ -11,6 +11,7 @@ STATE_LOADSCREEN=3
 -- when a note starts. A shortcode on a note sets that note only and locks those args for it.
 -- (m, the LFO shortcode, is the exception: the LFOs are the track's; see track:lfo_shortcodes.)
 local function hz(v) return musicutil.note_num_to_freq(v) end
+TRACK_DB_MIN=-48 -- the bottom of the track volume: shown as -inf dB, and silent
 -- the DJ filter (melodic, drum, clip, midi's external input): -100..100 % to the engine's -1..1
 local function dj(v) return util.clamp(v or 0,-100,100)/100 end
 local function ratio(v) return 2^(v/12) end -- semitones -> frequency ratio
@@ -18,7 +19,7 @@ local function arg_fn(name,conv)
   return function(t,v) return {{name,conv~=nil and conv(v) or v}} end
 end
 local function with_common(m)
-  m.volume=function(t) return {{"vol",util.dbamp(t:db())}} end
+  m.volume=function(t) return {{"vol",t:vol()}} end
   m.pan=arg_fn("pan")
   m.send_reverb=arg_fn("sendreverb")
   m.send_delay=arg_fn("senddelay")
@@ -243,7 +244,9 @@ function track:init()
   -- the count is every param added below, to the letter: one short and the last falls out of the group
   params:add_group("TRACK "..self.id,12+BEAT_REPEAT_COUNT+2*KNOB_COUNT+#OWN_FIELDS)
   params:add{type="control",id=self.id.."db",name="track volume (v)",
-    controlspec=controlspec.new(-48,12,"lin",0.1,-6,"dB",0.1/60),
+    controlspec=controlspec.new(TRACK_DB_MIN,12,"lin",0.1,-6,"dB",0.1/60),
+    -- all the way down is off: no sound at all (track:silent)
+    formatter=function(p) return p:get()<=TRACK_DB_MIN and "-inf dB" or string.format("%.1f dB",p:get()) end,
     action=function(v) self:push_live("volume") end}
   params:add{type="control",id=self.id.."probability",name="probability (q)",
     controlspec=controlspec.new(0,100,"lin",1,100,"%",1/100)}
@@ -1021,8 +1024,16 @@ function track:db()
   return params:get(self.id.."db")+self:val("volume")
 end
 
+-- the track volume all the way down (-inf dB): the track makes no sound
+function track:silent()
+  return params:get(self.id.."db")<=TRACK_DB_MIN
+end
+
 -- the live track volume the engine multiplies every voice by
 function track:vol()
+  if self:silent() then
+    return 0
+  end
   return util.dbamp(self:db())
 end
 
@@ -1590,6 +1601,9 @@ function track:lfo_center(field)
   center=self:thrown(field,center) -- an LFO on a send swings around the throw while one is held
   if tg.track_db then
     local d=params:get(self.id.."db")
+    if self:silent() then
+      d=-200 -- off: an LFO on the volume swings where nothing is heard
+    end
     center=center+d
     lo=lo+d
     hi=hi+d
