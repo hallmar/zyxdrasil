@@ -1051,6 +1051,10 @@ function track:begin_note(mods)
       end
     end
   end
+  for _,t in ipairs(mods.mx or {}) do -- mx.synths' j<mod>!<value>
+    over=over or {}
+    over[t[1]]=schema.clamp(schema.field(t[1]),t[2])
+  end
   self.over=over
   self.note_pitch=tonumber(mods.n)
   self.place=self:next_place()
@@ -2482,6 +2486,15 @@ function track:play_step(t,ptn,rep,round)
         if cc~=nil and tonumber(v)~=nil and tonumber(cc)<=127 then
           mods.cc=mods.cc or {}
           table.insert(mods.cc,{tonumber(cc),util.clamp(math.floor(tonumber(v)),0,127)})
+        end
+      elseif vvv[1]=="j" and self.v_type==TYPE_MXSYNTHS and type(vvv[2])=="string" and vvv[2]:find("!") then
+        -- j<mod>!<value>: mod 1-4 at 0-100 %, several per note (j1!50 j3!20). The value takes random
+        -- ranges and lists like other codes (j1!20:80)
+        local n,val=vvv[2]:match("^(%d+)!(.+)$")
+        local v=val~=nil and (tli.numdashcomr(val) or tonumber(val)) or nil
+        if n~=nil and tonumber(v)~=nil and tonumber(n)>=1 and tonumber(n)<=4 then
+          mods.mx=mods.mx or {}
+          table.insert(mods.mx,schema.mx_mod(tonumber(n),tonumber(v)))
         end
       elseif vvv[1]=="q" and type(vvv[2])=="string" and vvv[2]:find("!") then
         -- q50!2: the chance, and only on one round in 2 of the pattern, the first one first (!2-!255).

@@ -92,13 +92,13 @@ function Help.pattern_rows(inst)
   end
   local any=false
   for _,letter in ipairs(schema.shortcode_order) do
-    -- mx.synths: j picks mod 1-4 by range, named for the chosen synth
+    -- mx.synths: j<mod>!<value> for mod 1-4, named for the chosen synth
     local mx_j=letter=="j" and inst~=nil and inst.type==TYPE_MXSYNTHS
     if mx_j then
       local get=function(field) return inst.values~=nil and instrument_.value(inst,field) or nil end
       for m=1,4 do
         if not schema.unused(inst.type,get,"mod"..m) then
-          item(rows,"j",schema.label_for(inst.type,get,"mod"..m),string.format("%d-%d",(m-1)*100+1,m*100))
+          item(rows,"j"..m.."!",schema.label_for(inst.type,get,"mod"..m),"0-100")
           any=true
         end
       end

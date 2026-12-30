@@ -519,7 +519,7 @@ Codes after a note:
 | `x` | retrig: `x3` is 3 hits | |
 | `o` | shift the note later, in pulses | |
 | `r` `s` `t` | arpeggio shape (u d ud du co di codi), length in notes, step in pulses | |
-| `j` | per type: mx.synths mod 1–4 (1–400, 100 per mod), drum, oilcan and clip decimate, synk timbre, hringir structure, annad harmonic, bilun shape (0–100), midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep, melodic position (0–100, wavetable and granular) | |
+| `j` | per type: mx.synths mod 1–4 as `j<mod>!<value>` (`j2!50`: mod 2 at 50 %, 0–100, several per note; a bare `j50` is mod 1), drum, oilcan and clip decimate, synk timbre, hringir structure, annad harmonic, bilun shape (0–100), midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep, melodic position (0–100, wavetable and granular) | |
 | `i` | filter cutoff (note = i+30); melodic, drum, clip and midi: DJ filter, below 0 low-pass, above high-pass (−100..100); zassersby FM low; trom width; synk color; hringir brightness; annad morph; bilun sweep (−100..100) | 0–105 |
 | `k` | attack; zassersby FM high; hringir position; annad attack (−100..100); bilun repeat (1–16) | 5–2000 ms |
 | `l` | release; trom decay; oilcan release; hringir damping; annad decay (10–4000 ms); bilun length (1–2000 ms) | 5–2000 ms |

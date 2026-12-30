@@ -755,6 +755,10 @@ end
 
 -- shortcode -> list of {field,value} for a type. "default" applies to types without their own entry.
 local function decimate(x) return {{"decimate",util.clamp(x,0,100)/100}} end
+-- mx.synths' j<mod>!<value>: mod 1-4 at 0-100 %, 50 the middle, as the Instrument screen shows it
+function Schema.mx_mod(n,x)
+  return {"mod"..util.clamp(math.floor(n),1,4),(util.clamp(x,0,100)-50)/50}
+end
 Schema.shortcodes={
   j={
     [TYPE_DRUM]=decimate,
@@ -764,13 +768,8 @@ Schema.shortcodes={
     [TYPE_HRINGIR]=function(x) return {{"hring_structure",util.clamp(x,0,100)/100}} end,
     [TYPE_ANNAD]=function(x) return {{"annad_harmonic",util.clamp(x,0,100)/100}} end,
     [TYPE_BILUN]=function(x) return {{"bilun_shape",util.clamp(x,0,100)/100}} end,
-    [TYPE_MXSYNTHS]=function(x)
-      x=util.clamp(x,0,400)
-      local i=math.floor((x-1)/100)+1
-      i=i<1 and 1 or i
-      x=x-(i-1)*100
-      return {{"mod"..i,(x-50)/50}}
-    end,
+    -- mx.synths: j<mod>!<value> (j2!50: mod 2 at 50 %), read in track:play_step. A bare j50 is mod 1.
+    [TYPE_MXSYNTHS]=function(x) return {Schema.mx_mod(1,x)} end,
     [TYPE_ZASSERSBY]=function(x) return {{"wavefold",util.clamp(x,0,300)/100}} end,
     [TYPE_EINRADDA]=function(x) return {{"ein_res",util.clamp(x,0,100)/100}} end,
     [TYPE_TROM]=function(x) return {{"trom_sweep",util.clamp(x,0,48)}} end,
@@ -884,7 +883,7 @@ Schema.shortcode_hints={
 Schema.shortcode_order={"j","i","k","l","h","w","u","z","Z","N","T","M"}
 
 -- the shortcode letters that set a field for a type, e.g. "j" for mod 2 on mx.synths, "h" for hold.
--- Found by trying each code with a few values (j picks mod 1-4 by range). volume: the track's v.
+-- Found by trying each code with a few values. mx.synths: j1!-j4! for mod 1-4. volume: the track's v.
 local letters_cache={}
 function Schema.shortcode_letters(t,field)
   local key=tostring(t)
@@ -892,7 +891,7 @@ function Schema.shortcode_letters(t,field)
     local found={volume={"v"}}
     for _,letter in ipairs(Schema.shortcode_order) do
       local seen={}
-      for _,x in ipairs({0,1,50,101,201,301}) do
+      for _,x in ipairs({0,1,50}) do
         local ok,targets=pcall(Schema.shortcode,t,letter,x)
         for _,target in ipairs(ok and targets or {}) do
           local name=target[1]
@@ -902,6 +901,11 @@ function Schema.shortcode_letters(t,field)
             table.insert(found[name],letter)
           end
         end
+      end
+    end
+    if t==TYPE_MXSYNTHS then
+      for m=1,4 do
+        found["mod"..m]={"j"..m.."!"}
       end
     end
     letters_cache[key]=found
