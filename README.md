@@ -1,7 +1,7 @@
 # zyxdrasil
 Music tracker which is a mashup of zxcvbn's architecture, Yggdrasil's UI, Dirtywave M8's features, Ableton clip launching and more.
 
-## LLM disclosure
+### LLM disclosure
 This was handcoded to a point where I had the Tracker/Project view and was able to swap between basic pages. It was built on InfiniteDigits zxcvbn's codebase, which I had maintained and improved over a couple of years. 
 At that point I had spent 3 weeks on this and I got anxious since I needed this for a live show in February (started this 3 months before February). Then I decided that if I really want this to become a good tool for:
 - Composing my music as I did with zxcvbn
@@ -21,3 +21,5 @@ But down the line as a rule of thumb I will always try to solve things by myself
 
 
 If you don't like the fact that this is coded mostly with an agent then I really understand your feelings on it. My main goal was to get a tool to use for making music, which I think I really was able to accomplish. This can literally replace how I used Ableton for playing live and now I don't have to swap from zxcvbn over to Ableton once I've created a song in order to play it live.
+
+## Features

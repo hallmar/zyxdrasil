@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zyxdrasil - A tracker script for Norns</title>
+    <!-- https://html5-editor.net/ 
+    https://www.tipsandtricks-hq.com/simple-table-of-contents-toc-using-pure-html-and-css-code-9217-->
+    <link href="/style.css" rel="stylesheet" type="text/css" media="all">
+  </head>
+  <body>
+
+<div id="mySidenav" class="sidenav">
+<a href="javascript:void(0)" class="closebtn" onclick="closeNav()">&times;</a>
+<a href="#the title">Top</a>
+  <a href="#the title">Tracker view</a>
+  <a href="#the title">Pattern view</a>
+  <a href="#the title">Instrument view</a>
+  <a href="#the title">Mixer view</a>
+  <a href="#the title">Project settings</a>
+</div>
+<!-- Use any element to open the sidenav -->
+<span class="openbtn" onclick="openNav()" aria-label="Open menu">&#9776;</span>
+
+<script>
+  function toggleNav() {
+  var open = document.getElementById("mySidenav").style.width === "250px";
+  if (open) { closeNav(); } else { openNav(); }
+}
+  /* Set the width of the side navigation to 250px */
+function openNav() {
+  document.getElementById("mySidenav").style.width = "250px";
+}
+
+function closeNav() {
+  document.getElementById("mySidenav").style.width = "0";
+}
+</script>
+
+
+
+<div id="main">
+      <h1 id="the title">Zyxdrasil - A tracker script for Norns</h1>
+<p>A tracker script for the <a href="https://monome.org/docs/norns/">Norns sound computer</a>, this script was based on the source code from the amazing <a href="https://llllllll.co/t/zxcvbn/59289">zxcvbn</a> Norns script and it also got a lot of influence from Ableton, XOR Nerdseq, M8 Dirtywave, Yggdrasil and LSDJ. <br /><br /> Source code here: <a href="https://github.com/hallmar/zyxdrasil">Zyxdrasil Github</a> <img src="images/project.png" alt="" /></p>
+<p>Examples of features of the tracker:</p>
+<ul>
+<li>Unique style of writing patterns with melodies, drums and chords using plain text! <br /><br /> Examples such as:<br /><br /> Chord progression: <br /> <mark>Cmaj7;3<br />Fmaj7;3<br />Emin;3<br />Amin7;3<br /></mark><br /> 4 note pattern:<br /> <mark>c4 d3 e5 f3 </mark><br /><br /> Drum pattern:<br /> <mark>0 . . 2 0 3 . f </mark><br /><br /></li>
+<li>Tracker style workflow for launching the patterns</li>
+<li>Ableton clip launching features but for patterns</li>
+<li>256 patterns and 256 instrument definitions available</li>
+<li>Launchpad Pro mk1 integration (because that's the only one I own)</li>
+<li>Plethora of sound engines/Clades that include drum machines, west coast synthesis engine, SH101 inspired clone, TB303 inspired clone, Braids inspired clone, 4 different drum machines and more!</li>
+</ul>
+<p>&nbsp;</p>
+
+
+
+
+
+</div>
+  </body>
+  <p>Theme by https://panr.github.io/terminal-css/</p>
+</html>

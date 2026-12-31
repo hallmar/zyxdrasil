@@ -1,20 +1,13 @@
 -- zyxdrasil 1.0.0
--- based on zyxdrasil 3.0.1
+-- based on zxcvbn 3.0.1
 --
 --
--- zyxdrasil.norns.online
+-- zyxdrasil.neocities.org
 --
 --
 --
 --    ▼ instructions below ▼
---
--- E1/E2/E3 change parameters
--- K2/K3 change clade
--- K1+K2 mutes
--- K1+K3 plays
---
--- keyboard quickstart
---
+-- ctrl+h shows you the help menu for particular page 
 -- ctrl+right creates new pattern
 -- ctrl+s saves and parses pattern
 -- ctrl+space queues pattern
