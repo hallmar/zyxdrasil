@@ -17,6 +17,7 @@
   <a href="#the title">Pattern view</a>
   <a href="#the title">Instrument view</a>
   <a href="#the title">Mixer view</a>
+  <a href="#the title">FX settings</a>
   <a href="#the title">Project settings</a>
 </div>
 <!-- Use any element to open the sidenav -->
@@ -52,22 +53,36 @@ function closeNav() {
 <li>Plethora of sound engines/Clades that include melodic sample player, slice sample player, clip sample player (Ableton like), west coast synthesis engine, SH101 inspired clone, TB303 inspired clone, Braids inspired clone, 4 different drum machines and more!</li>
 </ul>
 
-<h1 id="Pages">The pages</h1>
+<h1 id="Pages">The pages/views</h1>
 In this script I decided to implement a <kbd>CTRL</kbd>+<kbd>Character</kbd> to navigate between screens, this is kind of how zxcvbn did it but expanded. 
+<br><br>For some of these pages there are subpages, such as Pattern settings for Patterns and the LFO page for Instruments.
+The subpages are accessible via the keypress for the parent view, with it navigating back to the parent view with the same keypress.
+<br><br>One other thing, Help and Project settings can be exited via their keypress. This way you get back to the screen you were at. 
 
 Here's the list of pages and their keypresses:
 <br><br>
 Tracker View - <kbd>CTRL</kbd>+<kbd>K</kbd>
+<br><a style="font-size: 30px;"> &ensp; ⇅</a>
+<br>
+<a>FX settings</a>
 <br><br>
 Pattern View - <kbd>CTRL</kbd>+<kbd>P</kbd>
+<br><a style="font-size: 30px;"> &ensp; ⇅</a>
+<br><a>Pattern settings</a>
 <br><br>
 Instrument View - <kbd>CTRL</kbd>+<kbd>I</kbd>
+<br><a style="font-size: 30px;">&ensp; ⇅</a>
+<br><a>LFO</a>
 <br><br>
 Mixer View - <kbd>CTRL</kbd>+<kbd>L</kbd>
+<br><a style="font-size: 30px;">&ensp; ⇅</a>
+<br><a>Audio Out master FX</a>
 <br><br>
 Project View - <kbd>CTRL</kbd>+<kbd>U</kbd>
 <br><br>
 Track View - <kbd>CTRL</kbd>+<kbd>J</kbd>
+<br><br>
+Help - <kbd>CTRL</kbd>+<kbd>H</kbd>
 <br>
 
 <h1 id="tracker_view">Tracker View</h1>
