@@ -12,7 +12,7 @@ function Installer:init()
   self.blinky=0
   self.k3debounce=true
   self.fade_in=0
-  show_message("v1.0.0",3000) --todo change back
+  --show_message("v1.0.0",3000) --todo change back
 end
 
 function Installer:do_install()
@@ -113,13 +113,13 @@ function Installer:redraw()
   local x=self.fade_in/15
   screen_fade_in=util.clamp(util.round(15*(math.exp(x*x*x)-1)),1,15)
   screen.level(screen_fade_in)
-  screen.move(64,20)
+  screen.move(64,10)
   screen.font_face(18)
   screen.font_size(14)
   screen.text_center("zyxdrasil")
-  screen.move(64,54)
+  screen.move(64,58)
   screen.font_face(17)
-  screen.font_size(12)
+  screen.font_size(10)
   screen.text_center("a tracker for norns.")
   self.blinky=self.blinky-1
   self.blinky=self.blinky>-1 and self.blinky or 20
@@ -127,6 +127,7 @@ function Installer:redraw()
   screen.text(self.blinky>7 and "|" or "")
   screen.font_size(8)
   screen.font_face(1)
+  screen.display_png(_path.code.."zyxdrasil/lib/zyxdrasil_32.png",48,16)
   draw_message()
 end
 

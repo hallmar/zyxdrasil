@@ -76,7 +76,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   the instrument says is looked for by file name under `dust/audio`, `dust/data/zxcvbn` (zxcvbn's
   `samples/`) and the project folders. The copy whose folders match the old path best wins; two equally
   good copies leave it missing. The message says what happened ("DubTest: found 3, 1 missing"), the
-  Instrument screen shows "missing <file>" on the sample row of one still missing, and the console (maiden)
+  Instrument screen shows "missing file" on the sample row of one still missing, and the console (maiden)
   lists each path, old and new. Save to keep the new paths.
 - **Merging (Project settings > merge)** Brings the songs of another project, or a zxcvbn PSET, into the open
   one, to build a live set: its patterns, the instruments they use and its row names, with new numbers.
@@ -131,23 +131,23 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 
 ### Instruments
 
-| Type | | |
-|---|---|---|
-| mx.synths | from zxcvbn | each synth brought up (or down) to the level of the other clades; in zxcvbn they sat 10–30 dB lower |
-| einradda | **new** | a mono synth in the style of the Roland SH-101: saw, pulse, sub and noise into a ladder filter, one envelope, glide, drive |
-| thrir | **new** | a bass synth in the style of the TB-303: saw or square, ladder filter, envelope mod, decay, accent, slide (`M<slide>!<accent>` on a note), key follow |
-| zassersby | from zxcvbn | |
-| synk | **new** | a mono synth of sixteen oscillator models after the simple ones of Braids (Zyxi's fletta), in the infinite pad's place: sync, sub, three-oscillator, FM, swarm, fold, buzz |
-| hringir | **new** | a struck resonator: structure, brightness, damping, position. Under the number of Zyxi's hringir, whose Rings models it does not have |
-| annad | **new** | a six-oscillator drum from Zyxi, in mx.samples' place: skin, liquid and metal modes, as one sound played by notes or a kit of eight |
-| bilun | **new** | glitch percussion from Zyxi: click, beep, noise, data, zap and buzz, as a kit of eight or one sound played by notes |
-| oilcan | from zxcvbn | kits can be saved and loaded (CTRL+O), timbres copied and pasted (CTRL+C, CTRL+V) |
-| trom | **new** | one channel of a drum synth in the style of the Synsonics Syncussion: six modes, sweep, decay, width, LFO, sample and hold |
-| drum | from zxcvbn | the slicer, with a new sample view (below) |
-| melodic | from zxcvbn | adds two modes: wavetable and granular (below) |
-| clip | **new** | a looping sample, like a clip in Ableton Live: starts when its slot launches, loops in time by itself, any note restarts it |
-| midi | from zxcvbn | adds program change per pattern, any CC per note (`j74!40`), four cc rows of its own (a controller, pitch bend or aftertouch, each a target for LFOs and knobs), timing, and an external input: the synth's audio back in through the track (below) |
-| crow | from zxcvbn | also drives Just Friends through crow ("jf" outputs) |
+| Type      |             |                                                                                                                                                                                                                                                     |
+| --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| mx.synths | from zxcvbn | each synth brought up (or down) to the level of the other clades; in zxcvbn they sat 10–30 dB lower                                                                                                                                                 |
+| einradda  | **new**     | a mono synth in the style of the Roland SH-101: saw, pulse, sub and noise into a ladder filter, one envelope, glide, drive                                                                                                                          |
+| thrir     | **new**     | a bass synth in the style of the TB-303: saw or square, ladder filter, envelope mod, decay, accent, slide (`M<slide>!<accent>` on a note), key follow                                                                                               |
+| zassersby | from zxcvbn | A west-coast style synthesizer that has wavefold, two FM operators, LPG or Sustain modes and sounds great!                                                                                                                                          |
+| synk      | **new**     | a mono synth of sixteen oscillator models after the simple ones of Braids (Zyxi's fletta), in the infinite pad's place: sync, sub, three-oscillator, FM, swarm, fold, buzz                                                                          |
+| hringir   | **new**     | a struck resonator inspired by Mutable Instruments Rings: structure, brightness, damping, position.                                                                                                                                                 |
+| annad     | **new**     | a six-oscillator drum inspired by Basimilus Iteratas Alter: skin, liquid and metal modes, as one sound played by notes or a kit of eight                                                                                                            |
+| bilun     | **new**     | glitch percussion: click, beep, noise, data, zap and buzz, as a kit of eight or one sound played by notes                                                                                                                                           |
+| oilcan    | from zxcvbn | kits can be saved and loaded (CTRL+O), timbres copied and pasted (CTRL+C, CTRL+V)                                                                                                                                                                   |
+| trom      | **new**     | one channel of a drum synth in the style of the Synsonics Syncussion: six modes, sweep, decay, width, LFO, sample and hold                                                                                                                          |
+| drum      | from zxcvbn | the slicer, with a new sample view (below)                                                                                                                                                                                                          |
+| melodic   | from zxcvbn | adds two modes: wavetable and granular (below)                                                                                                                                                                                                      |
+| clip      | **new**     | a looping sample, like a clip in Ableton Live: starts when its slot launches, loops in time by itself, any note restarts it                                                                                                                         |
+| midi      | from zxcvbn | adds program change per pattern, any CC per note (`j74!40`), four cc rows of its own (a controller, pitch bend or aftertouch, each a target for LFOs and knobs), timing, and an external input: the synth's audio back in through the track (below) |
+| crow      | from zxcvbn | also drives Just Friends through crow ("jf" outputs)                                                                                                                                                                                                |
 
 For every instrument:
 

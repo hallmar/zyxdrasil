@@ -16,7 +16,7 @@ At that point I had spent 3 weeks on this and I got anxious since I needed this 
 
 Then I kind of had to do some agentic coding for this script as I am alone in this and I'm not a coder by profession.
 
-My intention is to be able to maintain the script without any agentic coding, although I might ask Claude for help on complex bugs. 
+My intention is to be able to maintain the script without any agentic coding, although I might ask Claude (or a local LLM/SLM) for help on complex bugs. 
 But down the line as a rule of thumb I will always try to solve things by myself. 
 
 

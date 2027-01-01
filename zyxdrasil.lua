@@ -2,7 +2,7 @@
 -- based on zxcvbn 3.0.1
 --
 --
--- zyxdrasil.neocities.org
+-- https://zyxdrasil.xyz/
 --
 --
 --
