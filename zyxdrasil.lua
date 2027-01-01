@@ -57,7 +57,7 @@ help_=include("lib/help") -- the help page (CTRL+H; again closes it) of the scre
 help_page=help_:new()
 midifile_=include("lib/midifile") -- .mid files read, and turned into pattern text
 midiimport_=include("lib/midiimport") -- the MIDI import page (CTRL+O on the Pattern screen)
-tracker_=include("lib/tracker")
+patternedit_=include("lib/patternedit")
 mixer_=include("lib/mixer")
 lseq_=include("lib/lseq")
 tli_=include("lib/tli")
@@ -106,7 +106,7 @@ function init()
   screen_ind=1
   table.insert(screens,installer_:new())
   table.insert(screens,project_:new())
-  table.insert(screens,tracker_:new())
+  table.insert(screens,patternedit_:new())
   table.insert(screens,mixer_:new())
   table.insert(screens,clade_:new()) -- 5: Instrument screen
   table.insert(screens,trackview_:new()) -- 6: Track screen

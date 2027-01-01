@@ -142,7 +142,7 @@ order matters where a module reads another's globals at load time; the order in
 |---|---|---|
 | `lib/installer.lua` | 1 | Start screen: checks dependencies, runs `install.sh`, then calls `init2()`. |
 | `lib/project.lua` | 2 | Project screen: the slot grid, queueing, row/area editing with undo, row and track names, merge placing. Also defines `track_patterns`, `queue_marks`, launch-quantize and swing tables. |
-| `lib/tracker.lua` | 3 | Pattern screen: shows the selected slot's vterm, or its sample (TAB), or MIDI import (CTRL+O). A thin router. |
+| `lib/patternedit.lua` | 3 | Pattern screen: shows the selected slot's vterm, or its sample (TAB), or MIDI import (CTRL+O). A thin router. |
 | `lib/mixer.lua` | 4 | Mixer: 8 strips plus in and out, meters. |
 | `lib/clade.lua` | 5 | Instrument screen. Modes: `fields`, `sample`, `files`, `kits`, `lfo`, `record`, and the library list. |
 | `lib/trackview.lua` | 6 | Track screen: the per-track params. |
@@ -438,7 +438,7 @@ flowchart TD
 
 The path from typing to something the sequencer can read:
 
-1. **Edit.** Keys reach `VTerm:keyboard` through `Tracker` -> `track` -> `pattern`. The vterm
+1. **Edit.** Keys reach `VTerm:keyboard` through `PatternEdit` -> `track` -> `pattern`. The vterm
    holds `lines`, a cursor, marks and a history.
 2. **Save (CTRL+S).** `VTerm:save()` calls `on_save`, which is `pattern:parse_tli()`. If the
    parse fails the text stays unsaved in the history and the old parse keeps playing.
@@ -751,7 +751,7 @@ not use norns' layout setting. All keys go through `keyboard.code(k, v)` in `zyx
 12. Everything else: `screens[screen_ind]:keyboard(k, v)`.
 
 Screens that contain other pages route further. The Pattern screen is the deepest:
-`Tracker:keyboard` -> `tracks[TP_x]:keyboard` -> `pattern:keyboard` -> `VTerm:keyboard`.
+`PatternEdit:keyboard` -> `tracks[TP_x]:keyboard` -> `pattern:keyboard` -> `VTerm:keyboard`.
 
 `goto_screen(n)` is the only way to change screens. It cancels MIDI learn, turns the mixer
 metering on or off, resets the help page, and lets the screen being left clean up (naming,

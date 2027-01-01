@@ -1,8 +1,8 @@
 -- the Pattern screen: the selected slot's pattern text, or (TAB) the sample of its instrument, or
 -- (CTRL+O) the MIDI import page (lib/midiimport.lua)
-local Tracker={}
+local PatternEdit={}
 
-function Tracker:new(o)
+function PatternEdit:new(o)
   o=o or {}
   setmetatable(o,self)
   self.__index=self
@@ -10,35 +10,35 @@ function Tracker:new(o)
   return o
 end
 
-function Tracker:init()
+function PatternEdit:init()
   self.mode="vterm" -- "vterm", "sample" or "midi"
   self.midi=midiimport_:new()
 end
 
 -- the help page (CTRL+H): the shortcodes of this pattern's instrument
-function Tracker:help_rows()
+function PatternEdit:help_rows()
   return help_.pattern_rows(self:instrument()),"HELP pattern"
 end
 
-function Tracker:pattern()
+function PatternEdit:pattern()
   return patterns[track_patterns[TP_x][TP_y]]
 end
 
 -- the current instrument: the pattern's own, or the one its track has loaded
-function Tracker:instrument()
+function PatternEdit:instrument()
   local ptn=self:pattern()
   local n=(ptn~=nil and (ptn.instrument or 0)>0) and ptn.instrument or tracks[TP_x].loaded_inst
   return instruments[n]
 end
 
-function Tracker:sample()
+function PatternEdit:sample()
   local smp=instrument_.sample(self:instrument())
   if smp~=nil and smp.loaded then
     return smp
   end
 end
 
-function Tracker:keyboard(k,v)
+function PatternEdit:keyboard(k,v)
   if k=="CTRL+O" then
     if v==1 then
       if self.mode=="midi" then
@@ -83,7 +83,7 @@ function Tracker:keyboard(k,v)
   tracks[TP_x]:keyboard(k,v)
 end
 
-function Tracker:enc(k,d)
+function PatternEdit:enc(k,d)
   if self.mode=="midi" and k~=1 then -- E1 stays the track's volume
     self.midi:enc(k,d,self:pattern())
     return
@@ -95,7 +95,7 @@ function Tracker:enc(k,d)
   tracks[TP_x]:enc(k,d)
 end
 
-function Tracker:key(k,z)
+function PatternEdit:key(k,z)
   if k==1 then
     self.k1=z==1
   end
@@ -112,7 +112,7 @@ function Tracker:key(k,z)
   tracks[TP_x]:key(k,z)
 end
 
-function Tracker:redraw()
+function PatternEdit:redraw()
   local smp=self.mode=="sample" and self:sample() or nil
   if self.mode=="midi" and self:pattern()~=nil then
     self.midi:redraw(self:pattern())
@@ -152,4 +152,4 @@ function Tracker:redraw()
   end
 end
 
-return Tracker
+return PatternEdit
