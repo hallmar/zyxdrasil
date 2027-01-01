@@ -96,7 +96,7 @@ end
 
 function Mixer:selected()
   if self.io~=nil and self.io_track~=TP_x then
-    self.io=nil -- a track was selected elsewhere (CTRL+1-8, Project screen)
+    self.io=nil -- a track was selected elsewhere (CTRL+1-8, Tracker view)
   end
   if self.io=="in" and in_hidden() then
     self.io="out" -- the in strip went away while selected: out took its place

@@ -1,9 +1,9 @@
--- the lap timer of the Project screen, for playing live (from Zyxi's lua/lap.lua): a lap is the time
+-- the lap timer of the Tracker view, for playing live (from Zyxi's lua/lap.lua): a lap is the time
 -- since a slot of a named row (CTRL+N) last started to play. When a slot of another named row starts
 -- (at its launch point, not when it is queued), the lap is done and the next one is timed. The total
 -- is all of it together. The clocks run while the song plays and wait while it is stopped; only stop
 -- all (CTRL+SHIFT+ENTER) sets them to zero.
--- Shown when the Project settings' "lap timer" is on: the lap's time in the Project screen's top
+-- Shown when the Project settings' "lap timer" is on: the lap's time in the Tracker view's top
 -- right corner (in place of the CPU load, which comes back, blinking, from 80 %), the lap that ended
 -- as a message, and the total as the Project settings row's value.
 local L={}
@@ -57,7 +57,7 @@ function L.tick()
   end
 end
 
--- rows changed places on the Project screen (INSERT, CTRL+DELETE, ALT+UP/DOWN): the lap stays with
+-- rows changed places on the Tracker view (INSERT, CTRL+DELETE, ALT+UP/DOWN): the lap stays with
 -- its row
 function L.rows_moved(map)
   for t,row in pairs(seen) do

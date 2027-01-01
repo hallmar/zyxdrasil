@@ -1948,7 +1948,7 @@ local LIVE_RELEASE={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_EINRADDA]=t
 local LIVE_LONG,LIVE_SHORT=768,24
 
 -- the slot live notes take their sound from: nil while the track plays a pattern (it keeps the playing
--- pattern's instrument); else the Project screen's highlighted row, so the instrument heard is the one
+-- pattern's instrument); else the Tracker view's highlighted row, so the instrument heard is the one
 -- on the Instrument screen
 function track:live_row()
   if params:get("play")==1 and self.CurrentPtn~=nil and patterns[track_patterns[self.id][self.CurrentPtn]]~=nil then
@@ -2194,7 +2194,7 @@ function track:launch_queued()
   end
 end
 
--- a slot in this track was emptied (BACKSPACE on the Project screen): if it was playing, queued
+-- a slot in this track was emptied (BACKSPACE on the Tracker view): if it was playing, queued
 -- or the start slot, forget it. Another pattern queued on this track still launches.
 function track:slot_cleared(row)
   if self.CurrentPtn==row then
@@ -2573,7 +2573,7 @@ function track:play_step(t,ptn,rep,round)
           print("track "..self.id..": note: "..tostring(err))
         end
       end
-      self.trig_time=util.time() -- the Project screen lights a pixel under the track number
+      self.trig_time=util.time() -- the Tracker view lights a pixel under the track number
       self.lfo_note_beat=clock.get_beats()
     end
   end

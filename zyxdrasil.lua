@@ -34,22 +34,22 @@ clade_= include("lib/clade") -- the Instrument screen (CTRL+I)
 trackview_=include("lib/trackview") -- the Track screen (CTRL+J)
 track_= include("lib/track") -- this is the new track, it's only 8 of them. This is the container for Patterns/TLI and a chosen clade.
 pattern_= include("lib/pattern") -- this is the new pattern file, this contains a link to what vterm is used and what clade is used. They can be changed individually per pattern.
-fxview_=include("lib/fxview") -- the FX screen (CTRL+K on the Project screen): reverb, delay and flanger
+fxview_=include("lib/fxview") -- the FX screen (CTRL+K on the Tracker view): reverb, delay and flanger
 audiopages_=include("lib/audiopages") -- the AUDIO IN and AUDIO OUT screens (ENTER on the Mixer's in / out)
 patternview_=include("lib/patternview") -- the Pattern settings screen (CTRL+P on the Pattern screen); after pattern: uses FOLLOW_ACTIONS
 scales_=include("lib/scales") -- the scales "to scale" brings a line's notes to, in norns' order
 patternops_=include("lib/patternops") -- the rewrite list (CTRL+B on the Pattern screen) and the '"' repeat
 instundo_=include("lib/instundo") -- undo and redo on the Instrument screen
-bounce_=include("lib/bounce") -- CTRL+B on a slot of the Project screen: its audio as a clip, or a .mid file
+bounce_=include("lib/bounce") -- CTRL+B on a slot of the Tracker view: its audio as a clip, or a .mid file
 midilearn_=include("lib/midilearn") -- CTRL+SHIFT+M: map the next controller to the row under the cursor
-lap_=include("lib/lap") -- the lap timer of the Project screen
+lap_=include("lib/lap") -- the lap timer of the Tracker view
 launchpad_=include("lib/launchpad") -- a Launchpad Pro: the grid's pages on 8 by 8 pads
 uses_=include("lib/uses") -- where a pattern or an instrument is used (CTRL+F)
 vterm_=include("lib/vterm")
 sample_=include("lib/sample")
 viewselect_=include("lib/viewselect")
 installer_=include("lib/installer")
-project_=include("lib/project")
+tracker_=include("lib/tracker")
 ggrid_=include("lib/ggrid") -- the grid (16x8): pattern launching, mute, solo, retrig hold, transport, note page
 garc_=include("lib/garc") -- the arc: rings 1-4 are the selected track's knobs 1-4; a press names it
 midifb_=include("lib/midifb") -- MIDI feedback: mapped knob 1-4 params send their live value back
@@ -64,7 +64,7 @@ tli_=include("lib/tli")
 projectfile_=include("lib/projectfile") -- project save and load: data/zyxdrasil/projects/<name>/
 merge_=include("lib/merge") -- merging another project or a zxcvbn PSET into the open one (Project settings)
 bundle_=include("lib/bundle") -- a project zipped with its samples, to move it to another norns
-projectmenu_=include("lib/projectmenu") -- the project menu (CTRL+S on the Project screen)
+projectmenu_=include("lib/projectmenu") -- the project menu (CTRL+S on the Tracker view)
 tli=tli_:new()
 lattice=require("lattice")
 musicutil=require("musicutil")
@@ -105,7 +105,7 @@ function init()
   screens={}
   screen_ind=1
   table.insert(screens,installer_:new())
-  table.insert(screens,project_:new())
+  table.insert(screens,tracker_:new())
   table.insert(screens,patternedit_:new())
   table.insert(screens,mixer_:new())
   table.insert(screens,clade_:new()) -- 5: Instrument screen
@@ -115,7 +115,7 @@ function init()
   table.insert(screens,projectmenu_:new()) -- 9: project menu (save, load)
   table.insert(screens,audiopages_.new_in()) -- 10: AUDIO IN screen (ENTER on the Mixer's in strip)
   table.insert(screens,audiopages_.new_out()) -- 11: AUDIO OUT screen (ENTER on the Mixer's out strip, or CTRL+L there)
-  table.insert(screens,uses_:new()) -- 12: where it is used (CTRL+F on the Project, Pattern and Instrument screens)
+  table.insert(screens,uses_:new()) -- 12: where it is used (CTRL+F on the Tracker view, Pattern and Instrument screens)
 
   clock.run(function()
     while true do
@@ -234,7 +234,7 @@ function init2()
   params:set_action("midi_feedback",function(v) midifb_.reset() end) -- on: send all of it
   -- the record page's metronome (lib/recorder.lua): a click on each beat while armed and recording;
   -- count-in: a bar of clicks before a take that starts now. Never with resample (it would be recorded)
-  -- the lap timer (lib/lap.lua): the time since a named row started to play, on the Project screen
+  -- the lap timer (lib/lap.lua): the time since a named row started to play, on the Tracker view
   params:add_option("lap_timer","lap timer",{"off","on"},1)
   params:hide("lap_timer")
   params:add_option("metronome","metronome",{"off","on","count-in"},1)
@@ -285,7 +285,7 @@ function init2()
   track_count = 8
   params:add_number("track","track",1,track_count,1)
   params:set_action("track",function(x)
-    TP_x=x -- CTRL+1..8 and the Project screen select the same track
+    TP_x=x -- CTRL+1..8 and the Tracker view select the same track
   end)
   pattern_count = 256 -- init patterns before tracks since tracks requires the patterns global var 
   patterns={} --initiate patterns table. 
@@ -364,7 +364,7 @@ if (test == 1) then
       params:set("load_default",2)
     end
   end
-  autosave_saved() -- what the script starts with counts as saved (the Project screen's hollow mark)
+  autosave_saved() -- what the script starts with counts as saved (the Tracker view's hollow mark)
 
   -- setup clock
    clock_pulse=0
@@ -513,7 +513,7 @@ function autosave_saved(have_texts)
   end
 end
 
--- is there work the saved project does not have? (the hollow play / stop mark of the Project screen,
+-- is there work the saved project does not have? (the hollow play / stop mark of the Tracker view,
 -- and the warning before a load or a new project.) Anything pressed or turned since the save counts,
 -- until an autosave finds the project the same as the saved one: so moving about is forgiven within
 -- half a minute of standing still, while stopped.
@@ -687,7 +687,7 @@ function keyboard.code(k,v) --here lots of stuff happens, for example switching 
   --     pitch_poll_on=not pitch_poll_on
   --   end
   --   do return end
-  elseif k=="CTRL+K" then -- Project screen; on it, CTRL+K opens the FX screen (reverb, delay)
+  elseif k=="CTRL+K" then -- Tracker view; on it, CTRL+K opens the FX screen (reverb, delay)
     if v==1 and screen_ind==2 then
       screens[8]:open()
       goto_screen(8)
@@ -830,12 +830,12 @@ function goto_screen(n)
   end
   help_page:reset()
   if screen_ind==2 then
-    screens[2]:stop_naming() -- a row name being typed is done when you leave the Project screen
+    screens[2]:stop_naming() -- a row name being typed is done when you leave the Tracker view
     screens[2]:release_throws() -- and K2/K3 throws end
     screens[2]:cancel_placing() -- and so does placing a merge
   end
   if screen_ind==3 then
-    screens[3].sample_from=nil -- the sample view opened from the Project screen: TAB is the Pattern screen's again
+    screens[3].sample_from=nil -- the sample view opened from the Tracker view: TAB is the Pattern screen's again
   end
   if screen_ind==6 then
     screens[6]:release_hold() -- a retrig hold started on the Track screen ends when you leave it
@@ -1169,7 +1169,7 @@ function redraw()
   -- screen.move(127-text_width-2,62)
   -- screen.text_right("+10")
 
-  -- SuperCollider's CPU use, top-right of the Project screen (the other screens have a header bar there).
+  -- SuperCollider's CPU use, top-right of the Tracker view (the other screens have a header bar there).
   -- Dim while it's low, brightening from 50% to full at 90%.
   -- With the lap timer on (Project settings) the corner is the lap's time, in the small font; the CPU
   -- load takes it back every other beat from 80%.
@@ -1195,7 +1195,7 @@ function redraw()
 end
 
 -- PSET save/load (PARAMETERS > PSET), kept so older saves still load. Projects (CTRL+S on the
--- Project screen, lib/projectfile.lua) save the same data. Patterns, slots and instruments ride
+-- Tracker view, lib/projectfile.lua) save the same data. Patterns, slots and instruments ride
 -- along in the PSET's .json file.
 function params_action()
   params.action_write=function(filename,name)
@@ -1245,7 +1245,7 @@ function params_mixer()
   params:hide("mixer_param")
 end
 
--- solo (SHIFT+M on Project and Mixer): mutes every other track.
+-- solo (SHIFT+M on Tracker and Mixer): mutes every other track.
 -- Clearing it restores the mute states from before the solo.
 solo_track=nil
 local solo_saved=nil
@@ -1551,7 +1551,7 @@ function check_flanger()
   end
 end
 
--- FX throws (K2/K3 on the Project screen, THROW on the grid): how far a held throw opens a track's
+-- FX throws (K2/K3 on the Tracker view, THROW on the grid): how far a held throw opens a track's
 -- delay or reverb send. The reverb send is wet/dry, so the reverb throw stays below 100% to keep
 -- the dry sound in. Saved with the project; rows on the FX screen.
 function params_throws()

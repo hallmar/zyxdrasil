@@ -41,7 +41,7 @@ zyxdrasil is a text tracker for norns. Four things make up a project:
 | Thing | Count | Lives in | Owned by |
 |---|---|---|---|
 | Track | 8, fixed | `tracks[1..8]` | `lib/track.lua` |
-| Slot grid | 8 tracks x 256 rows | `track_patterns[track][row]` = pattern number, 0 = empty | `lib/project.lua` |
+| Slot grid | 8 tracks x 256 rows | `track_patterns[track][row]` = pattern number, 0 = empty | `lib/tracker.lua` |
 | Pattern | up to 255 (01-FF), sparse | `patterns[n]` | `lib/pattern.lua` |
 | Instrument | up to 255 (01-FF), sparse, made on demand | `instruments[n]` | `lib/instrument.lua` |
 
@@ -141,7 +141,7 @@ order matters where a module reads another's globals at load time; the order in
 | File | Screen index | Screen |
 |---|---|---|
 | `lib/installer.lua` | 1 | Start screen: checks dependencies, runs `install.sh`, then calls `init2()`. |
-| `lib/project.lua` | 2 | Project screen: the slot grid, queueing, row/area editing with undo, row and track names, merge placing. Also defines `track_patterns`, `queue_marks`, launch-quantize and swing tables. |
+| `lib/tracker.lua` | 2 | Tracker view: the slot grid, queueing, row/area editing with undo, row and track names, merge placing. Also defines `track_patterns`, `queue_marks`, launch-quantize and swing tables. |
 | `lib/patternedit.lua` | 3 | Pattern screen: shows the selected slot's vterm, or its sample (TAB), or MIDI import (CTRL+O). A thin router. |
 | `lib/mixer.lua` | 4 | Mixer: 8 strips plus in and out, meters. |
 | `lib/clade.lua` | 5 | Instrument screen. Modes: `fields`, `sample`, `files`, `kits`, `lfo`, `record`, and the library list. |
@@ -180,7 +180,7 @@ order matters where a module reads another's globals at load time; the order in
 | `lib/bounce.lua` | Bounce a slot to a clip (audio) or a `.mid` file. |
 | `lib/midifile.lua` | Reads `.mid` files and writes pattern text. Pure Lua. |
 | `lib/instundo.lua` | Undo steps per instrument. |
-| `lib/lap.lua` | Lap timer of the Project screen. |
+| `lib/lap.lua` | Lap timer of the Tracker view. |
 
 ### Engine and binaries
 
@@ -206,13 +206,13 @@ modules reach for.
 | Global | Set in | Meaning |
 |---|---|---|
 | `tracks` | `init2` | the 8 track objects |
-| `track_patterns` | `Project:init` | `[track][row]` = pattern number, 0 = empty; rows 1-256 |
+| `track_patterns` | `Tracker:init` | `[track][row]` = pattern number, 0 = empty; rows 1-256 |
 | `patterns` | `init2`, `Projectfile.data_apply` | sparse, keyed by pattern number |
 | `instruments` | `lib/instrument.lua` | sparse, keyed by instrument number; use `get_instrument(n)` to create on demand |
-| `TP_x`, `TP_y` | Project screen, `track` param | the selected track and row; almost every screen reads these to know what to show |
+| `TP_x`, `TP_y` | Tracker view, `track` param | the selected track and row; almost every screen reads these to know what to show |
 | `screens`, `screen_ind` | `init` | the screen objects and the one shown; change with `goto_screen(n)` |
 | `transport_pulse` | sequencer clock | pulses since play started; the shared grid launch quantize uses |
-| `queue_marks` | Project screen | track -> marked row (SPACE), launched together with CTRL+SPACE |
+| `queue_marks` | Tracker view | track -> marked row (SPACE), launched together with CTRL+SPACE |
 | `recorder` | `init` | the one record page object |
 | `file_picker` | `get_file_picker` | the one file picker |
 | `shown_sample`, `shown_clip` | `redraw` / sample screens | which sample is on screen, so the engine's playhead reports and the listen loop can be matched or stopped |
@@ -743,7 +743,7 @@ not use norns' layout setting. All keys go through `keyboard.code(k, v)` in `zyx
 8. An active bounce (its menu, or ESC).
 9. `CTRL+SHIFT+M` MIDI learn; ESC cancels a pending learn.
 10. `CTRL+<digit>`: select track.
-11. Global navigation and transport: `CTRL+K` (Project / FX), `CTRL+S` on the Project screen
+11. Global navigation and transport: `CTRL+K` (Tracker / FX), `CTRL+S` on the Tracker view
     (quick save), `CTRL+U` (Project settings), `CTRL+I` (Instrument / LFO page), `CTRL+J`
     (Track), `CTRL+P` (Pattern / Pattern settings), `CTRL+F` (uses), `CTRL+SPACE`,
     `CTRL+SHIFT+SPACE` (queue), `CTRL+ENTER` (play/stop), `CTRL+SHIFT+ENTER` (stop all),
@@ -768,7 +768,7 @@ Each is a self-contained module with its own redraw clock and key handler. They 
 same state as the screens (`tracks[i]:playPtn`, `queue_marks`, `params:set`,
 `track:beat_repeat`, `track:throw`, `track:punch`, `track:live_on`), so a mark made on the
 grid launches from the keyboard and the other way round. The grid shows the 6 rows the
-Project screen shows (`Project.view_shift`, `Project.grid_select`, `Project.grid_scroll`).
+Tracker view shows (`Tracker.view_shift`, `Tracker.grid_select`, `Tracker.grid_scroll`).
 
 ### MIDI in
 
@@ -908,8 +908,8 @@ warnings before load/new.
 
 Bundles find the files to include by scanning the saved project for any text that is the
 path of an existing file, so a new file-valued field is bundled without changes. Merges
-renumber the incoming patterns and instruments to free numbers and are placed on the Project
-screen before anything changes.
+renumber the incoming patterns and instruments to free numbers and are placed on the Tracker
+view before anything changes.
 
 ---
 

@@ -1,4 +1,4 @@
--- bounce (CTRL+B on a slot of the Project screen), one slot at a time.
+-- bounce (CTRL+B on a slot of the Tracker view), one slot at a time.
 --
 -- A slot of a sound the norns makes: the slot plays once from its pattern's start and its track is
 -- recorded for the pattern's length, dry (before the reverb, the delay and the flanger it sends to,
@@ -265,8 +265,8 @@ function Bounce.done(s)
     end
   end
   if track_patterns[s.t][s.row]==s.ptn then
-    -- a step of the Project screen's undo: CTRL+Z puts the old pattern back (the clip instrument stays)
-    project_.slot_step("bounce",s.t,s.row,pn,{pn})
+    -- a step of the Tracker view's undo: CTRL+Z puts the old pattern back (the clip instrument stays)
+    tracker_.slot_step("bounce",s.t,s.row,pn,{pn})
   end
   -- the clip is the pattern's instrument as ENTER on the Instrument screen makes it so: the pattern is
   -- read again for it, and only then does it play (in its slot by now, so it knows its track)
@@ -527,7 +527,7 @@ function Bounce.norns_key(k,z)
   end
 end
 
--- the menu, over the Project screen: a row a choice, the chosen one as a chip
+-- the menu, over the Tracker view: a row a choice, the chosen one as a chip
 function Bounce.redraw()
   if not Bounce.menu() then
     return

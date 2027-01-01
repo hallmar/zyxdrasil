@@ -1,7 +1,7 @@
 -- the help page: CTRL+H opens it and it stays, on the screens that have one (help_rows); CTRL+H
 -- again or ESC closes it, and a key that goes to a screen (CTRL+K, P, I, J, L, U) closes it and goes there.
 -- Pattern screen: the shortcodes for the pattern's instrument (from schema.shortcodes, so it follows
--- the code) and a short summary of the pattern syntax. Project and Mixer: their key combinations.
+-- the code) and a short summary of the pattern syntax. Tracker and Mixer: their key combinations.
 -- Keep the key lists in step with the keyboard code of those screens and of zyxdrasil.lua.
 local Help={}
 
@@ -32,7 +32,7 @@ end
 -- the keys that work on every screen (zyxdrasil.lua keyboard.code): the pages, then the rest
 local function screen_keys(rows)
   heading(rows,"screens")
-  item(rows,"CTRL+K","project")
+  item(rows,"CTRL+K","tracker")
   note(rows,"again: fx (reverb, delay)")
   item(rows,"CTRL+P","pattern")
   item(rows,"CTRL+I","instrument")
@@ -247,10 +247,10 @@ function Help.pattern_rows(inst)
   return rows
 end
 
-function Help.project_rows()
+function Help.tracker_rows()
   local rows={}
   screen_keys(rows) -- the main help page: the pages first
-  heading(rows,"project")
+  heading(rows,"tracker")
   item(rows,"arrows","move")
   note(rows,"hold UP, DOWN: keeps going")
   item(rows,"SHIFT+arrows","select slots")
@@ -414,7 +414,7 @@ function Help.project_menu_rows()
   item(rows,"LEFT RIGHT","change a setting")
   item(rows,"SHIFT+L/R","tempo: 10 BPM")
   item(rows,"ESC","back from a name, a list")
-  item(rows,"CTRL+K","back to project")
+  item(rows,"CTRL+K","back to tracker")
   heading(rows,"rows")
   item(rows,"quick save","same name")
   note(rows,"first time: asks a name")
@@ -445,7 +445,7 @@ function Help.project_menu_rows()
   note(rows,"new numbers. Not settings:")
   note(rows,"tempo, mixer, fx, tracks")
   note(rows,"then place it on the")
-  note(rows,"project screen")
+  note(rows,"tracker view")
   note(rows,"zxcvbn: data/zxcvbn, its")
   note(rows,"tracks 1-8 in one row")
   item(rows,"new project","ENTER twice")
@@ -489,7 +489,7 @@ function Help.project_menu_rows()
   item(rows,"launch quantize","")
   note(rows,"when queued ones start")
   item(rows,"swing","off, 16th or 8th")
-  item(rows,"lap timer","on project screen")
+  item(rows,"lap timer","on tracker view")
   note(rows,"its value here: the total")
   note(rows,"the 2nd of each pair late")
   note(rows,"all saved with the project")
@@ -645,7 +645,7 @@ function Help.audio_out_rows()
   return rows
 end
 
--- the FX screen (CTRL+K on the Project screen; lib/fxview.lua)
+-- the FX screen (CTRL+K on the Tracker view; lib/fxview.lua)
 function Help.fx_rows()
   local rows={}
   heading(rows,"fx")
@@ -659,7 +659,7 @@ function Help.fx_rows()
   item(rows,"CTRL+Y","redo (CTRL+SHIFT+Z)")
   item(rows,"CTRL+SHIFT+M","MIDI learn")
   note(rows,"move a control; again: off")
-  item(rows,"CTRL+K","back to project")
+  item(rows,"CTRL+K","back to tracker")
   item(rows,"E2","select setting")
   item(rows,"E3","change it")
   heading(rows,"reverb")

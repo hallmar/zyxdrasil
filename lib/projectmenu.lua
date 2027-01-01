@@ -1,5 +1,5 @@
 -- the Project settings page: CTRL+U from any screen; again does nothing (CTRL+K etc. leave it).
--- CTRL+S on the Project screen quick-saves (the first time, this page asks for a name).
+-- CTRL+S on the Tracker view quick-saves (the first time, this page asks for a name).
 --   UP/DOWN, E2      pick a row (PAGE UP/DOWN: PAGE_ROWS at a time, in the lists too)
 --   ENTER, K3        do it (RIGHT too, on the rows and in the lists)
 --   LEFT/RIGHT, E3   change a setting (tempo, launch quantize, swing, MIDI feedback)
@@ -7,10 +7,10 @@
 --   ESC, K2          back from the name or the list
 -- Rows: quick save (the current project; the first time it asks for a name), save as, load,
 -- make bundle (saves, then zips the project with its samples) and load bundle, merge (another
--- project or a zxcvbn PSET, placed on the Project screen: lib/merge.lua), new project and template
+-- project or a zxcvbn PSET, placed on the Tracker view: lib/merge.lua), new project and template
 -- (the saved project a new one starts as; BACKSPACE on the row: none); save all
 -- instruments (to the instrument library: lib/instlib.lua) and clean up (deletes the patterns in no
--- slot and the instruments nothing uses: Project.cleanup), each ENTER twice, with what they'd do
+-- slot and the instruments nothing uses: Tracker.cleanup), each ENTER twice, with what they'd do
 -- shown as the row's value; then the
 -- playback settings, the record page's metronome (lib/recorder.lua) and MIDI feedback (lib/midifb.lua):
 -- params saved with the project. Launch quantize, swing, the metronome and MIDI feedback are kept out
@@ -83,7 +83,7 @@ function projectmenu:open()
   self.after_save=nil
 end
 
--- CTRL+S on the Project screen: save under the current name; the first time, this page asks one
+-- CTRL+S on the Tracker view: save under the current name; the first time, this page asks one
 function projectmenu:quick_save()
   self:open()
   if projectfile_.current~=nil then
@@ -303,14 +303,14 @@ function projectmenu:do_row()
         or string.format("saved %d to the library",saved))
     end
   elseif r.id=="cleanup" then
-    local plan=project_.cleanup_plan()
+    local plan=tracker_.cleanup_plan()
     if #plan.patterns==0 and plan.counted==0 then
-      project_.cleanup(plan) -- untouched instruments only, if any
+      tracker_.cleanup(plan) -- untouched instruments only, if any
       show_message("nothing to clean up")
       return
     end
     if self:confirmed("cleanup","","ENTER again: delete them") then
-      project_.cleanup(plan)
+      tracker_.cleanup(plan)
       self.cleanup_cache=nil
       show_message(string.format("deleted %d pat, %d inst",#plan.patterns,plan.counted),3)
     end
@@ -322,7 +322,7 @@ function projectmenu:cleanup_value()
   local now=util.time()
   local c=self.cleanup_cache
   if c==nil or now-c.time>0.5 then
-    local plan=project_.cleanup_plan()
+    local plan=tracker_.cleanup_plan()
     local v="none"
     if #plan.patterns>0 or plan.counted>0 then
       v=string.format("%d pat %d inst",#plan.patterns,plan.counted)
@@ -345,7 +345,7 @@ local function save_all_count()
 end
 
 -- a project or zxcvbn PSET from the merge list: read it, check there are numbers for it, then
--- place it on the Project screen
+-- place it on the Tracker view
 function projectmenu:merge(item)
   local block,why
   if item.pset~=nil then

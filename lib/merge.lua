@@ -12,7 +12,7 @@
 --                 the track settings (volume, transpose, scale, mute groups, repeats).
 --   samples       stay where they are: instruments keep the sample's full path (a bundle of the
 --                 live set collects them, wherever they are).
--- The block is placed on the Project screen (Project:start_placing): its rows must be empty on all
+-- The block is placed on the Tracker view (Tracker:start_placing): its rows must be empty on all
 -- 8 tracks, with an empty row (or the end of the grid) above and below, so songs never run into
 -- each other's islands. Nothing changes until it is placed; it isn't saved until the project is.
 local Merge={}

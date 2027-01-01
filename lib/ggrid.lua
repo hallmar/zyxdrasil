@@ -1,5 +1,5 @@
 -- the grid (16x8): launches patterns, mutes, solos, retrig holds, beat repeats and the transport.
--- Columns 1-8 are tracks 1-8. Rows 1-6 are the slot rows the Project screen shows: the grid
+-- Columns 1-8 are tracks 1-8. Rows 1-6 are the slot rows the Tracker view shows: the grid
 -- follows the screen's scroll, and UP/DOWN here scroll the screen.
 local GGrid={}
 
@@ -66,7 +66,7 @@ function GGrid:init()
   end)
 end
 
--- the beat's first half: queued things are lit, like on the Project screen
+-- the beat's first half: queued things are lit, like on the Tracker view
 local function blink_on()
   return clock.get_beats()%1<0.5
 end
@@ -131,7 +131,7 @@ end
 
 function GGrid:launch_levels()
   local lv=blank()
-  local shift=project_.view_shift()
+  local shift=tracker_.view_shift()
   local repeats=self:repeat_layer()
   local throws=self:throw_layer()
   for t=1,8 do
@@ -248,7 +248,7 @@ function GGrid:key(x,y,z)
     if z==1 then toggle_solo(x) end
   elseif x==COL_ROW_LAUNCH and y<=SLOT_ROWS then
     if z==1 then
-      local row=project_.view_shift()+y
+      local row=tracker_.view_shift()+y
       if row>255 then
         return -- rows run 01-FF
       end
@@ -343,12 +343,12 @@ function GGrid:hold_scroll(d,z)
     self.scroll_dir=nil
   end
   if z==1 then
-    project_.grid_scroll(d)
+    tracker_.grid_scroll(d)
     self.scroll_dir=d
     self.scroll_clock=clock.run(function()
       clock.sleep(REPEAT_DELAY)
       while true do
-        project_.grid_scroll(d)
+        tracker_.grid_scroll(d)
         clock.sleep(REPEAT_TIME)
       end
     end)
@@ -357,11 +357,11 @@ end
 
 -- a slot: mark it (MARK held) or queue it; the screen's cursor goes there either way
 function GGrid:slot(t,y)
-  local row=project_.view_shift()+y
+  local row=tracker_.view_shift()+y
   if row>255 then
     return -- rows run 01-FF; the screen can scroll past FF with the keyboard
   end
-  project_.grid_select(t,y)
+  tracker_.grid_select(t,y)
   if self.mark_held then
     toggle_queue_mark(t,row)
   else

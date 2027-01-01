@@ -1,5 +1,5 @@
 -- bundles: a project in one zip, with its samples and their .cursors files, to take to another
--- norns. Made and opened from the project menu (CTRL+S on the Project screen).
+-- norns. Made and opened from the project menu (CTRL+S on the Tracker view).
 -- They live in data/zyxdrasil/bundles/<project>.zip; copy them between norns by hand (SMB, maiden).
 --
 -- In the zip:

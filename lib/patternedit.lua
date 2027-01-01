@@ -61,7 +61,7 @@ function PatternEdit:keyboard(k,v)
       if self.mode=="sample" then
         self.mode="vterm"
         if self.sample_from~=nil then
-          goto_screen(self.sample_from) -- it was opened from the Project screen (TAB on a slot)
+          goto_screen(self.sample_from) -- it was opened from the Tracker view (TAB on a slot)
         end
       elseif self:sample()~=nil then
         self.mode="sample"
@@ -142,7 +142,7 @@ function PatternEdit:redraw()
   screen.text_center(hex:sub(1,1))
   screen.move(3,30)
   screen.text_center(hex:sub(2,2))
-  -- play progress of this slot, filling top to bottom, like the Project screen
+  -- play progress of this slot, filling top to bottom, like the Tracker view
   local t=tracks[TP_x]
   local ptn=self:pattern()
   if ptn~=nil and params:get("play")==1 and t.CurrentPtn==TP_y then

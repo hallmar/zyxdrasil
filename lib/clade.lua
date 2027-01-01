@@ -578,8 +578,8 @@ end
 
 -- CTRL+SHIFT+RIGHT: show a new instrument, the lowest free number (never edited, no pattern uses
 -- it: mx.synths with defaults). When the shown one is already free, RIGHT takes the next free number
--- above it and LEFT the next below, so presses count up or down (as new patterns do on the Project
--- screen). Not assigned: ENTER does that.
+-- above it and LEFT the next below, so presses count up or down (as new patterns do on the Tracker
+-- view). Not assigned: ENTER does that.
 function clade:new_instrument(d)
   local n
   if instrument_.is_free(self.inst_n) then

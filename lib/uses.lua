@@ -1,8 +1,8 @@
--- where it is used (CTRL+F; from Zyxi's lua/ui/uses.lua): on the Project and Pattern screens the
+-- where it is used (CTRL+F; from Zyxi's lua/ui/uses.lua): on the Tracker view and Pattern screen the
 -- slots that hold the pattern under the cursor; on the Instrument screen the patterns that play the
 -- instrument shown, each with its slots.
 --   UP/DOWN, E2      pick one (PAGE UP/DOWN: PAGE_ROWS at a time)
---   ENTER, K3        to that slot on the Project screen
+--   ENTER, K3        to that slot on the Tracker view
 --   ESC, CTRL+F, K2  back to where it was asked
 local uses={}
 
@@ -164,7 +164,7 @@ function uses:redraw()
       local name=row_names[it.row]
       local t=tracks[it.track]
       local state=(params:get("play")==1 and t.CurrentPtn==it.row) and "plays" or (t.queuedRow==it.row and "waits" or nil)
-      screen.text(look.left(4,"P"..hex(it.pattern).."  "..hex(it.row)..(name~=nil and (" "..name) or "").."  "..project_.track_label(it.track),state))
+      screen.text(look.left(4,"P"..hex(it.pattern).."  "..hex(it.row)..(name~=nil and (" "..name) or "").."  "..tracker_.track_label(it.track),state))
       if params:get("play")==1 and t.CurrentPtn==it.row then
         screen.move(127,y)
         screen.text_right("plays")

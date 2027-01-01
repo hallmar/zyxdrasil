@@ -1,7 +1,7 @@
 # zyxdrasil ideas
 
 - ON ICE (2026-12-09): render a project to a stem bundle, like the Dirtywave M8 render. One .wav per track,
-  plus master, with the patterns played in the order the Project view gives.
+  plus master, with the patterns played in the order the Tracker view gives.
   Feasible as a real-time render only: sequencing lives in the Lua clock, so no faster-than-real-time/NRT render.
   What exists:
     - every track already has its own stereo bus in the engine (bus1-bus10, Engine_zyxdrasil.sc); most synths

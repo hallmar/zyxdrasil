@@ -1,9 +1,9 @@
-local Project={}
+local Tracker={}
 
 local gridmatrix_x={} -- create the matrix that has the coordinate grid for X
 local gridmatrix_y={} -- create the matrix that has the coordinate grid for Y
 local TP_y_rect = 1
-local project_view_shift = 0
+local tracker_view_shift = 0
 local last_pattern_no = 1
 
 local function hex2(n)
@@ -13,7 +13,7 @@ end
 -- CTRL+SHIFT+C: the slot's pattern is copied to the lowest free number, and the copy takes its place
 -- in the slot. The original stays wherever else it is placed. A playing or queued slot carries on
 -- with the copy.
-function Project.clone_slot(t,row)
+function Tracker.clone_slot(t,row)
   local from=track_patterns[t][row]
   local ptn=from~=0 and patterns[from] or nil
   if ptn==nil then
@@ -26,7 +26,7 @@ function Project.clone_slot(t,row)
     return
   end
   local c=ptn:clone(n)
-  Project.note_clone(t,row,n) -- the slot takes the copy, as a step for CTRL+Z
+  Tracker.note_clone(t,row,n) -- the slot takes the copy, as a step for CTRL+Z
   last_pattern_no=n
   c:parse_tli()
   if c.tli~=nil or c:is_empty() then
@@ -40,7 +40,7 @@ local function pattern_exists(n)
 end
 
 -- CTRL+LEFT/RIGHT: the nearest existing pattern number before (d=-1) or after (d=1) n; nil if none
-function Project.step_pattern(n,d)
+function Tracker.step_pattern(n,d)
   local m=n+d
   while m>=1 and m<=255 do
     if pattern_exists(m) then
@@ -52,13 +52,13 @@ end
 
 -- CTRL+LEFT/RIGHT on a slot: the previous or next existing pattern. An empty slot gets the last
 -- used one (or the first that exists). New patterns come from CTRL+SHIFT+RIGHT.
-function Project.browse_slot(t,row,d)
+function Tracker.browse_slot(t,row,d)
   local cur=track_patterns[t][row]
   local n
   if cur==0 then
-    n=pattern_exists(last_pattern_no) and last_pattern_no or Project.step_pattern(0,1)
+    n=pattern_exists(last_pattern_no) and last_pattern_no or Tracker.step_pattern(0,1)
   else
-    n=Project.step_pattern(cur,d)
+    n=Tracker.step_pattern(cur,d)
   end
   if n==nil then
     if cur==0 then
@@ -78,7 +78,7 @@ end
 -- pattern, CTRL+SHIFT+RIGHT takes the next free number above it and CTRL+SHIFT+LEFT the next below, so
 -- presses count up or down (the one left behind is free again, so the lowest free would flip between
 -- two numbers).
-function Project.new_slot_pattern(t,row,d)
+function Tracker.new_slot_pattern(t,row,d)
   d=d or 1
   local cur=track_patterns[t][row] or 0
   local n
@@ -112,7 +112,7 @@ end
 -- every slot that holds it (those tracks stop or dequeue) and its number is free again. Its
 -- instrument stays.
 local delete_armed=nil -- {n=pattern, until=time} after the first press
-function Project.delete_slot_pattern(t,row)
+function Tracker.delete_slot_pattern(t,row)
   local n=track_patterns[t][row]
   if n==0 or patterns[n]==nil then
     show_message("no pattern here")
@@ -199,8 +199,8 @@ local function apply(what,cells,names,created)
   return e
 end
 
--- CTRL+SHIFT+C (Project.clone_slot): the copy n takes the slot
-function Project.note_clone(t,row,n)
+-- CTRL+SHIFT+C (Tracker.clone_slot): the copy n takes the slot
+function Tracker.note_clone(t,row,n)
   apply("clone",{{t,row,n}},nil,{n})
 end
 
@@ -329,7 +329,7 @@ local function rows_word(r1,r2)
 end
 
 -- INSERT: empty rows at the cursor (as many as the box has rows); the rows from there down move down
-function Project:insert_rows()
+function Tracker:insert_rows()
   local _,_,r1,r2=self:area()
   local k=r2-r1+1
   self.sel=nil
@@ -349,7 +349,7 @@ function Project:insert_rows()
 end
 
 -- CTRL+DELETE: the cursor's row (the box's rows) goes; the rows below move up
-function Project:delete_rows()
+function Tracker:delete_rows()
   local _,_,r1,r2=self:area()
   local k=r2-r1+1
   self.sel=nil
@@ -367,7 +367,7 @@ function Project:delete_rows()
 end
 
 -- ALT+UP/DOWN: the cursor's row (the box's rows) changes places with the row above, below
-function Project:shift_rows(d)
+function Tracker:shift_rows(d)
   local _,_,r1,r2=self:area()
   if (d<0 and r1==1) or (d>0 and r2==ROWS) then
     return
@@ -389,7 +389,7 @@ end
 
 -- CTRL+D: the cursor's row (the box's rows) again in the rows right below, over what is there;
 -- copies (CTRL+SHIFT+D): as new patterns
-function Project:duplicate_rows(copies)
+function Tracker:duplicate_rows(copies)
   local _,_,r1,r2=self:area()
   local k=r2-r1+1
   self.sel=nil
@@ -409,7 +409,7 @@ function Project:duplicate_rows(copies)
       for t=1,8 do
         local n=track_patterns[t][r]
         if n~=0 and patterns[n]~=nil and new[n]==nil then
-          local m=Project.free_number_but(taken)
+          local m=Tracker.free_number_but(taken)
           if m==nil then
             show_message("no free pattern")
             return
@@ -441,7 +441,7 @@ function Project:duplicate_rows(copies)
 end
 
 -- HOME, END: the first and the last row with a pattern in it (nil: there is none)
-function Project.used_rows()
+function Tracker.used_rows()
   local first,last=nil,nil
   for r=1,ROWS do
     for t=1,8 do
@@ -456,13 +456,13 @@ function Project.used_rows()
 end
 
 -- the box: tracks t1-t2, rows r1-r2 (the cursor's slot when nothing is selected)
-function Project:area()
+function Tracker:area()
   local t,r=TP_x,TP_y
   local s=self.sel or {t=t,row=r}
   return math.min(s.t,t),math.max(s.t,t),math.min(s.row,r),math.max(s.row,r)
 end
 
-function Project:copy_area(cut)
+function Tracker:copy_area(cut)
   local t1,t2,r1,r2=self:area()
   self.sel=nil
   local whole=t1==1 and t2==8
@@ -496,9 +496,9 @@ local function free_number_but(taken)
   end
 end
 
-Project.free_number_but=free_number_but
+Tracker.free_number_but=free_number_but
 
-function Project:paste(copies)
+function Tracker:paste(copies)
   self.sel=nil
   if clipboard==nil then
     show_message("nothing copied")
@@ -567,7 +567,7 @@ function Project:paste(copies)
 end
 
 -- BACKSPACE: the box's slots (or the cursor's) are emptied
-function Project:clear_area()
+function Tracker:clear_area()
   local t1,t2,r1,r2=self:area()
   local many=self.sel~=nil
   self.sel=nil
@@ -599,7 +599,7 @@ end
 -- uses and no track has loaded (a track's loaded one plays its patterns without an instrument).
 -- counted: the instruments among them that are real (edited, named or assigned): untouched ones,
 -- made by browsing on the Instrument screen, go too without being counted.
-function Project.cleanup_plan()
+function Tracker.cleanup_plan()
   local in_slot={}
   for t=1,8 do
     for _,m in pairs(track_patterns[t] or {}) do
@@ -641,15 +641,15 @@ function Project.cleanup_plan()
 end
 
 -- delete what the plan lists. No undo: the saved project keeps them until the next save. The
--- Project screen's undo list and clipboard go (they could put a deleted number back in a slot).
-function Project.cleanup(plan)
+-- Tracker view's undo list and clipboard go (they could put a deleted number back in a slot).
+function Tracker.cleanup(plan)
   for _,n in ipairs(plan.patterns) do
     patterns[n]=nil
   end
   for _,n in ipairs(plan.instruments) do
     instruments[n]=nil
   end
-  Project.forget_edits(true)
+  Tracker.forget_edits(true)
 end
 
 -- CTRL+Z: the last cut, paste, clear, clone or move of rows is taken back. A slot or row name changed
@@ -686,11 +686,11 @@ end
 
 -- a slot gets another pattern, as one step CTRL+Z takes back (a bounce: lib/bounce.lua). created: the
 -- pattern numbers made for it, which go with the undo and come back with the redo
-function Project.slot_step(what,t,row,n,created)
+function Tracker.slot_step(what,t,row,n,created)
   apply(what,{{t,row,n}},nil,created)
 end
 
-function Project:undo()
+function Tracker:undo()
   local e=table.remove(edits)
   if e==nil then
     show_message("nothing to undo")
@@ -702,7 +702,7 @@ function Project:undo()
   show_message("undid "..e.what)
 end
 
-function Project:redo()
+function Tracker:redo()
   local e=table.remove(redos)
   if e==nil then
     show_message("nothing to redo")
@@ -723,7 +723,7 @@ end
 
 -- a project loaded, new or merged into: the undo list refers to the old slots. The clipboard holds
 -- pattern numbers, which mean other patterns in another project.
-function Project.forget_edits(clip_too)
+function Tracker.forget_edits(clip_too)
   edits={}
   redos={}
   if clip_too then
@@ -736,8 +736,8 @@ ROW_NAME_MAX=4 -- characters in a row name (CTRL+N), shown right of the slots
 SMALL_FONT={25,6} -- font face and size of the row numbers and names: tom-thumb, 3px wide letters (the rest: 1, 8)
 
 track_patterns = {}          -- create the matrix that maps patterns to tracks. Just a 2D array with ID numbers. 
-queue_marks = {}             -- SPACE on the Project screen: track -> marked row. CTRL+SPACE queues them all.
-row_names = {}               -- CTRL+N on the Project screen: row -> name (up to ROW_NAME_MAX characters). Saved in project.json.
+queue_marks = {}             -- SPACE on the Tracker view: track -> marked row. CTRL+SPACE queues them all.
+row_names = {}               -- CTRL+N on the Tracker view: row -> name (up to ROW_NAME_MAX characters). Saved in project.json.
 
 -- track names (CTRL+SHIFT+N): track -> name, shown in place of the track's number. Saved in project.json
 -- as track_names, keyed by the track's number as text, as Zyxi saves them. Zyxi's are up to 4 letters;
@@ -746,12 +746,12 @@ row_names = {}               -- CTRL+N on the Project screen: row -> name (up to
 TRACK_NAME_MAX=3
 track_names={}
 
-function Project.track_label(t)
+function Tracker.track_label(t)
   local n=track_names[t]
   return (n~=nil and n~="") and n or ("T"..t)
 end
 
-function Project.track_names_dump()
+function Tracker.track_names_dump()
   local out={}
   for t,name in pairs(track_names) do
     if name~="" then
@@ -761,7 +761,7 @@ function Project.track_names_dump()
   return out
 end
 
-function Project.track_names_load(data)
+function Tracker.track_names_load(data)
   track_names={}
   for k,name in pairs(type(data)=="table" and data or {}) do
     local t=tonumber(k)
@@ -772,7 +772,7 @@ function Project.track_names_load(data)
 end
 
 -- the row names for project.json: a JSON object keyed by row number (the table is sparse)
-function Project.row_names_dump()
+function Tracker.row_names_dump()
   local out={}
   for row,name in pairs(row_names) do
     if name~="" then
@@ -783,8 +783,8 @@ function Project.row_names_dump()
 end
 
 -- the row names from project.json; an older project has none
-function Project.row_names_load(data)
-  Project.forget_edits(true) -- every load and new project comes through here
+function Tracker.row_names_load(data)
+  Tracker.forget_edits(true) -- every load and new project comes through here
   row_names={}
   for k,name in pairs(type(data)=="table" and data or {}) do
     local row=tonumber(k)
@@ -884,13 +884,13 @@ function queue_slot(t,row,quiet)
 end
 
 -- the grid (lib/ggrid.lua) shows the slot rows the screen shows: rows view_shift()+1 to +6
-function Project.view_shift()
-  return project_view_shift
+function Tracker.view_shift()
+  return tracker_view_shift
 end
 
 -- a grid slot puts the cursor there (row: 1-6, as shown)
-function Project.grid_select(t,row)
-  TP_y=project_view_shift+row
+function Tracker.grid_select(t,row)
+  TP_y=tracker_view_shift+row
   TP_y_rect=row
   if TP_x~=t then
     params:set("track",t) -- sets TP_x, like LEFT/RIGHT
@@ -900,10 +900,10 @@ end
 
 -- the grid's UP/DOWN: the view scrolls one row (rows run 01-FF). The cursor stays on its slot,
 -- unless that leaves the view: then it moves along with the view's edge.
-function Project.grid_scroll(d)
-  project_view_shift=util.clamp(project_view_shift+d,0,255-6)
-  TP_y=util.clamp(TP_y,project_view_shift+1,project_view_shift+6)
-  TP_y_rect=TP_y-project_view_shift
+function Tracker.grid_scroll(d)
+  tracker_view_shift=util.clamp(tracker_view_shift+d,0,255-6)
+  TP_y=util.clamp(TP_y,tracker_view_shift+1,tracker_view_shift+6)
+  TP_y_rect=TP_y-tracker_view_shift
 end
 
 -- Magic numbers list:
@@ -912,14 +912,14 @@ end
 -- 256 : this is the number of patterns/rows that will be available overall.
 -- Gridmatrix magic numbers: These are just hard coded offsets to center stuff and shift the UI around a bit.
 
-function Project:new(o)
+function Tracker:new(o)
   o=o or {}
   setmetatable(o,self)
   self.__index=self
   o:init()
   return o
 end
-function Project:init()
+function Tracker:init()
   self.state=STATE_VTERM
   self.states={}
   self.ctrl_on=false
@@ -967,11 +967,11 @@ function Project:init()
 end
 
 -- the help page (CTRL+H): this screen's keys
-function Project:help_rows()
-  return help_.project_rows(),"HELP project"
+function Tracker:help_rows()
+  return help_.tracker_rows(),"HELP tracker"
 end
 
-function Project:keyboard(k,v)
+function Tracker:keyboard(k,v)
   if self.placing~=nil then
     self:placing_key(k,v)
     return
@@ -983,7 +983,7 @@ end
 -- that UP/DOWN move (SHIFT: to the next row it fits at) and ENTER puts in. ESC cancels. It fits
 -- where its rows are empty on all 8 tracks with an empty row above and below; elsewhere the
 -- outline blinks. norns: E2/E3 move, K3 places, K2 cancels.
-function Project:start_placing(block,plan,row)
+function Tracker:start_placing(block,plan,row)
   self:stop_naming()
   self:release_throws()
   self.placing={block=block,plan=plan,row=row}
@@ -991,7 +991,7 @@ function Project:start_placing(block,plan,row)
   show_message(string.format("place %s: %d row%s",block.name,block.height,block.height==1 and "" or "s"),3)
 end
 
-function Project:cancel_placing()
+function Tracker:cancel_placing()
   if self.placing~=nil then
     self.placing=nil
     show_message("merge cancelled")
@@ -999,14 +999,14 @@ function Project:cancel_placing()
 end
 
 -- the view follows the block: its first row, with the row above it, on screen; the cursor on it
-function Project:show_placing()
+function Tracker:show_placing()
   local p=self.placing
   TP_y=p.row
-  project_view_shift=util.clamp(p.row-2,0,255-6)
-  TP_y_rect=TP_y-project_view_shift
+  tracker_view_shift=util.clamp(p.row-2,0,255-6)
+  TP_y_rect=TP_y-tracker_view_shift
 end
 
-function Project:move_placing(d,to_fit)
+function Tracker:move_placing(d,to_fit)
   local p=self.placing
   local last=255-p.block.height+1
   local row=util.clamp(p.row+d,1,last)
@@ -1017,7 +1017,7 @@ function Project:move_placing(d,to_fit)
   self:show_placing()
 end
 
-function Project:place()
+function Tracker:place()
   local p=self.placing
   local ok,what=merge_.apply(p.block,p.row)
   if not ok then
@@ -1025,7 +1025,7 @@ function Project:place()
     return
   end
   self.placing=nil
-  Project.forget_edits()
+  Tracker.forget_edits()
   if what.samples~=nil then
     show_message(string.format("merged %s: %s",p.block.name,what.samples),4)
   else
@@ -1033,7 +1033,7 @@ function Project:place()
   end
 end
 
-function Project:placing_key(k,v)
+function Tracker:placing_key(k,v)
   if v==0 then
     return
   end
@@ -1052,13 +1052,13 @@ end
 
 -- naming a row (CTRL+N): typing goes into the name until ENTER, ESC or CTRL+N.
 -- The arrows end it too, and then move as usual.
-function Project:stop_naming()
+function Tracker:stop_naming()
   self.naming=nil
 end
 
 -- true when the key was used for the name. self.naming: the row being named, or "track" (the
 -- selected track, CTRL+SHIFT+N)
-function Project:naming_key(k,v)
+function Tracker:naming_key(k,v)
   if self.naming==nil then
     return false
   end
@@ -1093,7 +1093,7 @@ function Project:naming_key(k,v)
 end
 
 -- SHIFT+arrows start a box where the cursor is (or keep growing it); plain arrows drop it
-function Project:select_key(k)
+function Tracker:select_key(k)
   if k:sub(1,6)=="SHIFT+" then
     self.sel=self.sel or {t=TP_x,row=TP_y}
   else
@@ -1103,7 +1103,7 @@ end
 
 -- UP/DOWN: rows run 01-FF. The highlight moves; the view scrolls only when it's on its top or
 -- bottom row.
-function Project:move_row(d)
+function Tracker:move_row(d)
   if TP_y+d<1 or TP_y+d>255 then
     return
   end
@@ -1111,19 +1111,19 @@ function Project:move_row(d)
   if TP_y_rect+d>=1 and TP_y_rect+d<=6 then
     TP_y_rect=TP_y_rect+d
   else
-    project_view_shift=util.clamp(project_view_shift+d,0,255-6)
+    tracker_view_shift=util.clamp(tracker_view_shift+d,0,255-6)
   end
 end
 
 -- the cursor to a row: the view moves only as far as it has to
-function Project:goto_row(row)
+function Tracker:goto_row(row)
   TP_y=util.clamp(row,1,255)
-  project_view_shift=util.clamp(project_view_shift,math.max(TP_y-6,0),math.min(TP_y-1,255-6))
-  TP_y_rect=TP_y-project_view_shift
+  tracker_view_shift=util.clamp(tracker_view_shift,math.max(TP_y-6,0),math.min(TP_y-1,255-6))
+  TP_y_rect=TP_y-tracker_view_shift
 end
 
 -- the cursor to a slot (the list of CTRL+F)
-function Project:goto_slot(t,row)
+function Tracker:goto_slot(t,row)
   self.sel=nil
   self:goto_row(row)
   if TP_x~=t then
@@ -1131,14 +1131,14 @@ function Project:goto_slot(t,row)
   end
 end
 
-function Project:move_track(d)
+function Tracker:move_track(d)
   if TP_x+d>=1 and TP_x+d<=8 then
     TP_x=TP_x+d
     params:set("track",TP_x)
   end
 end
 
-function Project:keyboard_inner(k,v)
+function Tracker:keyboard_inner(k,v)
   if self:naming_key(k,v) then
     do return end
   end
@@ -1200,22 +1200,22 @@ function Project:keyboard_inner(k,v)
     do return end
   elseif k=="CTRL+LEFT" then
     if v==1 then
-      Project.browse_slot(TP_x,TP_y,-1)
+      Tracker.browse_slot(TP_x,TP_y,-1)
     end
     do return end
   elseif k=="CTRL+RIGHT" then
     if v==1 then
-      Project.browse_slot(TP_x,TP_y,1)
+      Tracker.browse_slot(TP_x,TP_y,1)
     end
     do return end
   elseif k=="CTRL+SHIFT+RIGHT" or k=="CTRL+SHIFT+LEFT" then
     if v==1 then
-      Project.new_slot_pattern(TP_x,TP_y,k=="CTRL+SHIFT+RIGHT" and 1 or -1)
+      Tracker.new_slot_pattern(TP_x,TP_y,k=="CTRL+SHIFT+RIGHT" and 1 or -1)
     end
     do return end
   elseif k=="CTRL+SHIFT+BACKSPACE" then
     if v==1 then
-      Project.delete_slot_pattern(TP_x,TP_y)
+      Tracker.delete_slot_pattern(TP_x,TP_y)
     end
     do return end
   elseif k=="BACKSPACE" then
@@ -1289,7 +1289,7 @@ function Project:keyboard_inner(k,v)
     -- the first, the last row with a pattern
     if v==1 then
       self.sel=nil
-      local first,last=Project.used_rows()
+      local first,last=Tracker.used_rows()
       if first~=nil then
         self:goto_row(k=="HOME" and first or last)
       end
@@ -1304,7 +1304,7 @@ function Project:keyboard_inner(k,v)
       if row~=nil then
         self:goto_row(row)
       else
-        show_message(Project.track_label(TP_x).." plays nothing")
+        show_message(Tracker.track_label(TP_x).." plays nothing")
       end
     end
     do return end
@@ -1316,7 +1316,7 @@ function Project:keyboard_inner(k,v)
     do return end
   elseif k=="CTRL+SHIFT+C" then
     if v==1 then
-      Project.clone_slot(TP_x,TP_y)
+      Tracker.clone_slot(TP_x,TP_y)
     end
     do return end
   elseif k=="SHIFT+ENTER" then
@@ -1333,7 +1333,7 @@ function Project:keyboard_inner(k,v)
   --self.states[self.state]:keyboard(k,v)
 end
 
-function Project:enc(k,d)
+function Tracker:enc(k,d)
   if self.placing~=nil then
     if (k==2 or k==3) and d~=0 then
       self:move_placing(d>0 and 1 or -1)
@@ -1346,7 +1346,7 @@ end
 -- norns keys: hold K2 = delay throw, hold K3 = reverb throw on the selected track (FX throws,
 -- track:throw). K1+K2 mutes the track, K1+K3 plays/stops.
 local THROW_KEYS={[2]="delay",[3]="reverb"}
-function Project:key(k,z)
+function Tracker:key(k,z)
   if self.placing~=nil then
     if z==1 and k==3 then
       self:place()
@@ -1385,7 +1385,7 @@ function Project:key(k,z)
 end
 
 -- leaving the screen lets go of its throws (the key's release goes to the next screen)
-function Project:release_throws()
+function Tracker:release_throws()
   for k,t in pairs(self.thrown or {}) do
     tracks[t]:throw(THROW_KEYS[k],"key",false)
   end
@@ -1393,13 +1393,13 @@ function Project:release_throws()
   self.k1=false
 end
 
-function Project:redraw() --TODO: make a sick UI
+function Tracker:redraw() --TODO: make a sick UI
   -- draw tracker columns (redraw() in zyxdrasil.lua clears the screen before every frame)
   -- to get the current status of how far the pattern has played I need to call
   -- tracks[TP_x].cfgPtn.track[i] where i is the note number. Figure out what how many indices are in the table.
   -- marked slots (SPACE) get a dim background, drawn under the text
   for t,row in pairs(queue_marks) do
-    local visible_row=row-project_view_shift
+    local visible_row=row-tracker_view_shift
     if visible_row>=1 and visible_row<=6 then
       screen.level(4)
       screen.rect(gridmatrix_x[t],gridmatrix_y[visible_row],11,7)
@@ -1409,7 +1409,7 @@ function Project:redraw() --TODO: make a sick UI
   -- the selection (SHIFT+arrows): a dim background under its slots on screen, the outline comes later
   if self.sel~=nil then
     local t1,t2,r1,r2=self:area()
-    local v1,v2=math.max(r1-project_view_shift,1),math.min(r2-project_view_shift,6)
+    local v1,v2=math.max(r1-tracker_view_shift,1),math.min(r2-tracker_view_shift,6)
     if v1<=v2 then
       screen.level(look.row_bg)
       screen.rect(gridmatrix_x[t1],gridmatrix_y[v1],gridmatrix_x[t2]-gridmatrix_x[t1]+11,gridmatrix_y[v2]-gridmatrix_y[v1]+7)
@@ -1450,8 +1450,8 @@ function Project:redraw() --TODO: make a sick UI
     for j=1,6 do
       screen.level(look.content)
       screen.move(gridmatrix_x[i]+5,gridmatrix_y[j]+6) --adding 5 and 6 to center with rect
-      if track_patterns[i][j+project_view_shift] ~= 0 then -- if current pattern slot isn't a 0 (no pattern assigned)
-        screen.text_center(string.format("%02X", track_patterns[i][j+project_view_shift])) --convert id to hex
+      if track_patterns[i][j+tracker_view_shift] ~= 0 then -- if current pattern slot isn't a 0 (no pattern assigned)
+        screen.text_center(string.format("%02X", track_patterns[i][j+tracker_view_shift])) --convert id to hex
       else
         screen.text_center("--")
       end
@@ -1466,7 +1466,7 @@ function Project:redraw() --TODO: make a sick UI
   screen.font_size(SMALL_FONT[2])
   for j=1,6 do
     screen.move(0,gridmatrix_y[j]+6)
-    screen.text(string.format("%02X", j+project_view_shift))
+    screen.text(string.format("%02X", j+tracker_view_shift))
   end
   screen.font_face(1)
   screen.font_size(8)
@@ -1482,7 +1482,7 @@ function Project:redraw() --TODO: make a sick UI
   for i=1,track_count do --draw progress bar for the pattern playing, when its row is on screen
     local row=tracks[i].CurrentPtn
     local ptn=row~=nil and patterns[track_patterns[i][row]] or nil
-    local visible_row=row~=nil and row-project_view_shift or 0
+    local visible_row=row~=nil and row-tracker_view_shift or 0
     if ptn~=nil and visible_row>=1 and visible_row<=6 then
       screen.level(15)
       screen.rect(gridmatrix_x[i],gridmatrix_y[visible_row],11*ptn.play_percent,7)
@@ -1497,7 +1497,7 @@ function Project:redraw() --TODO: make a sick UI
       if row==nil and params:get("play")==0 and t.CurrentPtn~=nil and track_patterns[i][t.CurrentPtn]~=0 then
         row=t.CurrentPtn
       end
-      local visible_row=row~=nil and row-project_view_shift or 0
+      local visible_row=row~=nil and row-tracker_view_shift or 0
       if row~=nil and visible_row>=1 and visible_row<=6 then
         screen.level(15)
         screen.rect(gridmatrix_x[i],gridmatrix_y[visible_row],11,7)
@@ -1510,7 +1510,7 @@ function Project:redraw() --TODO: make a sick UI
   -- the selection's outline, round its slots like the cursor's box (the part on screen)
   if self.sel~=nil then
     local t1,t2,r1,r2=self:area()
-    local v1,v2=math.max(r1-project_view_shift,1),math.min(r2-project_view_shift,6)
+    local v1,v2=math.max(r1-tracker_view_shift,1),math.min(r2-tracker_view_shift,6)
     if v1<=v2 then
       screen.level(look.text)
       screen.rect(gridmatrix_x[t1]-0.5,gridmatrix_y[v1]-0.5,gridmatrix_x[t2]-gridmatrix_x[t1]+12,gridmatrix_y[v2]-gridmatrix_y[v1]+8)
@@ -1560,7 +1560,7 @@ function Project:redraw() --TODO: make a sick UI
   screen.font_face(SMALL_FONT[1])
   screen.font_size(SMALL_FONT[2])
   for j=1,6 do
-    local row=j+project_view_shift
+    local row=j+tracker_view_shift
     local name=row_names[row] or ""
     if self.naming==row then
       screen.level(15)
@@ -1587,7 +1587,7 @@ end
 -- its head lit, and starts again at each launch point (the right end). While a launch is queued the
 -- fill is bright and the end blinks on the beat; it flashes when the launch happens. "pattern end":
 -- the highlighted track's pattern instead. "none": no line.
-function Project:draw_launch_line()
+function Tracker:draw_launch_line()
   local mode=params:get("launch_quant")
   if LAUNCH_QUANT_PULSES[mode]==nil or LAUNCH_QUANT_PULSES[mode]<=1 then
     return
@@ -1653,10 +1653,10 @@ end
 
 -- the block being placed: its patterns as lit slots with their new numbers, its row names, and an
 -- outline round its rows (blinking where it doesn't fit)
-function Project:draw_placing()
+function Tracker:draw_placing()
   local p=self.placing
   local b=p.block
-  local top=p.row-project_view_shift -- the block's first row on screen (may be above or below it)
+  local top=p.row-tracker_view_shift -- the block's first row on screen (may be above or below it)
   local fits=merge_.fits(b,p.row)
   for j=1,6 do
     local br=j-top+1
@@ -1698,4 +1698,4 @@ function Project:draw_placing()
   end
 end
 
-return Project
+return Tracker

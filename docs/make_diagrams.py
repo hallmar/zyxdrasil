@@ -181,7 +181,7 @@ def grid_doc():
 
     grid_page(doc, "Launcher", grid_launcher(lambda t, r: (["T%d" % t, "slot"], C["slot"])), [
         "slot: tap to queue it (an empty slot queues a stop); a tap on a slot whose launch still waits takes it back. Hold MARK + tap: mark it; GO queues the marks.",
-        "Rows 1-6 are the rows the Project screen shows; UP / DOWN scroll them (held: keep scrolling).",
+        "Rows 1-6 are the rows the Tracker view shows; UP / DOWN scroll them (held: keep scrolling).",
         "row launch (column 9): queue that row on all 8 tracks.",
         "SHIFT held: the slots are beat repeats (next page). THROW held: the slots are FX throws and knob punches (the page after).",
         "mute / solo: toggle. stop: only with SHIFT held (a tap alone shows a hint). retrig: held = retrig hold (drum tracks).",
@@ -339,7 +339,7 @@ def launchpad_doc():
 
     lp_page(doc, "Session", lp_session(lambda t, r: (["T%d" % t, "slot"], C["slot"])), lp_buttons("Session", right=LP_ROW_LAUNCH), [
         "slot: launch it (an empty slot stops the track; a slot whose launch still waits: it is taken back). The screen's cursor goes there.",
-        "Rows 1-6 are the rows the Project screen shows; ▲ ▼ scroll them.",
+        "Rows 1-6 are the rows the Tracker view shows; ▲ ▼ scroll them.",
         "► beside a row: launch that row on all 8 tracks.",
         "mute row, solo row: toggle that track.",
         "Shift held + slot: mark it (one a track). Click: launch the marked slots together; with none marked, the slot under the cursor.",
@@ -410,7 +410,7 @@ def launchpad_doc():
         "delay, reverb, flanger (columns 6-8): the sends of the instrument the track plays. They are written into the instrument, so they stay, and every track that plays the instrument has them. Dark: the instrument has no such send.",
         "► beside a row: the track the page sets, track 1 at the top.",
         "Lit from the bottom up to the value, the pad at the value bright: knobs orange, volume green, delay cyan, reverb purple, flanger yellow.",
-        "▲ ▼ scroll the Project screen's rows, as on the Session page. Device again: back to Session.",
+        "▲ ▼ scroll the Tracker view's rows, as on the Session page. Device again: back to Session.",
         LP_EVERY_PAGE,
     ])
 
@@ -436,7 +436,7 @@ def launchpad_doc():
         "Column 6, reverb decay: each pad about twice the one under it. Column 7: shimmer.",
         "Column 8: the flanger's level.",
         "Lit up to the value, the pad at the value bright: the DJ filter blue (lit from the middle), the delay green, the reverb purple, the flanger orange.",
-        "The ► buttons do nothing here. ▲ ▼ scroll the Project screen's rows. User again: back to Session.",
+        "The ► buttons do nothing here. ▲ ▼ scroll the Tracker view's rows. User again: back to Session.",
         LP_EVERY_PAGE,
     ])
 
@@ -447,7 +447,7 @@ def launchpad_doc():
     lp_page(doc, "Volume", pads, lp_buttons("Volume"), [
         "The volumes of tracks 1-8, a column each, in dB. A pad sets the track's volume there.",
         "Lit from the bottom up to the track's volume, the pad at the value bright: green, or white for a muted track.",
-        "The ► buttons do nothing here. ▲ ▼ scroll the Project screen's rows. Volume again: back to Session.",
+        "The ► buttons do nothing here. ▲ ▼ scroll the Tracker view's rows. Volume again: back to Session.",
         LP_EVERY_PAGE,
         "Click, Undo, Quantise, Shift + PLAY and Shift + Stop work as on the Session page.",
     ])

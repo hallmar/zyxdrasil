@@ -19,7 +19,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 |                    | zxcvbn                                     | zyxdrasil                                                               |
 | ------------------ | ------------------------------------------ | ----------------------------------------------------------------------- |
 | Tracks             | 10                                         | 8                                                                       |
-| What a track plays | one text page per track                    | up to 255 patterns, launched from an 8 × 255 slot grid (Project screen) |
+| What a track plays | one text page per track                    | up to 255 patterns, launched from an 8 × 255 slot grid (Tracker view) |
 | Sound settings     | one clade per track, in the track's params | up to 255 instruments, assigned per pattern, edited on their own screen |
 | Saving             | PSET, plus META archives (zip)             | named projects (folders), plus bundles (zip)                            |
 | Grid               | step sequencer, up to 14 steps per track   | pattern launcher: launch, mute, solo, stop, beat repeat, FX throws      |
@@ -30,7 +30,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 
 ### Projects, patterns and instruments
 
-- **Project screen (CTRL+K).** 8 track columns by 255 rows of pattern slots, numbered 01–FF in hex. A slot
+- **Tracker view (CTRL+K).** 8 track columns by 255 rows of pattern slots, numbered 01–FF in hex. A slot
   holds a pattern number; the same pattern can sit in many slots.
 - **Patterns.** Up to 255, created on demand. CTRL+SHIFT+RIGHT makes a new empty pattern in a slot,
   CTRL+LEFT/RIGHT steps through existing ones, CTRL+SHIFT+C clones the slot's pattern, CTRL+SHIFT+BACKSPACE
@@ -68,7 +68,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 - **Track screen (CTRL+J).** The selected track's settings: volume, probability, LFO shape, pitch, mute,
   mute group, transpose, scale, root note, retrig, the lengths of its six beat repeats, and their decay and pitch.
 - **Projects (CTRL+U, CTRL+S).** Saved by name in `data/zyxdrasil/projects/<name>/`, one file per pattern and
-  per instrument. CTRL+S on the Project screen quick-saves. Settings and new params are picked up by name, so
+  per instrument. CTRL+S on the Tracker view quick-saves. Settings and new params are picked up by name, so
   older projects keep loading as features are added. Samples stay where they are.
 - **Bundles.** A project zipped together with its samples (and their cursor files), to move it to another
   norns. Loading a bundle unpacks it into its own project folder.
@@ -80,20 +80,20 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   lists each path, old and new. Save to keep the new paths.
 - **Merging (Project settings > merge)** Brings the songs of another project, or a zxcvbn PSET, into the open
   one, to build a live set: its patterns, the instruments they use and its row names, with new numbers.
-  Settings don't come along. The song appears as a box on the Project screen to move to empty rows and drop
+  Settings don't come along. The song appears as a box on the Tracker view to move to empty rows and drop
   (more under Saving, below).
 - **New project (Project settings).** Starts an empty project; settings stay.
 - **Save all instruments (Project settings).** Every instrument of the project into the instrument library
   at once; unnamed ones are named after the project and their number.
 - **Clean up (Project settings).** Deletes every pattern that isn't in a slot, then every instrument that
   no pattern left and no track uses.
-- **Row names (CTRL+N).** Each Project screen row can have a name of up to 4 characters, shown on the right.
+- **Row names (CTRL+N).** Each Tracker view row can have a name of up to 4 characters, shown on the right.
 - **Track names (CTRL+SHIFT+N).** Up to 3 characters, shown in place of the track's number.
 - **Whole rows.** INSERT puts an empty row at the cursor, CTRL+DELETE takes the row out, ALT+UP/DOWN move it,
   CTRL+D duplicates it right below (CTRL+SHIFT+D: as new patterns). With rows selected they work on all of
   them. Names, what plays or waits, marks and follow-action jump rows go along. CTRL+Z undoes them, and
   CTRL+Y redoes what was undone.
-- **Where used (CTRL+F).** A list of the slots that hold the pattern (Project and Pattern screens), or of
+- **Where used (CTRL+F).** A list of the slots that hold the pattern (Tracker view and Pattern screen), or of
   the patterns that play the instrument (Instrument screen); ENTER goes to the slot.
 - **Rewriting lines (CTRL+B on the Pattern screen).** A list of ways to write a line again: invert, reverse,
   rotate, shuffle, strip codes, mirror, octave fold and scatter, chords to notes, arp to notes, euclid, to
@@ -113,7 +113,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   bar back), so a short repeat pressed just after a hit still catches it. Each track's decay (dB) and
   pitch (semitones) make every repeat quieter, and lower or higher, than the one before. Letting
   go picks up where the pattern would have been.
-- **FX throws.** Hold K2 (delay) or K3 (reverb) on the Project screen, or THROW plus a grid pad, and the track's
+- **FX throws.** Hold K2 (delay) or K3 (reverb) on the Tracker view, or THROW plus a grid pad, and the track's
   send opens to the throw level, also for notes already sounding. Throw levels are on the FX screen.
 - **Throws from the keyboard.** ALT+SHIFT+1–8 open a track's reverb send and ALT+SHIFT+Q–I (the keys under
   the digits) its delay send, while held, on any screen.
@@ -121,12 +121,12 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   plays on the track, until set back to "inst".
 - **Knob punches.** Each knob has a punch value on the Instrument screen: while THROW and a pad of grid rows
   3–6 are held (or a mapped "punch" param), the knob's field jumps there, and back on letting go.
-- **Lap timer** (Project settings): the time since a named row started to play, in the Project screen's
+- **Lap timer** (Project settings): the time since a named row started to play, in the Tracker view's
   top right corner.
 - **Mixer (CTRL+L).** Level meters and volume for 8 tracks, the audio input and the output; pages for the four
   knobs of every track; mute (M) and solo (SHIFT+M); quick keys 1–8 and Q–I to raise and lower tracks.
-- **CPU readout** of SuperCollider in the corner of the Project screen.
-- **Track display.** Track numbers on the Project screen are lit while the track plays and dim when muted; a
+- **CPU readout** of SuperCollider in the corner of the Tracker view.
+- **Track display.** Track numbers on the Tracker view are lit while the track plays and dim when muted; a
   pixel under each number flashes when the track triggers.
 
 ### Instruments
@@ -183,7 +183,7 @@ For every instrument:
 - **Flanger**, a send effect, idle unless something sends to it.
 - **DJ filter** on the master (AUDIO OUT screen: ENTER on the Mixer's out strip, or CTRL+L on the Mixer): one knob from low-pass to high-pass, in
   the style of the M8, with resonance and three filter pairs.
-- **FX screen (CTRL+K on the Project screen)** for the reverb, delay, flanger and throw levels.
+- **FX screen (CTRL+K on the Tracker view)** for the reverb, delay, flanger and throw levels.
 - **Delay: ping pong, pitch, wow and flutter, saturation, repeat tone** (FX screen). Ping pong puts the repeats
   left, right, left; type pitch moves each repeat once more by "repeat pitch"; wow and flutter waver the pitch;
   saturation holds the repeats down; repeat tone makes each one darker.
@@ -198,7 +198,7 @@ For every instrument:
 
 ### Controllers
 
-- **Grid (16 × 8)**, a pattern launcher that follows the Project screen: launch slots and rows, mark and go, mute,
+- **Grid (16 × 8)**, a pattern launcher that follows the Tracker view: launch slots and rows, mark and go, mute,
   solo, stop per track (SHIFT+stop), retrig hold, beat repeat (hold SHIFT), FX throws (hold THROW), scroll, and play with
   SHIFT held.
 - **Grid note page** (NOTE, column 15 row 6): play the selected track from the grid, in an orthogonal (an octave
@@ -257,11 +257,11 @@ zxcvbn. New or different:
 ## Changed behaviour
 
 - **Keys.** CTRL+ENTER plays (zxcvbn: CTRL+P). CTRL+P opens the Pattern screen, CTRL+I the Instrument screen
-  (zxcvbn: the tuner), CTRL+K the Project screen, CTRL+J the Track screen, CTRL+L the Mixer, CTRL+U the
+  (zxcvbn: the tuner), CTRL+K the Tracker view, CTRL+J the Track screen, CTRL+L the Mixer, CTRL+U the
   Project settings. CTRL+1–8 still selects a track; ALT+digit still toggles mute groups.
-- **K2 and K3.** On the Project screen they are FX throws; on the Pattern screen they still change the track.
+- **K2 and K3.** On the Tracker view they are FX throws; on the Pattern screen they still change the track.
   K1+K2 still mutes and K1+K3 still plays.
-- **CTRL+S.** On the Project screen it saves the project. On the Pattern screen it still re-reads the pattern
+- **CTRL+S.** On the Tracker view it saves the project. On the Pattern screen it still re-reads the pattern
   text, as in zxcvbn.
 - **DJ filter on samples and external input.** Melodic, drum, clip and midi's external input have a one-knob
   DJ filter (low-pass below 0, high-pass above) instead of a resonant low-pass. Their `i` code is now
@@ -308,8 +308,8 @@ closes it and goes there.
 
 | Screen | Open with | For |
 |---|---|---|
-| Project | CTRL+K | the slot grid: arrange and launch patterns |
-| FX | CTRL+K on the Project screen | reverb, delay, flanger, throw levels |
+| Tracker | CTRL+K | the slot grid: arrange and launch patterns |
+| FX | CTRL+K on the Tracker view | reverb, delay, flanger, throw levels |
 | Pattern | CTRL+P | the pattern's text |
 | Pattern settings | CTRL+P on the Pattern screen | follow actions, tempo, MIDI program |
 | Instrument | CTRL+I | the highlighted pattern's instrument |
@@ -322,8 +322,8 @@ closes it and goes there.
 | Mixer | CTRL+L | levels, knobs, mute, solo |
 | AUDIO IN, AUDIO OUT | ENTER on the Mixer's in or out strip (AUDIO OUT also CTRL+L on the Mixer) | input settings; the output level and everything on the whole mix: DJ filter, limiter, sidechain, EQ |
 | Project settings | CTRL+U | save, load, bundles, merge, new project, template, save all instruments, clean up, tempo, launch quantize, swing, lap timer, MIDI feedback |
-| Where used | CTRL+F on the Project, Pattern or Instrument screen | the slots of a pattern, the patterns of an instrument |
-| Help | CTRL+H (again: close) | the screen's keys; on the Pattern screen, the instrument's codes and the editor keys. The Project help starts with the list of screens |
+| Where used | CTRL+F on the Tracker view, Pattern or Instrument screen | the slots of a pattern, the patterns of an instrument |
+| Help | CTRL+H (again: close) | the screen's keys; on the Pattern screen, the instrument's codes and the editor keys. The Tracker help starts with the list of screens |
 
 On every screen:
 
@@ -332,7 +332,7 @@ On every screen:
 - ALT+1–9 and ALT+0 mute and unmute mute groups 1–10 *(zxcvbn)*. Each track belongs to one group (Track
   screen); by default track n is in group n.
 
-### Project screen
+### Tracker view
 
 - 8 track columns by 255 rows of slots, rows numbered 01–FF. A slot holds a pattern number.
 - Arrows move; holding UP or DOWN keeps going.
@@ -465,8 +465,8 @@ pattern number and how far through the pattern play is.
   a digit already at the end leaves the line as it is. CTRL+S applies it, as with typing.
   With lines marked, all of them move.
 - CTRL+S reads the text in, so the pattern plays what is written *(zxcvbn)*.
-- TAB shows the instrument's sample, when it has one. TAB on a slot of the Project screen opens the same
-  view, and TAB there goes back to the Project screen.
+- TAB shows the instrument's sample, when it has one. TAB on a slot of the Tracker view opens the same
+  view, and TAB there goes back to the Tracker view.
 - CTRL+O imports a MIDI file into the pattern (below).
 - norns: K2 and K3 go to the previous and next track; K1+K2 mutes; K1+K3 plays and stops. E1 is the track's
   volume, E2 and E3 its knobs 1 and 2.
@@ -835,7 +835,7 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
 - Beat repeat (grid) and retrig hold (grid, Track screen).
 - FX throws: K2/K3, the grid, and from the keyboard on any screen: ALT+SHIFT+1–8 open that track's reverb
   send, ALT+SHIFT+Q W E R T Y U I its delay send, for as long as the key is held; several can be held.
-- Knob punches (grid, mapped controller) and the lap timer (Project screen).
+- Knob punches (grid, mapped controller) and the lap timer (Tracker view).
 - Knobs, from MIDI, the arc, the Mixer and the encoders.
 
 ### Saving
@@ -864,7 +864,7 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
   folder match; a tie stays missing). The message says how many were found and how many are still missing
   ("NAME: found 3, 1 missing"); one still missing shows as "missing <file>" on the Instrument screen; the console lists
   each. Saving keeps the new paths.
-- Quick save (CTRL+S on the Project screen); save as (letters, 0–9, `-` and `_`; a taken name needs ENTER
+- Quick save (CTRL+S on the Tracker view); save as (letters, 0–9, `-` and `_`; a taken name needs ENTER
   twice); load (ENTER twice).
 - Bundles: a project zipped with its samples and their cursor files, made in the background, in
   `data/zyxdrasil/bundles`. Loading one unpacks it into its own project; a name already taken by another
@@ -881,7 +881,7 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
   same name are replaced (the first ENTER says how many).
 - Clean up (ENTER twice; the row shows what goes, "5 pat 3 inst"): deletes every pattern in no slot, then
   every instrument that no remaining pattern uses and no track has loaded (a track's loaded instrument
-  plays its patterns without one, so it stays). No undo, and the Project screen's undo list and clipboard
+  plays its patterns without one, so it stays). No undo, and the Tracker view's undo list and clipboard
   are emptied; the saved project still has them until the next save, so loading it brings them back.
 - Merge: pick a saved project, or a zxcvbn PSET from `data/zxcvbn`, to bring into the open project.
   - Comes along: the block of rows from the source's first filled slot to its last (all 8 tracks), its
@@ -889,7 +889,7 @@ steps), `+` and `_` one step, BACKSPACE back to the default.
     numbers. Follow-action jump rows move with the block, and identical instruments are copied, not shared.
   - Stays behind: every setting (tempo, launch quantize, swing, mixer, effects, MIDI maps) and the track
     settings. Patterns in no slot stay behind too. Samples aren't copied: instruments keep their paths.
-  - Placing: the block is a box on the Project screen. UP/DOWN move it, SHIFT+UP/DOWN jump to the next place
+  - Placing: the block is a box on the Tracker view. UP/DOWN move it, SHIFT+UP/DOWN jump to the next place
     it fits, ENTER puts it in, ESC cancels (norns: E2/E3, K3, K2). It fits only on empty rows with an empty
     row above and below, so songs don't run into each other; elsewhere the box blinks.
   - A zxcvbn PSET is one row: its tracks 1–8 with text, each with an instrument from that track's settings.
@@ -915,7 +915,7 @@ Grid (16 × 8):
 
 - SHIFT, PLAY and the page buttons (KNOB, MIXER, NOTE) are in the same place on every page. A page button
   goes to that page; the lit one goes back to the launcher. SHIFT+PLAY plays and stops.
-- Rows 1–6 are the rows the Project screen shows; UP and DOWN scroll it (held, they keep going).
+- Rows 1–6 are the rows the Tracker view shows; UP and DOWN scroll it (held, they keep going).
 - Tap a slot to queue it; hold MARK and tap to mark it; GO queues the marks; column 9 queues the row.
 - Lit: playing bright, queued blinking, marked half, holding a pattern dim.
 - SHIFT held: the slots are beat repeats (column = track, row = repeat 1–6).
@@ -997,7 +997,7 @@ marks, launches and the cursor are shared. When the script ends the Launchpad is
 
 - A slot pad launches its slot (an empty slot stops the track; a slot that waits is taken back) and moves the
   screen's cursor there. ► launches the row on all 8 tracks. The upper six rows of pads are the six rows
-  the Project screen shows, as on the grid. ▲ ▼ scroll both; scrolling on the norns moves the pads too.
+  the Tracker view shows, as on the grid. ▲ ▼ scroll both; scrolling on the norns moves the pads too.
 - Row 7 mutes and unmutes its track (orange: it sounds, grey: muted); row 8 solos it (yellow: soloed).
 - Lights: white a pattern (grey when the track is muted), green and pulsing the one that plays, blinking white
   one that waits or is marked, blinking red a stop that waits.

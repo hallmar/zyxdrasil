@@ -1,4 +1,4 @@
--- the FX screen: CTRL+K on the Project screen; CTRL+K again goes back to the project.
+-- the FX screen: CTRL+K on the Tracker view; CTRL+K again goes back to the project.
 -- The AUDIO IN / AUDIO OUT screens (lib/audiopages.lua) are
 -- this one with their own rows, title and help.
 -- Edits the shared reverb, the tape delay and the flanger. The rows are params (PARAMETERS > ZYXVERB,

@@ -1,4 +1,4 @@
--- projects: saved and loaded from the project menu (CTRL+S on the Project screen).
+-- projects: saved and loaded from the project menu (CTRL+S on the Tracker view).
 -- A project is a folder, data/zyxdrasil/projects/<name>/:
 --   project.json        params (by id, option params also by their text), slots, tracks, settings
 --   patterns/NN.json    one file per pattern (NN: its number in hex, as on screen)
@@ -225,7 +225,7 @@ end
 
 function Projectfile.data_dump()
   local data={tracks={},track_patterns=track_patterns,patterns={},instruments={},
-    row_names=project_.row_names_dump(),track_names=project_.track_names_dump(),settings={show_follow_summary=show_follow_summary}}
+    row_names=tracker_.row_names_dump(),track_names=tracker_.track_names_dump(),settings={show_follow_summary=show_follow_summary}}
   for i,track in ipairs(tracks) do
     data.tracks[i]=track:dumps()
   end
@@ -297,8 +297,8 @@ function Projectfile.data_apply(data)
       end
     end
   end
-  project_.row_names_load(data.row_names) -- every load: an older project has none
-  project_.track_names_load(data.track_names)
+  tracker_.row_names_load(data.row_names) -- every load: an older project has none
+  tracker_.track_names_load(data.track_names)
   if data.patterns~=nil then
     patterns={}
     for _,p in ipairs(data.patterns) do
@@ -469,7 +469,7 @@ local function save_files(name,of,dry)
     end
   end
   local values,names=Projectfile.params_dump()
-  local data={tracks={},track_patterns=track_patterns,row_names=project_.row_names_dump(),track_names=project_.track_names_dump(),
+  local data={tracks={},track_patterns=track_patterns,row_names=tracker_.row_names_dump(),track_names=tracker_.track_names_dump(),
     settings={show_follow_summary=show_follow_summary}}
   for i,track in ipairs(tracks) do
     data.tracks[i]=track:dumps()

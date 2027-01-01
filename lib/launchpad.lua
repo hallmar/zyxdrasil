@@ -13,14 +13,14 @@ local SHIFT,CLICK,UNDO,DELETE,QUANTISE,DUPLICATE,DOUBLE,RECORD=80,70,60,50,40,30
 local ARM,SELECT,MUTE,SOLO,VOLUME,PAN,SENDS,STOP=1,2,3,4,5,6,7,8
 local VOLUME_STEPS={-48,-27,-16,-9,-6,-3,0,3} -- a column of pads, from the bottom
 local ROWS=255
-local SLOT_ROWS=6 -- the Session page's rows of slots: the Project screen's
+local SLOT_ROWS=6 -- the Session page's rows of slots: the Tracker view's
 local ROW_MUTE,ROW_SOLO=7,8 -- under them
 local SYSEX={0xF0,0x00,0x20,0x29,0x02,0x10} -- Novation, Launchpad Pro
 
 P.page="session"
 P.dev=nil           -- the Launchpad's port (a norns MIDI device), nil: not there
 P.slot=nil          -- the MIDI slot (1-16) that port is also in, if any
-local top=1         -- the Project row on the first row of pads
+local top=1         -- the Tracker view row on the first row of pads
 local held={}       -- button -> true while it is down
 local pads={}       -- pad -> what it holds until it is let go: {throw=}, {punch=}, {rep=}, {retrig=}, {note=}, {fx=}
 local octave=0
@@ -193,14 +193,14 @@ local function device_send(t,k)
   return inst,field
 end
 
--- the first row of pads is the first row of the Project screen: the screen's six rows are the
+-- the first row of pads is the first row of the Tracker view: the screen's six rows are the
 -- Launchpad's upper six (SLOT_ROWS); under them a row of mutes and a row of solos, as on the grid
 local function follow_screen()
-  top=project_.view_shift()+1
+  top=tracker_.view_shift()+1
 end
 
 local function scroll(d)
-  project_.grid_scroll(d) -- the screen scrolls, the cursor stays on it
+  tracker_.grid_scroll(d) -- the screen scrolls, the cursor stays on it
   follow_screen()
 end
 
@@ -747,7 +747,7 @@ function P.tick()
   end
 end
 
--- the Project rows on its pads, first and last, while a Launchpad is there; else nil
+-- the Tracker view rows on its pads, first and last, while a Launchpad is there; else nil
 function P.window()
   if P.dev==nil then
     return nil
