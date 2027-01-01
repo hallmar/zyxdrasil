@@ -1,29 +1,29 @@
--- instrument field schema: types, fields, defaults, shortcode maps and default knobs.
+-- instrument field schema: clades, fields, defaults, shortcode maps and default knobs.
 -- read by the Instrument screen (clade.lua), the sound code (track.lua) and saving.
 -- ranges and defaults are copied from the old per-track params, so sounds stay the same.
 
 local Schema={}
 
-TYPE_MXSYNTHS=1
-TYPE_EINRADDA=2 -- a small mono-style subtractive synth (was dx7, dropped; old dx7 saves load as it)
-TYPE_INFINITEPAD=3
-TYPE_ZASSERSBY=4
-TYPE_OILCAN=5
-TYPE_MELODIC=6
-TYPE_MXSAMPLES=7
-TYPE_TROM=8 -- one channel of a Syncussion-style drum (was tonic, dropped; old tonic saves load as it)
-TYPE_DRUM=9
-TYPE_CROW=10
-TYPE_MIDI=11
-TYPE_JF=12 -- Just Friends: now Crow's "jf" outputs; old jf saves load as crow (Instrument.loads)
-TYPE_THRIR=13 -- a TB-303-style mono bass (was wsyn, dropped; old wsyn saves load as it)
-TYPE_CLIP=14 -- a looping sample, like a clip in Ableton: starts when its slot launches, loops by itself
--- the type numbers are Zyxi's, so a project goes from one to the other
-TYPE_BILUN=15 -- glitch percussion: clicks, beeps, bits; a kit of eight (from Zyxi)
-TYPE_HRINGIR=16 -- a struck resonator, under the number of Zyxi's hringir (a resonator on the code of Rings)
-TYPE_SYNK=TYPE_INFINITEPAD -- a mono synth of sixteen oscillator models, under the infinite pad's number: where Zyxi has fletta
-TYPE_FLETTA=TYPE_SYNK -- Zyxi's name for the number
-TYPE_ANNAD=TYPE_MXSAMPLES -- a six-oscillator drum, as one sound or a kit of eight (from Zyxi), under mx.samples' number
+CLADE_MXSYNTHS=1
+CLADE_EINRADDA=2 -- a small mono-style subtractive synth (was dx7, dropped; old dx7 saves load as it)
+CLADE_INFINITEPAD=3
+CLADE_ZASSERSBY=4
+CLADE_OILCAN=5
+CLADE_MELODIC=6
+CLADE_MXSAMPLES=7
+CLADE_TROM=8 -- one channel of a Syncussion-style drum (was tonic, dropped; old tonic saves load as it)
+CLADE_DRUM=9
+CLADE_CROW=10
+CLADE_MIDI=11
+CLADE_JF=12 -- Just Friends: now Crow's "jf" outputs; old jf saves load as crow (Instrument.loads)
+CLADE_THRIR=13 -- a TB-303-style mono bass (was wsyn, dropped; old wsyn saves load as it)
+CLADE_CLIP=14 -- a looping sample, like a clip in Ableton: starts when its slot launches, loops by itself
+-- the clade numbers are Zyxi's, so a project goes from one to the other
+CLADE_BILUN=15 -- glitch percussion: clicks, beeps, bits; a kit of eight (from Zyxi)
+CLADE_HRINGIR=16 -- a struck resonator, under the number of Zyxi's hringir (a resonator on the code of Rings)
+CLADE_SYNK=CLADE_INFINITEPAD -- a mono synth of sixteen oscillator models, under the infinite pad's number: where Zyxi has fletta
+CLADE_FLETTA=CLADE_SYNK -- Zyxi's name for the number
+CLADE_ANNAD=CLADE_MXSAMPLES -- a six-oscillator drum, as one sound or a kit of eight (from Zyxi), under mx.samples' number
 ANNAD_SLOTS=8 -- the slots of a kit, annad's and bilun's
 CROW_JF=3 -- crow_type "jf": notes go to Just Friends over ii instead of crow's outputs
 
@@ -303,13 +303,13 @@ local ANNAD_KIT={
 -- kit: {field=value}, the fields without a slot's number. Not rolled evenly: each row has its own odds,
 -- so that most rolls are of use. What sets the pitch, the level and the place stays (tune, level, pan,
 -- oilcan's freq, gain and headroom), and bilun's fault. rnd: a function that gives 0..1 (math.random
--- when left out). nil: not for the type
+-- when left out). nil: not for the clade
 function Schema.random_sound(t,rnd)
   rnd=rnd or math.random
   local function u() return rnd() end
   local function pick(n) return math.min(n,math.floor(u()*n)+1) end
   local v
-  if t==TYPE_BILUN then
+  if t==CLADE_BILUN then
     local rep=u()<0.7 and 1 or pick(7)+1
     v={bilun_mode=pick(6),
       bilun_length=u()<0.1 and 300*4^u() or 2*150^u(), -- mostly 2-300 ms
@@ -318,13 +318,13 @@ function Schema.random_sound(t,rnd)
       bilun_repeat=rep,
       bilun_space=rep>1 and 8*10^u() or 30,
       bilun_crush=u()<0.65 and 0 or u()^2*0.9}
-  elseif t==TYPE_ANNAD then
+  elseif t==CLADE_ANNAD then
     v={annad_mode=pick(3),annad_spread=u(),annad_morph=u(),annad_harmonic=u(),
       annad_attack=u()<0.4 and 0 or u()*2-1,
       annad_decay=40*40^(u()^1.5), -- 40-1600 ms, mostly short
       annad_fold=u()^1.5,
       annad_sweep=pick(4)}
-  elseif t==TYPE_OILCAN then
+  elseif t==CLADE_OILCAN then
     local ratios={0.5,1,1.41,2,2.5,3,3.5,4,5,7}
     v={sweep_time=0.1*600^u(),
       sweep_ix=u()<0.3 and (u()*2-1)*0.05 or (u()*2-1)*0.5,
@@ -367,64 +367,64 @@ function Schema.slot_field(name)
   end
 end
 
--- true when the instrument (its type, and get for its values) plays as a kit of slots: annad or bilun
+-- true when the instrument (its clade, and get for its values) plays as a kit of slots: annad or bilun
 -- with kit on. Its patterns are then digits 0-7, as a drum's and oilcan's are digits
 function Schema.is_kit(t,get)
-  local ty=Schema.types[t]
+  local ty=Schema.clades[t]
   return ty~=nil and ty.kit~=nil and get~=nil and get(ty.kit)==2
 end
 
--- types, in screen order. Every type starts with volume. knobs are the default knob fields 1-4.
-Schema.types={
-  [TYPE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","bend","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","mod1","mod2","release"}},
-  -- defaults: this type's own defaults where they differ from the field's (pads were always compressed)
+-- clades, in screen order. Every clade starts with volume. knobs are the default knob fields 1-4.
+Schema.clades={
+  [CLADE_MXSYNTHS]={name="mx.synths",fields={"volume","mx_synths","mod1","mod2","mod3","mod4","db_sub","filter","attack","release","monophonic_release","gate_note","glide","bend","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","mod1","mod2","release"}},
+  -- defaults: this clade's own defaults where they differ from the field's (pads were always compressed)
   -- synk, under the infinite pad's number (Zyxi's fletta). One voice: a new note fades the one before
   -- out over the mono release. swell is the pad's own and fletta_model Zyxi's: kept, and not shown
-  [TYPE_SYNK]={name="synk",fields={"volume","synk_model","fletta_timbre","fletta_color","filter","fletta_res","attack","fletta_decay","fletta_sustain","release","glide","bend","gate_note","monophonic_release","pan","compressing","compressible","send_reverb","send_delay","send_flanger","swell","fletta_model"},knobs={"fletta_timbre","fletta_color","filter","fletta_decay"},defaults={compressible=1,monophonic_release=10}},
-  [TYPE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","send_reverb","send_delay","send_flanger"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
+  [CLADE_SYNK]={name="synk",fields={"volume","synk_model","fletta_timbre","fletta_color","filter","fletta_res","attack","fletta_decay","fletta_sustain","release","glide","bend","gate_note","monophonic_release","pan","compressing","compressible","send_reverb","send_delay","send_flanger","swell","fletta_model"},knobs={"fletta_timbre","fletta_color","filter","fletta_decay"},defaults={compressible=1,monophonic_release=10}},
+  [CLADE_ZASSERSBY]={name="zassersby",fields={"volume","envelope_type","wavefold","fm_low_ratio","fm_high_ratio","fm_low","fm_high","pb_attack","peak","release","aux_dest","aux_env","aux_release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","send_reverb","send_delay","send_flanger"},knobs={"wavefold","fm_high","fm_high_ratio","peak"}},
   -- mono out of the box (mono release); mono release 0 lets notes overlap, so chords play
-  [TYPE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
-  [TYPE_TROM]={name="trom",fields={"volume","trom_mode","trom_sweep","trom_sweep_dir","trom_sweep_speed","trom_decay","trom_width","trom_lfo","trom_lfo_speed","trom_lfo_shape","trom_sh","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"trom_sweep","trom_sweep_speed","trom_decay","trom_width"},defaults={monophonic_release=10}},
-  [TYPE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay","send_flanger"},knobs={"oil_release","decimate","filter","pan"}},
-  [TYPE_MELODIC]={name="melodic",sample=true,fields={"volume","mel_mode","mel_position","mel_cycle","grain_size","grain_density","grain_spray","grain_pitch","source_note","djfilter","drive","attack","release","monophonic_release","gate_note","gate","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","attack","release"}},
+  [CLADE_EINRADDA]={name="einradda",fields={"volume","ein_range","ein_saw","ein_pulse","ein_pw","ein_sub","ein_sub_type","ein_noise","filter","ein_res","ein_env","ein_keyfollow","drive","attack","ein_decay","ein_sustain","release","glide","bend","gate_note","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","ein_res","ein_env","ein_decay"},defaults={filter=50,release=100,monophonic_release=10}},
+  [CLADE_TROM]={name="trom",fields={"volume","trom_mode","trom_sweep","trom_sweep_dir","trom_sweep_speed","trom_decay","trom_width","trom_lfo","trom_lfo_speed","trom_lfo_shape","trom_sh","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"trom_sweep","trom_sweep_speed","trom_decay","trom_width"},defaults={monophonic_release=10}},
+  [CLADE_OILCAN]={name="oilcan",timbres=true,fields={"volume","decimate","oil_release","filter","monophonic_release","pan","send_reverb","send_delay","send_flanger"},knobs={"oil_release","decimate","filter","pan"}},
+  [CLADE_MELODIC]={name="melodic",sample=true,fields={"volume","mel_mode","mel_position","mel_cycle","grain_size","grain_density","grain_spray","grain_pitch","source_note","djfilter","drive","attack","release","monophonic_release","gate_note","gate","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","attack","release"}},
   -- annad, under mx.samples' number. Its last four fields are mx.samples' own, kept and not shown
   -- a new hit cuts the one before it of the same slot (mono release)
-  [TYPE_ANNAD]={name="annad",slots=true,kit="annad_kit",slot_fields=Schema.annad_slot_fields,fields={"volume","annad_kit","annad_mode","annad_sweep","annad_spread","annad_morph","annad_harmonic","annad_attack","annad_decay","annad_fold","filter","annad_res","glide","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger","mx_sample","attack","release","gate_note"},knobs={"annad_decay","annad_harmonic","annad_fold","annad_morph"},defaults={monophonic_release=10}},
+  [CLADE_ANNAD]={name="annad",slots=true,kit="annad_kit",slot_fields=Schema.annad_slot_fields,fields={"volume","annad_kit","annad_mode","annad_sweep","annad_spread","annad_morph","annad_harmonic","annad_attack","annad_decay","annad_fold","filter","annad_res","glide","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger","mx_sample","attack","release","gate_note"},knobs={"annad_decay","annad_harmonic","annad_fold","annad_morph"},defaults={monophonic_release=10}},
   -- hringir. Its last three fields are Zyxi's hringir's own (model, odd/even spread, polyphony): kept and not shown
-  [TYPE_HRINGIR]={name="hringir",fields={"volume","hring_structure","hring_brightness","hring_damping","hring_position","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger","hring_model","hring_spread","hring_poly"},knobs={"hring_structure","hring_brightness","hring_damping","hring_position"},defaults={compressible=1}},
-  [TYPE_BILUN]={name="bilun",slots=true,kit="bilun_kit",slot_fields=Schema.bilun_slot_fields,fields={"volume","bilun_kit","bilun_mode","bilun_length","bilun_shape","bilun_sweep","bilun_repeat","bilun_space","bilun_crush","bilun_fault","monophonic_release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"bilun_shape","bilun_sweep","bilun_crush","bilun_fault"},defaults={monophonic_release=5}},
-  [TYPE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","djfilter","decimate","drive","compression","attack","release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","djfilter"}},
-  [TYPE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
-  -- audio (midi_audio, right under the type) off: a plain MIDI instrument, its input's fields are hidden (Schema.unused)
-  [TYPE_MIDI]={name="midi",fields={"midi_audio","volume","midi_dev","midi_ch","midi_timing","gate_note","midi_cc_enable","midi_cc1","midi_cc1_val","midi_cc2","midi_cc2_val","midi_cc3","midi_cc3_val","midi_cc4","midi_cc4_val","djfilter","drive","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","pan","send_reverb"}},
+  [CLADE_HRINGIR]={name="hringir",fields={"volume","hring_structure","hring_brightness","hring_damping","hring_position","bend","monophonic_release","pan","spread","spread_order","voice_detune","compressing","compressible","send_reverb","send_delay","send_flanger","hring_model","hring_spread","hring_poly"},knobs={"hring_structure","hring_brightness","hring_damping","hring_position"},defaults={compressible=1}},
+  [CLADE_BILUN]={name="bilun",slots=true,kit="bilun_kit",slot_fields=Schema.bilun_slot_fields,fields={"volume","bilun_kit","bilun_mode","bilun_length","bilun_shape","bilun_sweep","bilun_repeat","bilun_space","bilun_crush","bilun_fault","monophonic_release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"bilun_shape","bilun_sweep","bilun_crush","bilun_fault"},defaults={monophonic_release=5}},
+  [CLADE_DRUM]={name="drum",sample=true,fields={"volume","slices","bpm","rate","stretch","play_through","gate","djfilter","decimate","drive","compression","attack","release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"stretch","decimate","gate","djfilter"}},
+  [CLADE_CROW]={name="crow",fields={"volume","crow_type","crow_gate","attack","release","crow_sustain","glide","gate_note"},knobs={"crow_sustain","glide","attack","release"}},
+  -- audio (midi_audio, right under the clade) off: a plain MIDI instrument, its input's fields are hidden (Schema.unused)
+  [CLADE_MIDI]={name="midi",fields={"midi_audio","volume","midi_dev","midi_ch","midi_timing","gate_note","midi_cc_enable","midi_cc1","midi_cc1_val","midi_cc2","midi_cc2_val","midi_cc3","midi_cc3_val","midi_cc4","midi_cc4_val","djfilter","drive","pan","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","drive","pan","send_reverb"}},
   -- clip: plays its loop (the sample screen's start and end markers) from the slot launch on,
   -- looping by itself; any note restarts it. bpm: the sample's tempo (speed = song tempo / bpm).
-  [TYPE_CLIP]={name="clip",sample=true,fields={"volume","bpm","djfilter","decimate","attack","release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","decimate","bpm","release"}},
+  [CLADE_CLIP]={name="clip",sample=true,fields={"volume","bpm","djfilter","decimate","attack","release","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"djfilter","decimate","bpm","release"}},
   -- mono; filter: a fairly closed cutoff, so env mod is heard
-  [TYPE_THRIR]={name="thrir",fields={"volume","thrir_wave","filter","thrir_res","thrir_keyfollow","thrir_envmod","thrir_decay","thrir_accent","thrir_slide","thrir_slidetime","drive","gate_note","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","thrir_res","thrir_envmod","thrir_decay"},defaults={filter=48}},
+  [CLADE_THRIR]={name="thrir",fields={"volume","thrir_wave","filter","thrir_res","thrir_keyfollow","thrir_envmod","thrir_decay","thrir_accent","thrir_slide","thrir_slidetime","drive","gate_note","pan","spread","spread_order","compressing","compressible","send_reverb","send_delay","send_flanger"},knobs={"filter","thrir_res","thrir_envmod","thrir_decay"},defaults={filter=48}},
 }
 -- the order the Instrument screen cycles through: synths, then samples and percussion, then external
 for slot,row in ipairs(ANNAD_KIT) do
   for k,id in ipairs(Schema.annad_slot_fields) do
-    Schema.types[TYPE_ANNAD].defaults[id.."_"..slot]=row[k]
+    Schema.clades[CLADE_ANNAD].defaults[id.."_"..slot]=row[k]
   end
 end
-Schema.types[TYPE_BILUN].defaults=Schema.types[TYPE_BILUN].defaults or {}
+Schema.clades[CLADE_BILUN].defaults=Schema.clades[CLADE_BILUN].defaults or {}
 for slot,row in ipairs(BILUN_KIT) do
   for k,id in ipairs(Schema.bilun_slot_fields) do
-    Schema.types[TYPE_BILUN].defaults[id.."_"..slot]=row[k]
+    Schema.clades[CLADE_BILUN].defaults[id.."_"..slot]=row[k]
   end
 end
-Schema.type_order={TYPE_MXSYNTHS,TYPE_EINRADDA,TYPE_THRIR,TYPE_ZASSERSBY,TYPE_SYNK,TYPE_HRINGIR,TYPE_ANNAD,TYPE_BILUN,TYPE_OILCAN,TYPE_TROM,TYPE_DRUM,TYPE_MELODIC,TYPE_CLIP,TYPE_MIDI,TYPE_CROW}
+Schema.clade_order={CLADE_MXSYNTHS,CLADE_EINRADDA,CLADE_THRIR,CLADE_ZASSERSBY,CLADE_SYNK,CLADE_HRINGIR,CLADE_ANNAD,CLADE_BILUN,CLADE_OILCAN,CLADE_TROM,CLADE_DRUM,CLADE_MELODIC,CLADE_CLIP,CLADE_MIDI,CLADE_CROW}
 
--- the sample kind of a type: how its sample screen works (drum: slices, melodic: 4 markers and a
--- back-and-forth loop, clip: a loop's start and end), nil for types without a sample
+-- the sample kind of a clade: how its sample screen works (drum: slices, melodic: 4 markers and a
+-- back-and-forth loop, clip: a loop's start and end), nil for clades without a sample
 function Schema.sample_kind(t)
-  if t==TYPE_DRUM then
+  if t==CLADE_DRUM then
     return "drum"
-  elseif t==TYPE_MELODIC then
+  elseif t==CLADE_MELODIC then
     return "melodic"
-  elseif t==TYPE_CLIP then
+  elseif t==CLADE_CLIP then
     return "clip"
   end
   return nil
@@ -451,7 +451,7 @@ Schema.mx_mod_names={
 
 -- the mx.synths synth name an instrument plays; get(field) reads its values
 local function mx_synth(t,get)
-  if t~=TYPE_MXSYNTHS or get==nil then
+  if t~=CLADE_MXSYNTHS or get==nil then
     return nil
   end
   return Schema.mx_synths[get("mx_synths")] or Schema.mx_synths[1]
@@ -460,7 +460,7 @@ local function mod_index(field)
   return tonumber(string.match(field or "","^mod(%d)$"))
 end
 
--- a field's label for an instrument of type t (get(field) reads its values): mod 1-4 of mx.synths
+-- a field's label for an instrument of clade t (get(field) reads its values): mod 1-4 of mx.synths
 -- take the synth's names
 function Schema.label_for(t,get,field)
   local f=Schema.field(field)
@@ -502,10 +502,10 @@ local HRINGIR_KEPT={hring_model=true,hring_spread=true,hring_poly=true}
 -- annad as a kit: these are each slot's own, or (filter, resonance, glide) not there for a kit
 local ANNAD_SLOTTED={filter=true,annad_res=true,glide=true,annad_sweep=true,annad_mode=true,annad_spread=true,annad_morph=true,annad_harmonic=true,annad_attack=true,annad_decay=true,annad_fold=true}
 function Schema.unused(t,get,field)
-  if t==TYPE_CROW and get~=nil and get("crow_type")==CROW_JF then
+  if t==CLADE_CROW and get~=nil and get("crow_type")==CROW_JF then
     return not CROW_JF_USES[field]
   end
-  if t==TYPE_ANNAD then
+  if t==CLADE_ANNAD then
     local kit=get~=nil and get("annad_kit")==2
     local base,slot=Schema.slot_field(field)
     if base~=nil then
@@ -516,7 +516,7 @@ function Schema.unused(t,get,field)
     end
     return ANNAD_KEPT[field]==true or (kit and ANNAD_SLOTTED[field]==true)
   end
-  if t==TYPE_BILUN then
+  if t==CLADE_BILUN then
     -- as a kit the sound's rows are each slot's own; not as a kit there are no slots
     local kit=get~=nil and get("bilun_kit")==2
     if Schema.slot_field(field)~=nil then
@@ -524,13 +524,13 @@ function Schema.unused(t,get,field)
     end
     return kit and Schema.slot_set[field]==true
   end
-  if t==TYPE_SYNK then
+  if t==CLADE_SYNK then
     return FLETTA_KEPT[field]==true
   end
-  if t==TYPE_HRINGIR then
+  if t==CLADE_HRINGIR then
     return HRINGIR_KEPT[field]==true
   end
-  if t==TYPE_MIDI then
+  if t==CLADE_MIDI then
     -- a cc row's value while the row is off
     local n=string.match(field or "","^midi_cc(%d)_val$")
     if n~=nil then
@@ -538,7 +538,7 @@ function Schema.unused(t,get,field)
     end
     return MIDI_AUDIO_FIELDS[field]==true and (get==nil or get("midi_audio")==1)
   end
-  if t==TYPE_MELODIC then
+  if t==CLADE_MELODIC then
     -- the rows of the two other modes, each only in its mode
     local mode=get~=nil and get("mel_mode") or 1
     if field=="mel_position" then
@@ -580,20 +580,20 @@ end
 Schema.LEVEL=2 -- 1: before the makeup; 2: with it
 local SYNK_MAKEUP={2.5,-2.5,7,0,5.5,-2.5,0.5,4,-0.5,-3.5,-5,-3,7.5,-5.5,-3,-2.5}
 function Schema.level_makeup(t,values)
-  if t==TYPE_EINRADDA then return 10
-  elseif t==TYPE_ZASSERSBY then return 12
-  elseif t==TYPE_THRIR then return 5
-  elseif t==TYPE_TROM then return 1.5
-  elseif t==TYPE_HRINGIR then return 3
-  elseif t==TYPE_BILUN then return -4
-  elseif t==TYPE_SYNK then
+  if t==CLADE_EINRADDA then return 10
+  elseif t==CLADE_ZASSERSBY then return 12
+  elseif t==CLADE_THRIR then return 5
+  elseif t==CLADE_TROM then return 1.5
+  elseif t==CLADE_HRINGIR then return 3
+  elseif t==CLADE_BILUN then return -4
+  elseif t==CLADE_SYNK then
     return SYNK_MAKEUP[math.floor(tonumber(values~=nil and values.synk_model) or 6)] or 0
   end
   return 0
 end
 
-function Schema.type_name(t)
-  return Schema.types[t]~=nil and Schema.types[t].name or "?"
+function Schema.clade_name(t)
+  return Schema.clades[t]~=nil and Schema.clades[t].name or "?"
 end
 
 -- the field definition for a name, including oilcan timbre fields like "freq_3"
@@ -687,10 +687,10 @@ function Schema.format(f,v)
   return string.format("%.2f",v)
 end
 
--- every field name an instrument of this type stores, in screen order
+-- every field name an instrument of this clade stores, in screen order
 function Schema.field_names(t)
   local names={}
-  local ty=Schema.types[t]
+  local ty=Schema.clades[t]
   if ty==nil then
     return names
   end
@@ -719,7 +719,7 @@ function Schema.defaults(t)
   for _,name in ipairs(Schema.field_names(t)) do
     v[name]=Schema.default(Schema.field(name))
   end
-  local ty=Schema.types[t]
+  local ty=Schema.clades[t]
   for name,x in pairs(ty~=nil and ty.defaults or {}) do
     if v[name]~=nil then
       v[name]=x
@@ -728,8 +728,8 @@ function Schema.defaults(t)
   return v
 end
 
--- fields that always take the new type's default when an instrument changes type
-Schema.type_defaults={"compressing","compressible"}
+-- fields that always take the new clade's default when an instrument changes clade
+Schema.clade_defaults={"compressing","compressible"}
 
 function Schema.knob(field)
   local f=Schema.field(field)
@@ -742,7 +742,7 @@ end
 
 function Schema.default_knobs(t)
   local knobs={}
-  local ty=Schema.types[t]
+  local ty=Schema.clades[t]
   for k=1,4 do
     if ty~=nil and ty.knobs[k]~=nil then
       knobs[k]=Schema.knob(ty.knobs[k])
@@ -753,7 +753,7 @@ function Schema.default_knobs(t)
   return knobs
 end
 
--- shortcode -> list of {field,value} for a type. "default" applies to types without their own entry.
+-- shortcode -> list of {field,value} for a clade. "default" applies to clades without their own entry.
 local function decimate(x) return {{"decimate",util.clamp(x,0,100)/100}} end
 -- mx.synths' j<mod>!<value>: mod 1-4 at 0-100 %, 50 the middle, as the Instrument screen shows it
 function Schema.mx_mod(n,x)
@@ -761,43 +761,43 @@ function Schema.mx_mod(n,x)
 end
 Schema.shortcodes={
   j={
-    [TYPE_DRUM]=decimate,
-    [TYPE_OILCAN]=decimate,
-    [TYPE_CLIP]=decimate,
-    [TYPE_SYNK]=function(x) return {{"fletta_timbre",util.clamp(x,0,100)/100}} end,
-    [TYPE_HRINGIR]=function(x) return {{"hring_structure",util.clamp(x,0,100)/100}} end,
-    [TYPE_ANNAD]=function(x) return {{"annad_harmonic",util.clamp(x,0,100)/100}} end,
-    [TYPE_BILUN]=function(x) return {{"bilun_shape",util.clamp(x,0,100)/100}} end,
+    [CLADE_DRUM]=decimate,
+    [CLADE_OILCAN]=decimate,
+    [CLADE_CLIP]=decimate,
+    [CLADE_SYNK]=function(x) return {{"fletta_timbre",util.clamp(x,0,100)/100}} end,
+    [CLADE_HRINGIR]=function(x) return {{"hring_structure",util.clamp(x,0,100)/100}} end,
+    [CLADE_ANNAD]=function(x) return {{"annad_harmonic",util.clamp(x,0,100)/100}} end,
+    [CLADE_BILUN]=function(x) return {{"bilun_shape",util.clamp(x,0,100)/100}} end,
     -- mx.synths: j<mod>!<value> (j2!50: mod 2 at 50 %), read in track:play_step. A bare j50 is mod 1.
-    [TYPE_MXSYNTHS]=function(x) return {Schema.mx_mod(1,x)} end,
-    [TYPE_ZASSERSBY]=function(x) return {{"wavefold",util.clamp(x,0,300)/100}} end,
-    [TYPE_EINRADDA]=function(x) return {{"ein_res",util.clamp(x,0,100)/100}} end,
-    [TYPE_TROM]=function(x) return {{"trom_sweep",util.clamp(x,0,48)}} end,
-    [TYPE_MELODIC]=function(x) return {{"mel_position",util.clamp(x,0,100)/100}} end,
+    [CLADE_MXSYNTHS]=function(x) return {Schema.mx_mod(1,x)} end,
+    [CLADE_ZASSERSBY]=function(x) return {{"wavefold",util.clamp(x,0,300)/100}} end,
+    [CLADE_EINRADDA]=function(x) return {{"ein_res",util.clamp(x,0,100)/100}} end,
+    [CLADE_TROM]=function(x) return {{"trom_sweep",util.clamp(x,0,48)}} end,
+    [CLADE_MELODIC]=function(x) return {{"mel_position",util.clamp(x,0,100)/100}} end,
   },
   i={
     default=function(x) return {{"filter",x+30},{"djfilter",util.clamp(x,-100,100)}} end,
-    [TYPE_ZASSERSBY]=function(x) return {{"fm_low",util.clamp(x,0,100)/100}} end,
-    [TYPE_TROM]=function(x) return {{"trom_width",util.clamp(x,0,100)/100}} end,
-    [TYPE_SYNK]=function(x) return {{"fletta_color",util.clamp(x,0,100)/100}} end,
-    [TYPE_HRINGIR]=function(x) return {{"hring_brightness",util.clamp(x,0,100)/100}} end,
-    [TYPE_ANNAD]=function(x) return {{"annad_morph",util.clamp(x,0,100)/100}} end,
-    [TYPE_BILUN]=function(x) return {{"bilun_sweep",util.clamp(x,-100,100)/100}} end,
+    [CLADE_ZASSERSBY]=function(x) return {{"fm_low",util.clamp(x,0,100)/100}} end,
+    [CLADE_TROM]=function(x) return {{"trom_width",util.clamp(x,0,100)/100}} end,
+    [CLADE_SYNK]=function(x) return {{"fletta_color",util.clamp(x,0,100)/100}} end,
+    [CLADE_HRINGIR]=function(x) return {{"hring_brightness",util.clamp(x,0,100)/100}} end,
+    [CLADE_ANNAD]=function(x) return {{"annad_morph",util.clamp(x,0,100)/100}} end,
+    [CLADE_BILUN]=function(x) return {{"bilun_sweep",util.clamp(x,-100,100)/100}} end,
   },
   h={default=function(x) return {{"gate",x},{"gate_note",x}} end},
   k={
     default=function(x) return {{"attack",x}} end,
-    [TYPE_ZASSERSBY]=function(x) return {{"fm_high",util.clamp(x,0,100)/100}} end,
-    [TYPE_HRINGIR]=function(x) return {{"hring_position",util.clamp(x,0,100)/100}} end,
-    [TYPE_ANNAD]=function(x) return {{"annad_attack",util.clamp(x,-100,100)/100}} end,
-    [TYPE_BILUN]=function(x) return {{"bilun_repeat",util.clamp(math.floor(x),1,16)}} end,
+    [CLADE_ZASSERSBY]=function(x) return {{"fm_high",util.clamp(x,0,100)/100}} end,
+    [CLADE_HRINGIR]=function(x) return {{"hring_position",util.clamp(x,0,100)/100}} end,
+    [CLADE_ANNAD]=function(x) return {{"annad_attack",util.clamp(x,-100,100)/100}} end,
+    [CLADE_BILUN]=function(x) return {{"bilun_repeat",util.clamp(math.floor(x),1,16)}} end,
   },
   l={
     default=function(x) return {{"release",x},{"oil_release",util.clamp(x,0,500)/100}} end,
-    [TYPE_TROM]=function(x) return {{"trom_decay",util.clamp(x,6,2500)}} end,
-    [TYPE_HRINGIR]=function(x) return {{"hring_damping",util.clamp(x,0,100)/100}} end,
-    [TYPE_ANNAD]=function(x) return {{"annad_decay",util.clamp(x,10,4000)}} end,
-    [TYPE_BILUN]=function(x) return {{"bilun_length",util.clamp(x,1,2000)}} end,
+    [CLADE_TROM]=function(x) return {{"trom_decay",util.clamp(x,6,2500)}} end,
+    [CLADE_HRINGIR]=function(x) return {{"hring_damping",util.clamp(x,0,100)/100}} end,
+    [CLADE_ANNAD]=function(x) return {{"annad_decay",util.clamp(x,10,4000)}} end,
+    [CLADE_BILUN]=function(x) return {{"bilun_length",util.clamp(x,1,2000)}} end,
   },
   w={default=function(x) return {{"pan",x/100}} end},
   u={default=function(x) return {{"rate",x/100}} end},
@@ -806,22 +806,22 @@ Schema.shortcodes={
   N={default=function(x) return {{"glide",util.clamp(x,0,1000)}} end},
   -- T: tune, in cents (shortcode values are whole numbers)
   T={
-    [TYPE_MXSYNTHS]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
-    [TYPE_ZASSERSBY]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
-    [TYPE_EINRADDA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
-    [TYPE_TROM]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
-    [TYPE_SYNK]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
-    [TYPE_HRINGIR]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
-    [TYPE_ANNAD]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [CLADE_MXSYNTHS]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [CLADE_ZASSERSBY]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [CLADE_EINRADDA]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [CLADE_TROM]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [CLADE_SYNK]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [CLADE_HRINGIR]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
+    [CLADE_ANNAD]=function(x) return {{"bend",util.clamp(x,-200,200)/100}} end,
   },
   -- M: trom's mode, 1-6 = A-F; thrir: M<slide>!<accent>, each on above 0 (M1!1, M1 = M1!0, M!1).
   -- (":" as the divider, as it was written before, is still read)
   M={
-    [TYPE_TROM]=function(x) return {{"trom_mode",util.clamp(math.floor(x),1,6)}} end,
-    [TYPE_SYNK]=function(x) return {{"synk_model",util.clamp(math.floor(tonumber(x) or 1),1,16)}} end,
-    [TYPE_ANNAD]=function(x) return {{"annad_mode",util.clamp(math.floor(tonumber(x) or 1),1,3)}} end,
-    [TYPE_BILUN]=function(x) return {{"bilun_mode",util.clamp(math.floor(tonumber(x) or 1),1,6)}} end,
-    [TYPE_THRIR]=function(x)
+    [CLADE_TROM]=function(x) return {{"trom_mode",util.clamp(math.floor(x),1,6)}} end,
+    [CLADE_SYNK]=function(x) return {{"synk_model",util.clamp(math.floor(tonumber(x) or 1),1,16)}} end,
+    [CLADE_ANNAD]=function(x) return {{"annad_mode",util.clamp(math.floor(tonumber(x) or 1),1,3)}} end,
+    [CLADE_BILUN]=function(x) return {{"bilun_mode",util.clamp(math.floor(tonumber(x) or 1),1,6)}} end,
+    [CLADE_THRIR]=function(x)
       local slide,accent=x,0
       if type(x)~="number" then
         local a,b=tostring(x):match("^(%-?[%d%.]*)[!:]?(%-?[%d%.]*)$")
@@ -882,7 +882,7 @@ Schema.shortcode_hints={
 -- the instrument shortcodes in the order the help page and the Instrument screen list them
 Schema.shortcode_order={"j","i","k","l","h","w","u","z","Z","N","T","M"}
 
--- the shortcode letters that set a field for a type, e.g. "j" for mod 2 on mx.synths, "h" for hold.
+-- the shortcode letters that set a field for a clade, e.g. "j" for mod 2 on mx.synths, "h" for hold.
 -- Found by trying each code with a few values. mx.synths: j1!-j4! for mod 1-4. volume: the track's v.
 local letters_cache={}
 function Schema.shortcode_letters(t,field)
@@ -903,7 +903,7 @@ function Schema.shortcode_letters(t,field)
         end
       end
     end
-    if t==TYPE_MXSYNTHS then
+    if t==CLADE_MXSYNTHS then
       for m=1,4 do
         found["mod"..m]={"j"..m.."!"}
       end
@@ -914,7 +914,7 @@ function Schema.shortcode_letters(t,field)
 end
 
 -- codes whose value is read whole, as text (thrir's M1!1): not a random list or range
-Schema.text_shortcodes={M={[TYPE_THRIR]=true}}
+Schema.text_shortcodes={M={[CLADE_THRIR]=true}}
 function Schema.takes_text(t,letter)
   local tx=Schema.text_shortcodes[letter]
   return tx~=nil and tx[t]==true

@@ -213,7 +213,7 @@ function Lseq:emit(beat)
     end
     if math.random(0,100)<=params:get(self.id.."probability") then
       d.note_to_emit=note_to_emit
-      local fn=tracks[self.id].play_fn[tracks[self.id]:type()]; if fn~=nil then fn.note_on(d,{}) end
+      local fn=tracks[self.id].play_fn[tracks[self.id]:clade()]; if fn~=nil then fn.note_on(d,{}) end
     end
   end
 end

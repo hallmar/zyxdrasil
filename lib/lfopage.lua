@@ -31,7 +31,7 @@ function LfoPage:new(o)
   return o
 end
 
--- the fields this LFO can pick: none, then the type's targets that no other LFO uses
+-- the fields this LFO can pick: none, then the clade's targets that no other LFO uses
 function LfoPage:choices(inst)
   local used={}
   for i,l in ipairs(inst.lfos) do
@@ -41,8 +41,8 @@ function LfoPage:choices(inst)
   end
   local list={""}
   local get=function(field) return instrument_.value(inst,field) end
-  for _,field in ipairs(lfo_.target_fields(inst.type)) do
-    if not used[field] and not schema.unused(inst.type,get,field) then
+  for _,field in ipairs(lfo_.target_fields(inst.clade)) do
+    if not used[field] and not schema.unused(inst.clade,get,field) then
       table.insert(list,field)
     end
   end
@@ -56,7 +56,7 @@ function LfoPage:value(inst,row)
     if l.target=="" then
       return "none"
     end
-    return schema.label_for(inst.type,function(field) return instrument_.value(inst,field) end,l.target)
+    return schema.label_for(inst.clade,function(field) return instrument_.value(inst,field) end,l.target)
   elseif name=="shape" then
     return lfo_.is_env(l) and (lfo_.kinds[l.kind].." env") or lfo_.shapes[l.shape]
   elseif name=="sustain" then

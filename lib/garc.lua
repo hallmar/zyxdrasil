@@ -49,7 +49,7 @@ local function assigned(t,n)
     return nil
   end
   local get=function(field) return t:val(field) end
-  if schema.unused(t.v_type,get,a.field) then
+  if schema.unused(t.v_clade,get,a.field) then
     return nil
   end
   return a
@@ -91,7 +91,7 @@ function GArc:text(n)
     local raw=t:knob_assign(n)
     if raw~=nil and raw.field~=nil then
       local get=function(field) return t:val(field) end
-      return head.." "..schema.label_for(t.v_type,get,raw.field)..": unused here"
+      return head.." "..schema.label_for(t.v_clade,get,raw.field)..": unused here"
     end
     return head.." nothing"
   end
@@ -100,7 +100,7 @@ function GArc:text(n)
   if v==nil then
     v=t:val(a.field)
   end
-  return head.." "..schema.label_for(t.v_type,get,a.field)..": "..schema.format_for(t.v_type,get,a.field,v)
+  return head.." "..schema.label_for(t.v_clade,get,a.field)..": "..schema.format_for(t.v_clade,get,a.field,v)
 end
 
 function GArc:key(n,z)

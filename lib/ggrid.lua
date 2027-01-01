@@ -158,7 +158,7 @@ function GGrid:launch_levels()
     elseif track_playing(t) then
       lv[8+t][ROW_STOP]=4
     end
-    if tr:type()==TYPE_DRUM then
+    if tr:clade()==CLADE_DRUM then
       lv[8+t][ROW_RETRIG]=params:get(t.."activate_dnr")==1 and 15 or 4
     end
   end
@@ -439,7 +439,7 @@ end
 -- retrig hold follows the key, on drum tracks. Letting go always ends a hold started here.
 function GGrid:retrig(t,z)
   if z==1 then
-    if tracks[t]:type()==TYPE_DRUM then
+    if tracks[t]:clade()==CLADE_DRUM then
       self.retrig_held[t]=true
       params:set(t.."activate_dnr",1)
     end
@@ -451,21 +451,21 @@ end
 
 -- the note page -------------------------------------------------------------
 
--- the pads follow the type the track's live notes play (track:live_type)
-local function hex_type(t)
-  local ty=tracks[t]:live_type()
-  return ty==TYPE_DRUM or ty==TYPE_OILCAN or tracks[t]:live_kit()
+-- the pads follow the clade the track's live notes play (track:live_clade)
+local function hex_clade(t)
+  local ty=tracks[t]:live_clade()
+  return ty==CLADE_DRUM or ty==CLADE_OILCAN or tracks[t]:live_kit()
 end
 
 -- the note a pad plays for the selected track, as a pattern writes it (drum, oilcan: digit+1); nil:
 -- no pad there
 function GGrid:pad_note(x,y)
-  if hex_type(TP_x) then
+  if hex_clade(TP_x) then
     if x>8 or y>2 then
       return nil
     end
     local digit=(y-1)*8+x-1
-    if tracks[TP_x]:live_type()==TYPE_OILCAN and digit>6 then
+    if tracks[TP_x]:live_clade()==CLADE_OILCAN and digit>6 then
       return nil
     end
     return digit+1
@@ -494,11 +494,11 @@ end
 function GGrid:note_levels()
   local lv=blank()
   local tr=tracks[TP_x]
-  local hex=hex_type(TP_x)
+  local hex=hex_clade(TP_x)
   local li=tr:live_inst()
   local smp=nil
   if hex then
-    smp=li~=nil and instruments[li]~=nil and instrument_.sample(instruments[li]) or (tr:type()==TYPE_DRUM and tr:sample() or nil)
+    smp=li~=nil and instruments[li]~=nil and instrument_.sample(instruments[li]) or (tr:clade()==CLADE_DRUM and tr:sample() or nil)
   end
   for x=1,NOTE_COLS do
     for y=1,8 do

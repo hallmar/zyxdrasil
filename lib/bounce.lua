@@ -182,8 +182,8 @@ end
 -- sample players write to their track's bus 20 dB down (as lib/recorder.lua allows for); the
 -- track's own volume is taken out, since the clip plays on the same track, at that volume again
 local function record_gain(t)
-  local ty=tracks[t].v_type
-  local g=(ty==TYPE_DRUM or ty==TYPE_MELODIC or ty==TYPE_CLIP) and 10 or 1
+  local ty=tracks[t].v_clade
+  local g=(ty==CLADE_DRUM or ty==CLADE_MELODIC or ty==CLADE_CLIP) and 10 or 1
   local db=params:get(t.."db")
   return g*10^(util.clamp(-db,-24,30)/20)
 end
@@ -251,7 +251,7 @@ function Bounce.done(s)
   end
   local old=patterns[s.ptn]
   local inst=get_instrument(n)
-  instrument_.set_type(inst,TYPE_CLIP)
+  instrument_.set_clade(inst,CLADE_CLIP)
   inst.name="bounce"..hex2(s.ptn)
   -- cut: the loop is the pattern's length, and follows the tempo. Rung out: it is longer than that
   instrument_.set_value(inst,"bpm",s.tempo)
@@ -462,12 +462,12 @@ function Bounce.key(t,row)
     return
   end
   local inst=slot_instrument(t,ptn)
-  local ty=inst~=nil and inst.type or tracks[t]:type()
+  local ty=inst~=nil and inst.clade or tracks[t]:clade()
   local tos={"clip","file"}
-  if ty==TYPE_CROW then
+  if ty==CLADE_CROW then
     show_message("crow: nothing to bounce")
     return
-  elseif ty==TYPE_MIDI and inst~=nil then
+  elseif ty==CLADE_MIDI and inst~=nil then
     if (tonumber(instrument_.value(inst,"midi_audio")) or 1)<=1 then
       Bounce.write_mid(t,row) -- no audio comes back: the .mid file, at once
       return

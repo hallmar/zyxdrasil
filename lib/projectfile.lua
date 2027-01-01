@@ -13,7 +13,7 @@
 --   a new param       is saved by itself. Not wanted in projects: params:set_save(id,false), or NOT_SAVED.
 --                     An older project without it gets the param's default; ids no longer in the
 --                     script are skipped.
---   a new instrument field or type: nothing to do (missing fields get their schema defaults).
+--   a new instrument field or clade: nothing to do (missing fields get their schema defaults).
 --   new kinds of data: add them to the save and load below (and data_dump / data_apply for PSETs).
 --   a change in what saved data means: raise FORMAT and add a step to upgrade().
 local Projectfile={}
@@ -279,7 +279,7 @@ function Projectfile.data_apply(data)
   for _,t in ipairs(tracks or {}) do
     t:ext_stop()
   end
-  -- instruments first: patterns need their types to parse (drum and oilcan read hex)
+  -- instruments first: patterns need their clades to parse (drum and oilcan read hex)
   instruments={}
   instundo_.reset() -- the Instrument screen's undo steps were of the project that goes
   for _,scr in ipairs(screens or {}) do

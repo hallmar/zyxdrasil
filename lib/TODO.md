@@ -75,7 +75,7 @@
   starts, instrument loads, arc turns, norns edits. Not while the controller itself turns the knob.
   Mappings with norns's own echo on are skipped. LFOs are not sent (they run in the engine).
 
-- DONE: instrument types reordered (Schema.type_order): mx.synths, einradda, thrir, zassersby, infinite pad,
+- DONE: clades reordered (Schema.clade_order): mx.synths, einradda, thrir, zassersby, infinite pad,
   mx.samples, oilcan, trom, drum, melodic, midi, crow, jf. Type numbers unchanged, so projects still load.
 - DONE: thrir (type 13, was wsyn; old wsyn instruments load as thrir): a TB-303-style mono bass. Saw/square
   into a ladder filter, env mod, decay, accent level, slide, slide time, drive. Per note, like the 303's

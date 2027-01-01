@@ -184,10 +184,10 @@ local function device_send(t,k)
     return nil
   end
   local has=false
-  for _,name in ipairs(schema.field_names(inst.type)) do
+  for _,name in ipairs(schema.field_names(inst.clade)) do
     has=has or name==field
   end
-  if not has or schema.unused(inst.type,function(f) return instrument_.value(inst,f) end,field) then
+  if not has or schema.unused(inst.clade,function(f) return instrument_.value(inst,f) end,field) then
     return nil
   end
   return inst,field
@@ -204,11 +204,11 @@ local function scroll(d)
   follow_screen()
 end
 
-local function hex_type(t)
-  local ty=tracks[t]:live_type()
-  if ty==TYPE_DRUM then
+local function hex_clade(t)
+  local ty=tracks[t]:live_clade()
+  if ty==CLADE_DRUM then
     return true,15
-  elseif ty==TYPE_OILCAN then
+  elseif ty==CLADE_OILCAN then
     return true,6
   elseif tracks[t]:live_kit() then
     return true,ANNAD_SLOTS-1
@@ -218,7 +218,7 @@ end
 
 -- the note a pad of the Note page plays: nil for none
 local function note_at(x,y)
-  local hex,last=hex_type(TP_x)
+  local hex,last=hex_clade(TP_x)
   if hex then
     local digit=(8-y)*4+(x-1)
     if x<=4 and y>=5 and digit<=last then
@@ -324,7 +324,7 @@ local function pad_down(n,x,y,velocity)
     tracks[x]:queue_stop()
     return
   elseif held[ARM] then
-    if tracks[x]:type()==TYPE_DRUM then
+    if tracks[x]:clade()==CLADE_DRUM then
       params:set(x.."activate_dnr",1)
       pads[n]={retrig=x}
     end
@@ -549,7 +549,7 @@ local function session_draw()
       elseif held[STOP] then
         c=track_playing(t) and RED or OFF
       elseif held[ARM] then
-        c=tr:type()==TYPE_DRUM and (params:get(t.."activate_dnr")==1 and ORANGE or GREY) or OFF
+        c=tr:clade()==CLADE_DRUM and (params:get(t.."activate_dnr")==1 and ORANGE or GREY) or OFF
       elseif y==ROW_MUTE then
         c=params:get(t.."mute")==1 and GREY or ORANGE
       elseif y==ROW_SOLO then
@@ -573,7 +573,7 @@ end
 local function note_draw()
   local mode=params:get(TP_x.."scale_mode")
   local root=params:get(TP_x.."root_note")
-  local hex=hex_type(TP_x)
+  local hex=hex_clade(TP_x)
   for y=1,8 do
     for x=1,8 do
       local n=note_at(x,y)

@@ -112,11 +112,11 @@ function Merge.zxcvbn_folder()
   return _path.data.."zxcvbn/"
 end
 
--- zxcvbn's clade list (v3.0.2; earlier versions had other orders). zyxdrasil's TYPE_ numbers are the
+-- zxcvbn's clade list (v3.0.2; earlier versions had other orders). zyxdrasil's CLADE_ numbers are the
 -- same, except the clades it dropped: dx7 -> einradda and wsyn -> thrir (default settings, only the
 -- volume carries over), jf -> crow's "jf" outputs (Instrument.loads), softcut: left out.
 local ZXCVBN_SOFTCUT=8
-local ZXCVBN_ONLY_VOLUME={[TYPE_EINRADDA]=true,[TYPE_THRIR]=true}
+local ZXCVBN_ONLY_VOLUME={[CLADE_EINRADDA]=true,[CLADE_THRIR]=true}
 -- zyxdrasil field -> zxcvbn param, where the names differ
 local ZXCVBN_NAMES={volume="db",glide="crow_slew"}
 -- fields that point at things of the norns it was saved on
@@ -201,11 +201,11 @@ local function zxcvbn_instrument(P,i,n,sample_state)
     return nil
   end
   local t=zt
-  if schema.types[t]==nil and t~=TYPE_JF then
-    t=TYPE_MXSYNTHS
+  if schema.clades[t]==nil and t~=CLADE_JF then
+    t=CLADE_MXSYNTHS
   end
   local values={}
-  local fields=t==TYPE_JF and {"volume"} or schema.types[t].fields
+  local fields=t==CLADE_JF and {"volume"} or schema.clades[t].fields
   for _,field in ipairs(fields) do
     if not ZXCVBN_SKIP[field] and (field=="volume" or not ZXCVBN_ONLY_VOLUME[t]) then
       local v=tonumber(P[i..(ZXCVBN_NAMES[field] or field)])
@@ -215,7 +215,7 @@ local function zxcvbn_instrument(P,i,n,sample_state)
       end
     end
   end
-  if t==TYPE_OILCAN then
+  if t==CLADE_OILCAN then
     for j=1,OILCAN_NUM_TIMBERS do
       for _,f in ipairs(schema.oilcan_fields) do
         local v=tonumber(P[i..f.id.."_"..j])
@@ -227,7 +227,7 @@ local function zxcvbn_instrument(P,i,n,sample_state)
   end
   local d={id=n,name="",type=t,values=values}
   local file=P[i.."sample_file"]
-  if t~=TYPE_JF and schema.types[t].sample and type(file)=="string" and file:match("%.%w+$") then
+  if t~=CLADE_JF and schema.clades[t].sample and type(file)=="string" and file:match("%.%w+$") then
     d.sample={file=file,state=sample_state~="{}" and sample_state or nil}
   end
   return d

@@ -4,9 +4,9 @@ STATE_VTERM=1
 STATE_SAMPLE=2
 STATE_LOADSCREEN=3
 
--- TYPE_* numbers and OILCAN_NUM_TIMBERS live in lib/instrument_schema.lua
+-- CLADE_* numbers and OILCAN_NUM_TIMBERS live in lib/instrument_schema.lua
 
--- live fields: they change notes already sounding. Per type, each live field maps to the engine
+-- live fields: they change notes already sounding. Per clade, each live field maps to the engine
 -- args it sets, sent with engine.track_set(track, arg, value). Every other field is read once,
 -- when a note starts. A shortcode on a note sets that note only and locks those args for it.
 -- (m, the LFO shortcode, is the exception: the LFOs are the track's; see track:lfo_shortcodes.)
@@ -32,33 +32,33 @@ local function with_compression(m)
   return m
 end
 -- release: an envelope reads its release time when the note lets go, so a change while a note is
--- held still applies to it (types whose release starts at note off)
+-- held still applies to it (clades whose release starts at note off)
 local function with_release(m)
   m.release=arg_fn("release",function(v) return v/1000 end)
   return m
 end
 local LIVE={
-  [TYPE_MXSYNTHS]=with_release(with_compression(with_common{
+  [CLADE_MXSYNTHS]=with_release(with_compression(with_common{
     filter=arg_fn("lpf",hz),
     mod1=arg_fn("mod1"),mod2=arg_fn("mod2"),mod3=arg_fn("mod3"),mod4=arg_fn("mod4"),
     db_sub=arg_fn("sub",util.dbamp),
     bend=arg_fn("bend"),
   })),
   -- synk: the model is the note's own (a voice is one model's synth)
-  [TYPE_SYNK]=with_release(with_compression(with_common{
+  [CLADE_SYNK]=with_release(with_compression(with_common{
     filter=arg_fn("cutoff"),fletta_res=arg_fn("res"),bend=arg_fn("bend"),
     fletta_timbre=arg_fn("timbre"),fletta_color=arg_fn("color"),
   })),
   -- hringir: the rest of its rows are read when the note starts
-  [TYPE_HRINGIR]=with_compression(with_common{bend=arg_fn("bend")}),
+  [CLADE_HRINGIR]=with_compression(with_common{bend=arg_fn("bend")}),
   -- annad and bilun: these move a hit that sounds; the rest, and a kit's slots, are read when a hit starts
-  [TYPE_ANNAD]=with_compression(with_common{
+  [CLADE_ANNAD]=with_compression(with_common{
     annad_morph=arg_fn("morph"),annad_fold=arg_fn("fold"),filter=arg_fn("cutoff"),annad_res=arg_fn("res"),bend=arg_fn("bend"),
   }),
-  [TYPE_BILUN]=with_compression(with_common{
+  [CLADE_BILUN]=with_compression(with_common{
     bilun_shape=arg_fn("shape"),bilun_sweep=arg_fn("sweep"),bilun_crush=arg_fn("crush"),
   }),
-  [TYPE_ZASSERSBY]=with_release(with_common{
+  [CLADE_ZASSERSBY]=with_release(with_common{
     wavefold=arg_fn("waveFolds"),
     fm_low=arg_fn("fm1Amount"),fm_high=arg_fn("fm2Amount"),
     fm_low_ratio=arg_fn("fm1Ratio"),fm_high_ratio=arg_fn("fm2Ratio"),
@@ -69,7 +69,7 @@ local LIVE={
       return {{"auxEnvFold",v==1 and 1 or 0},{"auxEnvfm1",v==2 and 1 or 0},{"auxEnvfm2",v==3 and 1 or 0},{"auxEnvhz",v==4 and 1 or 0}}
     end,
   }), -- release: ASR envelope only, the LPG one starts its decay right away
-  [TYPE_EINRADDA]=with_release(with_compression(with_common{
+  [CLADE_EINRADDA]=with_release(with_compression(with_common{
     filter=arg_fn("cutoff"), -- as a note: the filter envelope and key follow add semitones to it
     ein_res=arg_fn("res"),ein_env=arg_fn("envamt"),ein_keyfollow=arg_fn("keyfollow"),
     ein_saw=arg_fn("saw"),ein_pulse=arg_fn("pulse"),ein_pw=arg_fn("pw"),
@@ -77,12 +77,12 @@ local LIVE={
     drive=arg_fn("drive"),bend=arg_fn("bend"),
   })),
   -- thrir: decay is read when a note starts (a slide keeps the envelope it has)
-  [TYPE_THRIR]=with_compression(with_common{
+  [CLADE_THRIR]=with_compression(with_common{
     filter=arg_fn("cutoff"), -- as a note: the filter envelope adds semitones to it
     thrir_res=arg_fn("res"),thrir_envmod=arg_fn("envmod"),thrir_accent=arg_fn("acclevel"),thrir_keyfollow=arg_fn("keyfollow"),
     thrir_wave=arg_fn("wave",function(v) return v-1 end),drive=arg_fn("drive"),
   }),
-  [TYPE_TROM]=with_compression(with_common{
+  [CLADE_TROM]=with_compression(with_common{
     trom_mode=arg_fn("mode",function(v) return v-1 end),
     trom_width=arg_fn("width"),trom_sweep=arg_fn("sweep"),
     trom_sweep_dir=arg_fn("sweepdir",function(v) return v-1 end),
@@ -90,16 +90,16 @@ local LIVE={
     trom_lfo_shape=arg_fn("lfoshape",function(v) return v-1 end),
     trom_sh=arg_fn("sh"),bend=arg_fn("bend"),
   }), -- decay and sweep speed are read when the hit starts
-  [TYPE_OILCAN]=with_common{
+  [CLADE_OILCAN]=with_common{
     filter=arg_fn("lpf",hz),
     decimate=arg_fn("decimate"),
   },
-  [TYPE_MELODIC]=with_release(with_compression(with_common{
+  [CLADE_MELODIC]=with_release(with_compression(with_common{
     djfilter=arg_fn("filter",dj),
     drive=arg_fn("drive"),
     mel_position=arg_fn("position"), -- wavetable and granular; the other rows of the two are read at note start
   })),
-  [TYPE_DRUM]=with_release(with_compression(with_common{
+  [CLADE_DRUM]=with_release(with_compression(with_common{
     djfilter=arg_fn("filter",dj),
     drive=arg_fn("drive"),
     compression=arg_fn("compression"),
@@ -110,20 +110,20 @@ local LIVE={
     end,
   })),
   -- clip: its speed follows the tempo (track:lfo_tempo_changed sends it again when the tempo moves)
-  [TYPE_CLIP]=with_release(with_compression(with_common{
+  [CLADE_CLIP]=with_release(with_compression(with_common{
     djfilter=arg_fn("filter",dj),
     decimate=arg_fn("decimate"),
     bpm=function(t,v) return {{"rate",clock.get_tempo()/v}} end,
   })),
   -- midi: its external input (audio on), see track:ext_update
-  [TYPE_MIDI]=with_compression(with_common{
+  [CLADE_MIDI]=with_compression(with_common{
     djfilter=arg_fn("filter",dj),
     drive=arg_fn("drive"),
   }),
 }
 local LIVE_GAP=0.02 -- seconds between two sends of one engine arg; the last value always gets there
--- types whose notes are held in the engine and released with engine.note_off(track, note)
-local HELD_TYPES={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_OILCAN]=true}
+-- clades whose notes are held in the engine and released with engine.note_off(track, note)
+local HELD_TYPES={[CLADE_MXSYNTHS]=true,[CLADE_ZASSERSBY]=true,[CLADE_OILCAN]=true}
 
 -- the deepest of the holds of a throw or a punch (source -> depth 0-1); 0: none held
 local function deepest(held)
@@ -223,8 +223,8 @@ function track:init()
   -- the live sound: a copy of the loaded instrument's values (track.v), rebuilt at every pattern start.
   -- Until a pattern with an instrument plays, the track uses mx.synths defaults.
   self.loaded_inst=0
-  self.v_type=TYPE_MXSYNTHS
-  self.v=schema.defaults(TYPE_MXSYNTHS)
+  self.v_clade=CLADE_MXSYNTHS
+  self.v=schema.defaults(CLADE_MXSYNTHS)
   self.knob_touched={false,false,false,false}
 
   -- clip: whether the track's loop is playing in the engine; the slot it was started for (a new
@@ -309,7 +309,7 @@ function track:init()
           return string.format("%d%% (none)",util.round(param:get()*100))
         end
         local get=function(field) return self:val(field) end
-        return schema.label_for(self.v_type,get,a.field)..": "..schema.format_for(self.v_type,get,a.field,self:knob_value(k,param:get()))
+        return schema.label_for(self.v_clade,get,a.field)..": "..schema.format_for(self.v_clade,get,a.field,self:knob_value(k,param:get()))
       end,
       action=function(x) self:knob_moved(k) end}
     -- knob positions are never saved in the project
@@ -345,7 +345,7 @@ function track:init()
   local V=function(field) return self:val(field) end
   self.play_fn={}
   -- spliced sample
-  self.play_fn[TYPE_DRUM]={
+  self.play_fn[CLADE_DRUM]={
     note_on=function(d,mods)
       if d.note_to_emit==nil then
         do return end
@@ -376,7 +376,7 @@ function track:init()
     end,
   }
   -- melodic sample
-  self.play_fn[TYPE_MELODIC]={
+  self.play_fn[CLADE_MELODIC]={
     note_on=function(d,mods)
       if d.note_to_emit==nil then
         do return end
@@ -407,7 +407,7 @@ function track:init()
   }
   -- clip: the loop starts when its slot launches (track:clip_launch). Any note restarts it from the
   -- loop's start, with that note's shortcodes (v for its volume).
-  self.play_fn[TYPE_CLIP]={
+  self.play_fn[CLADE_CLIP]={
     note_on=function(d,mods)
       self.clip_pending=false -- a note on the slot's first pulse is the start
       self:clip_start(mods.v or 0)
@@ -417,7 +417,7 @@ function track:init()
   -- S reads a row for the hit: a kit slot's own, or the instrument's; a code on the note (j i k l M)
   -- goes to the slot that note plays.
   local function kit_slot(d)
-    if not schema.is_kit(self.v_type,V) then
+    if not schema.is_kit(self.v_clade,V) then
       return 0
     end
     return (math.floor(d.note_to_emit)-1)%ANNAD_SLOTS+1
@@ -453,7 +453,7 @@ function track:init()
       self:vol(),self.locked)
     self.last_note=note
   end
-  self.play_fn[TYPE_ANNAD]={
+  self.play_fn[CLADE_ANNAD]={
     note_on=function(d,mods)
       if d.note_to_emit==nil then
         do return end
@@ -477,7 +477,7 @@ function track:init()
       V("compressible"),V("compressing"),V("send_reverb"),V("send_delay"),V("monophonic_release")/1000,retrig,duration,
       self:vol(),self.locked)
   end
-  self.play_fn[TYPE_BILUN]={
+  self.play_fn[CLADE_BILUN]={
     note_on=function(d,mods)
       if d.note_to_emit==nil then
         do return end
@@ -490,7 +490,7 @@ function track:init()
     end,
   }
   -- hringir (the engine's "hringir"): one struck resonator, it rings out by itself
-  self.play_fn[TYPE_HRINGIR]={
+  self.play_fn[CLADE_HRINGIR]={
     note_on=function(d,mods)
       engine.hringir_note_on(self.id,d.note_to_emit+self:pitch(),(mods.v or 0),V("bend"),
         V("hring_structure"),V("hring_brightness"),V("hring_damping"),V("hring_position"),V("pan"),
@@ -499,7 +499,7 @@ function track:init()
     end,
   }
   -- mx.synths
-  self.play_fn[TYPE_MXSYNTHS]={
+  self.play_fn[CLADE_MXSYNTHS]={
     note_off=function(d)
       local note=d.note_to_emit+self:pitch()
       engine.note_off(self.id,note)
@@ -523,7 +523,7 @@ function track:init()
   }
 
   -- Passersby
-  self.play_fn[TYPE_ZASSERSBY]={
+  self.play_fn[CLADE_ZASSERSBY]={
     note_off=function(d)
       local note=d.note_to_emit+self:pitch()
       engine.note_off(self.id,note)
@@ -554,7 +554,7 @@ function track:init()
   local function einradda_note(d)
     return d.note_to_emit+self:pitch()+(V("ein_range")-2)*12
   end
-  self.play_fn[TYPE_EINRADDA]={
+  self.play_fn[CLADE_EINRADDA]={
     note_off=function(d)
       engine.note_off(self.id,einradda_note(d))
     end,
@@ -581,7 +581,7 @@ function track:init()
   -- step switches. slide (or the instrument's slide): the note glides in from the one before over
   -- the slide time, without starting the envelopes again, as long as that one still sounds.
   -- accent: louder, with a brighter, snappier filter envelope, by the accent level.
-  self.play_fn[TYPE_THRIR]={
+  self.play_fn[CLADE_THRIR]={
     note_off=function(d)
       engine.note_off(self.id,d.note_to_emit+self:pitch())
     end,
@@ -609,7 +609,7 @@ function track:init()
 
   -- trom: one hit at the note's pitch. It ends by itself (decay), so it isn't a held note.
   -- v (dB) is how hard the hit is: its level, and in mode D its pitch drop (v0 = 0.75, v6 = full).
-  self.play_fn[TYPE_TROM]={
+  self.play_fn[CLADE_TROM]={
     note_on=function(d,mods)
       local note=d.note_to_emit+self:pitch()
       local db=mods.v or 0
@@ -632,7 +632,7 @@ function track:init()
       duration,V("compressible"),V("compressing"),V("send_reverb"),V("filter"),V("monophonic_release")/1000,self.id,0,retrig,V("send_delay"),p,V("decimate"),
       self:vol(),self.locked)
   end
-  self.play_fn[TYPE_OILCAN]={
+  self.play_fn[CLADE_OILCAN]={
     note_off=function(d)
       local note=d.note_to_emit+self:pitch()
       engine.note_off(self.id,note)
@@ -658,7 +658,7 @@ function track:init()
 
   -- synk: a mono synth of sixteen oscillator models (the engine's "synk1"-"synk16"): one voice, a new
   -- note fades the one before out and glides from it
-  self.play_fn[TYPE_SYNK]={
+  self.play_fn[CLADE_SYNK]={
     note_off=function(d)
       engine.note_off(self.id,d.note_to_emit+self:pitch())
     end,
@@ -680,14 +680,14 @@ function track:init()
     end,
   }
   -- crow
-  self.play_fn[TYPE_CROW]={
+  self.play_fn[CLADE_CROW]={
     last_note=0,
     note_off=function(d,mods)
       if V("crow_type")==CROW_JF then
         do return end -- Just Friends plays its own envelope
       end
       local note=d.note_to_emit+self:pitch()
-      if self.play_fn[TYPE_CROW].last_note~=note then
+      if self.play_fn[CLADE_CROW].last_note~=note then
         do return end
       end
       local i=(V("crow_type")-1)*2+1
@@ -707,7 +707,7 @@ function track:init()
       local i=(V("crow_type")-1)*2+1
       local level=util.linlin(-48,12,0,10,self:db()+(mods.v or 0))
       local note=d.note_to_emit+self:pitch()
-      self.play_fn[TYPE_CROW].last_note=note
+      self.play_fn[CLADE_CROW].last_note=note
       local duration=V("gate_note")/24*clock.get_beat_sec()
       duration=duration>0 and duration or d.duration_scaled
       local attack=V("attack")/1000
@@ -739,7 +739,7 @@ function track:init()
 
 
   -- midi device
-  self.play_fn[TYPE_MIDI]={
+  self.play_fn[CLADE_MIDI]={
     note_on=function(d,mods)
       local dev=V("midi_dev")
       local ch=V("midi_ch")
@@ -789,13 +789,13 @@ function track:init()
 
 end
 
--- the instrument type the track is playing
-function track:type()
-  return self.v_type
+-- the clade the track is playing
+function track:clade()
+  return self.v_clade
 end
 
 -- a value to play with: the note's shortcode value, else track.v, else the schema default
--- (the type doesn't have the field)
+-- (the clade doesn't have the field)
 function track:val(field)
   local v=self.over~=nil and self.over[field] or nil
   if v==nil then
@@ -871,7 +871,7 @@ function track:base_value(field)
   if inst~=nil then
     v=instrument_.full_values(inst)[field]
   else
-    v=schema.defaults(self.v_type)[field]
+    v=schema.defaults(self.v_clade)[field]
   end
   for k=1,KNOB_COUNT do
     local a=self:knob_assign(k)
@@ -889,7 +889,7 @@ end
 -- an own param was moved (or set back to "inst")
 function track:own_changed(field)
   if not zyx_ready or self.v==nil or self.v[field]==nil then
-    return -- the type has no such field (crow has no sends)
+    return -- the clade has no such field (crow has no sends)
   end
   local v=self:base_value(field)
   if v~=nil then
@@ -1049,10 +1049,10 @@ function track:begin_note(mods)
   for letter,x in pairs(mods) do
     if schema.shortcodes[letter]~=nil then
       local v=tonumber(x)
-      if v==nil and schema.takes_text(self.v_type,letter) then
+      if v==nil and schema.takes_text(self.v_clade,letter) then
         v=tostring(x) -- read whole (thrir's M1!1)
       end
-      local ok,targets=pcall(schema.shortcode,self.v_type,letter,v)
+      local ok,targets=pcall(schema.shortcode,self.v_clade,letter,v)
       if ok and targets~=nil then
         for _,t in ipairs(targets) do
           over=over or {}
@@ -1071,7 +1071,7 @@ function track:begin_note(mods)
   self.place=self:next_place()
   local locked={}
   local seen={}
-  local map=LIVE[self.v_type] or {}
+  local map=LIVE[self.v_clade] or {}
   -- a note with a place keeps its pan and tuning: a knob or an LFO on them moves the notes after it
   if self.place~=nil then
     for _,field in ipairs({"pan","bend"}) do
@@ -1095,7 +1095,7 @@ function track:begin_note(mods)
       end
     end
     -- per-note args an LFO could move (attack, glide...): the note keeps its own value
-    local tg=lfo_.target(self.v_type,field)
+    local tg=lfo_.target(self.v_clade,field)
     if tg~=nil and not seen[tg.arg] then
       seen[tg.arg]=true
       table.insert(locked,tg.arg)
@@ -1205,14 +1205,14 @@ end
 
 function track:push_args(field)
   local slot=self.lfo_slot_of[field]
-  if slot~=nil and lfo_.target(self.v_type,field)~=nil then
+  if slot~=nil and lfo_.target(self.v_clade,field)~=nil then
     self:send_live(slot,{self:lfo_center(field)})
     return
   end
-  if self.v_type==TYPE_MIDI and self.ext_input==0 then
+  if self.v_clade==CLADE_MIDI and self.ext_input==0 then
     return
   end
-  local map=LIVE[self.v_type]
+  local map=LIVE[self.v_clade]
   if map==nil or map[field]==nil then
     return
   end
@@ -1305,7 +1305,7 @@ function track:pattern_start(ptn)
   if n>=1 then
     -- (no instrument: keep whatever the track has loaded)
     local inst=get_instrument(n)
-    if n~=self.loaded_inst or inst.type~=self.v_type then
+    if n~=self.loaded_inst or inst.clade~=self.v_clade then
       self:release_notes()
       self.knob_touched={false,false,false,false}
       self.loaded_inst=n
@@ -1314,7 +1314,7 @@ function track:pattern_start(ptn)
     if self.pc_row~=self.CurrentPtn or self.live_pc_row~=nil then
       self.pc_row=self.CurrentPtn
       self.live_pc_row=nil
-      if inst.type==TYPE_MIDI then
+      if inst.clade==CLADE_MIDI then
         self:send_program(ptn)
       end
     end
@@ -1323,7 +1323,7 @@ function track:pattern_start(ptn)
   -- that plays again (its pattern loops, follow "again") lets it loop on
   if self.clip_row~=self.CurrentPtn then
     self.clip_row=self.CurrentPtn
-    if self.v_type==TYPE_CLIP then
+    if self.v_clade==CLADE_CLIP then
       self.clip_pending=true
     end
   end
@@ -1339,7 +1339,7 @@ function track:midi_out(dev,what,...)
   if d==nil or d[what]==nil then
     return
   end
-  local late=self.v_type==TYPE_MIDI and (tonumber(self.v.midi_timing) or 0)/1000 or 0
+  local late=self.v_clade==CLADE_MIDI and (tonumber(self.v.midi_timing) or 0)/1000 or 0
   if late<=0 and #self.midi_queue==0 then
     d[what](...)
     return
@@ -1379,7 +1379,7 @@ end
 -- value: what to send in place of the row's (an LFO's)
 function track:cc_send(n,value)
   local last=self.cc_sent[n]
-  local num=self.v_type==TYPE_MIDI and tonumber(self.v["midi_cc"..n]) or -1
+  local num=self.v_clade==CLADE_MIDI and tonumber(self.v["midi_cc"..n]) or -1
   local dev,ch=self.v.midi_dev,self.v.midi_ch
   if num<0 or self.v.midi_cc_enable~=1 or dev==nil or dev==1 or midi_device[dev]==nil then
     num=-1
@@ -1417,7 +1417,7 @@ end
 -- left to cc_tick.
 function track:cc_send_all()
   for n=1,MIDI_CCS do
-    if self.cc_lfo[n]==nil or self.v_type~=TYPE_MIDI then
+    if self.cc_lfo[n]==nil or self.v_clade~=CLADE_MIDI then
       self:cc_send(n)
     end
   end
@@ -1425,7 +1425,7 @@ end
 
 -- a field of the track changed: is it one the cc rows go by?
 function track:cc_field_changed(field)
-  if self.v_type~=TYPE_MIDI and next(self.cc_sent)==nil then
+  if self.v_clade~=CLADE_MIDI and next(self.cc_sent)==nil then
     return
   end
   local n=tonumber(string.match(field,"^midi_cc(%d)"))
@@ -1441,7 +1441,7 @@ end
 -- the LFOs on cc rows, 50 times a second (zyxdrasil.lua): the row's value is the centre, the amount
 -- a part of 0-127, as the engine's LFOs do it
 function track:cc_tick()
-  if self.v_type~=TYPE_MIDI or next(self.cc_lfo)==nil then
+  if self.v_clade~=CLADE_MIDI or next(self.cc_lfo)==nil then
     return
   end
   local inst=instruments[self.loaded_inst]
@@ -1481,12 +1481,12 @@ function track:send_program(ptn)
   self:midi_out(dev,"program_change",pc.program-1,ch)
 end
 
--- rebuild track.v: schema defaults for the type, the instrument's values on top, then moved knobs
+-- rebuild track.v: schema defaults for the clade, the instrument's values on top, then moved knobs
 function track:apply_instrument(inst)
   local old_reverb=self.v.send_reverb
   local old_flanger=self.v.send_flanger
   self.v=instrument_.full_values(inst)
-  self.v_type=inst.type
+  self.v_clade=inst.clade
   if not self:jf() then
     self.jf_on=false -- synth mode is set again when Just Friends is next played
   end
@@ -1500,7 +1500,7 @@ function track:apply_instrument(inst)
   self.lfo_over=nil
   self:apply_lfos(inst)
   self:ext_update()
-  for field,_ in pairs(LIVE[self.v_type] or {}) do
+  for field,_ in pairs(LIVE[self.v_clade] or {}) do
     self:push_args(field)
   end
   self:cc_send_all() -- midi's cc rows (and "no bend" to a synth the track has left)
@@ -1519,7 +1519,7 @@ end
 -- instrument stays loaded, transport stopped or not, so the synth's tails come through. The Mixer's
 -- audio in is off meanwhile (audioin_refresh).
 function track:ext_update()
-  local input=(self.v_type==TYPE_MIDI and (self.v.midi_audio or 1)>1) and 3 or 0
+  local input=(self.v_clade==CLADE_MIDI and (self.v.midi_audio or 1)>1) and 3 or 0
   if input==self.ext_input then
     return
   end
@@ -1569,19 +1569,19 @@ function track:instrument_edited(field)
   self:set(field,instrument_.value(inst,field))
   if field=="midi_audio" then
     self:ext_update()
-    for f,_ in pairs(LIVE[self.v_type] or {}) do
+    for f,_ in pairs(LIVE[self.v_clade] or {}) do
       self:push_args(f)
     end
   end
 end
 
--- the loaded instrument changed type or knob assignments: rebuild everything
-function track:instrument_reloaded(type_changed)
+-- the loaded instrument changed clade or knob assignments: rebuild everything
+function track:instrument_reloaded(clade_changed)
   local inst=instruments[self.loaded_inst]
   if inst==nil then
     return
   end
-  if type_changed then
+  if clade_changed then
     self:release_notes()
     self.knob_touched={false,false,false,false}
   end
@@ -1591,7 +1591,7 @@ end
 -- an LFO's centre, range and factor for a field: the field's live value and range, plus the track
 -- volume for volume (the engine's vol carries both)
 function track:lfo_center(field)
-  local tg=lfo_.target(self.v_type,field)
+  local tg=lfo_.target(self.v_clade,field)
   local f=schema.field(field)
   local lo,hi=schema.range(f)
   local center=self.v[field]
@@ -1622,7 +1622,7 @@ function track:apply_lfos(inst)
   -- the LFOs on midi's cc rows run in Lua (cc_tick)
   local cc_lfo={}
   for i=1,lfo_.COUNT do
-    local n=list[i]~=nil and lfo_.lua_target(self.v_type,list[i].target) or nil
+    local n=list[i]~=nil and lfo_.lua_target(self.v_clade,list[i].target) or nil
     if n~=nil and cc_lfo[n]==nil then
       cc_lfo[n]=i
     end
@@ -1636,7 +1636,7 @@ function track:apply_lfos(inst)
   end
   for i=1,lfo_.COUNT do
     local l=list[i]
-    local tg=l~=nil and lfo_.target(self.v_type,l.target) or nil
+    local tg=l~=nil and lfo_.target(self.v_clade,l.target) or nil
     local msg
     if tg~=nil and new[l.target]==nil then
       new[l.target]=i
@@ -1666,7 +1666,7 @@ function track:apply_lfos(inst)
   self.lfo_slot_of=new
   self.lfo_adsr=adsr -- an ADSR envelope needs each note's length (play_step)
   -- a field that lost its LFO: its voices got the plain value back, send it as a live value again
-  local map=LIVE[self.v_type] or {}
+  local map=LIVE[self.v_clade] or {}
   for field,_ in pairs(old) do
     if new[field]==nil and map[field]~=nil and self.v[field]~=nil then
       for _,kv in ipairs(map[field](self,self.v[field])) do
@@ -1683,7 +1683,7 @@ function track:lfo_tempo_changed()
     self:push_args("rate")
   end
   -- a clip's speed: song tempo / its bpm
-  if self.v_type==TYPE_CLIP then
+  if self.v_clade==CLADE_CLIP then
     self:push_args("bpm")
   end
 end
@@ -1708,7 +1708,7 @@ function track:release_notes()
     end
   end
   self.midi_notes={}
-  if self.v_type==TYPE_CROW and not self:jf() then
+  if self.v_clade==CLADE_CROW and not self:jf() then
     local i=(self:val("crow_type")-1)*2+1
     crow.output[i+1].volts=0
   end
@@ -1717,7 +1717,7 @@ end
 
 -- crow with "jf" outputs: notes go to Just Friends over ii
 function track:jf()
-  return self.v_type==TYPE_CROW and self:val("crow_type")==CROW_JF
+  return self.v_clade==CLADE_CROW and self:val("crow_type")==CROW_JF
 end
 
 function track:jf_note(d,mods)
@@ -1738,7 +1738,7 @@ end
 -- 20 ms). db: the note's volume offset (v). Nothing without a loaded sample.
 function track:clip_start(db)
   local smp=self:sample()
-  if self.v_type~=TYPE_CLIP or smp==nil or not smp.loaded or not smp.is_clip then
+  if self.v_clade~=CLADE_CLIP or smp==nil or not smp.loaded or not smp.is_clip then
     return
   end
   local s,e=smp:clip_loop()
@@ -1770,7 +1770,7 @@ end
 
 -- the clip's loaded sample, or nil when the track isn't playing a clip
 function track:clip_sample()
-  local smp=self.v_type==TYPE_CLIP and self:sample() or nil
+  local smp=self.v_clade==CLADE_CLIP and self:sample() or nil
   if smp~=nil and smp.loaded and smp.is_clip then
     return smp
   end
@@ -1803,11 +1803,11 @@ end
 -- annad or bilun kit (0: the sound of one that is not a kit), of an instrument on this track,
 -- without changing what the track has loaded
 function track:play_fn_preview_oilcan(inst,timbre)
-  local saved_v,saved_type=self.v,self.v_type
+  local saved_v,saved_clade=self.v,self.v_clade
   self.v=instrument_.full_values(inst)
-  self.v_type=inst.type
-  local ok,err=pcall(function() self.play_fn[inst.type].preview(timbre) end)
-  self.v,self.v_type=saved_v,saved_type
+  self.v_clade=inst.clade
+  local ok,err=pcall(function() self.play_fn[inst.clade].preview(timbre) end)
+  self.v,self.v_clade=saved_v,saved_clade
   if not ok then
     print("preview: "..tostring(err))
   end
@@ -1815,10 +1815,10 @@ end
 
 -- macro knobs ----------------------------------------------------------------
 
--- which field knob k controls, and over what range: from the loaded instrument, or the type's defaults
+-- which field knob k controls, and over what range: from the loaded instrument, or the clade's defaults
 function track:knob_assign(k)
   local inst=instruments[self.loaded_inst]
-  local knobs=inst~=nil and inst.knobs or schema.default_knobs(self.v_type)
+  local knobs=inst~=nil and inst.knobs or schema.default_knobs(self.v_clade)
   return knobs[k]
 end
 
@@ -1856,7 +1856,7 @@ function track:knob_position(k)
     return nil
   end
   local get=function(field) return self:val(field) end
-  if schema.unused(self.v_type,get,a.field) then
+  if schema.unused(self.v_clade,get,a.field) then
     return nil
   end
   local v=self.v~=nil and self.v[a.field] or nil
@@ -1900,29 +1900,29 @@ function track:description()
   if inst~=nil and inst.name~="" then
     s=s..inst.name.." "
   end
-  s=s..schema.type_name(self.v_type)
-  local t=self.v_type
-  if t==TYPE_MXSYNTHS then
+  s=s..schema.clade_name(self.v_clade)
+  local t=self.v_clade
+  if t==CLADE_MXSYNTHS then
     s=s..string.format(" (%s)",schema.mx_synths[self:val("mx_synths")] or "?")
-  elseif t==TYPE_DRUM or t==TYPE_MELODIC or t==TYPE_CLIP then
+  elseif t==CLADE_DRUM or t==CLADE_MELODIC or t==CLADE_CLIP then
     local smp=inst~=nil and inst.sample_obj or nil
     local fname=(smp~=nil and smp.loaded and smp.filename) or "not loaded"
     if #fname>12 then
       fname=fname:sub(1,12).."..."
     end
     s=s..string.format(" (%s)",fname)
-  elseif t==TYPE_ANNAD or t==TYPE_BILUN then
+  elseif t==CLADE_ANNAD or t==CLADE_BILUN then
     if schema.is_kit(t,function(f) return self:val(f) end) then
       s=s.." (kit)"
     end
-  elseif t==TYPE_MIDI then
+  elseif t==CLADE_MIDI then
     s=s..string.format(" (%s:%d)",(midi_device_list or {})[self:val("midi_dev")] or "none",self:val("midi_ch"))
     if self.ext_input>0 then
       s=s.." ext in"
     end
-  elseif t==TYPE_CROW then
+  elseif t==CLADE_CROW then
     s=s..string.format(" (%s)",schema.fields.crow_type.options[self:val("crow_type")] or "?")
-  elseif t==TYPE_TROM then
+  elseif t==CLADE_TROM then
     s=s..string.format(" (mode %s)",(schema.fields.trom_mode.options[self:val("trom_mode")] or "?"):sub(1,1))
   end
   return s
@@ -1941,10 +1941,10 @@ end
 
 -- playing live (the grid's note page) ----------------------------------------
 
--- types whose notes last while the pad is held (track:live_off); the others play LIVE_SHORT pulses
+-- clades whose notes last while the pad is held (track:live_off); the others play LIVE_SHORT pulses
 -- (drum and oilcan: a hit plays out, like a drum pad)
-local LIVE_RELEASE={[TYPE_MXSYNTHS]=true,[TYPE_ZASSERSBY]=true,[TYPE_EINRADDA]=true,[TYPE_SYNK]=true,[TYPE_THRIR]=true,
-  [TYPE_MELODIC]=true,[TYPE_MIDI]=true}
+local LIVE_RELEASE={[CLADE_MXSYNTHS]=true,[CLADE_ZASSERSBY]=true,[CLADE_EINRADDA]=true,[CLADE_SYNK]=true,[CLADE_THRIR]=true,
+  [CLADE_MELODIC]=true,[CLADE_MIDI]=true}
 local LIVE_LONG,LIVE_SHORT=768,24
 
 -- the slot live notes take their sound from: nil while the track plays a pattern (it keeps the playing
@@ -1966,13 +1966,13 @@ function track:live_inst()
   return i>=1 and i or nil,ptn,row
 end
 
--- the type live notes play (the grid lights its pads by it)
-function track:live_type()
+-- the clade live notes play (the grid lights its pads by it)
+function track:live_clade()
   local i=self:live_inst()
   if i~=nil and instruments[i]~=nil then
-    return instruments[i].type
+    return instruments[i].clade
   end
-  return self.v_type
+  return self.v_clade
 end
 
 -- true when the track's live notes play a kit (an annad or bilun with kit on): the pads are its slots
@@ -1980,9 +1980,9 @@ function track:live_kit()
   local i=self:live_inst()
   if i~=nil and instruments[i]~=nil then
     local inst=instruments[i]
-    return schema.is_kit(inst.type,function(f) return instrument_.value(inst,f) end)
+    return schema.is_kit(inst.clade,function(f) return instrument_.value(inst,f) end)
   end
-  return schema.is_kit(self.v_type,function(f) return self:val(f) end)
+  return schema.is_kit(self.v_clade,function(f) return self:val(f) end)
 end
 
 -- load the instrument live notes play with, when it isn't loaded; a MIDI pattern's program change
@@ -1993,13 +1993,13 @@ function track:live_prepare()
     return
   end
   local inst=get_instrument(i)
-  if i~=self.loaded_inst or inst.type~=self.v_type then
+  if i~=self.loaded_inst or inst.clade~=self.v_clade then
     self:release_notes()
     self.knob_touched={false,false,false,false}
     self.loaded_inst=i
     self:apply_instrument(inst)
   end
-  if self.live_pc_row~=row and inst.type==TYPE_MIDI then
+  if self.live_pc_row~=row and inst.clade==CLADE_MIDI then
     self:send_program(ptn)
   end
   self.live_pc_row=row
@@ -2010,7 +2010,7 @@ end
 function track:ext_prepare()
   local i=self:live_inst()
   local inst=i~=nil and instruments[i] or nil
-  if inst~=nil and inst.type==TYPE_MIDI and (tonumber(inst.values.midi_audio) or 1)>1 then
+  if inst~=nil and inst.clade==CLADE_MIDI and (tonumber(inst.values.midi_audio) or 1)>1 then
     self.loaded_inst=0 -- the old project's number may match: load it again all the same
     self:live_prepare()
   end
@@ -2021,7 +2021,7 @@ end
 -- Returns what it started, for track:live_off (nil: nothing).
 function track:live_on(note,vel)
   self:live_prepare()
-  local fn=self.play_fn[self.v_type]
+  local fn=self.play_fn[self.v_clade]
   if fn==nil then
     return nil
   end
@@ -2029,7 +2029,7 @@ function track:live_on(note,vel)
   if m==nil then
     return nil
   end
-  local dur=LIVE_RELEASE[self.v_type] and LIVE_LONG or LIVE_SHORT
+  local dur=LIVE_RELEASE[self.v_clade] and LIVE_LONG or LIVE_SHORT
   local d={m=note,note_to_emit=m,duration=dur,duration_scaled=dur*clock.get_beat_sec()/24}
   local mods={v=20*math.log(util.clamp(vel,1,127)/127,10)}
   self:begin_note(mods)
@@ -2042,10 +2042,10 @@ function track:live_on(note,vel)
   end
   self.trig_time=util.time()
   self.lfo_note_beat=clock.get_beats()
-  local t=self.v_type
-  if t==TYPE_MELODIC then
+  local t=self.v_clade
+  if t==CLADE_MELODIC then
     return {slice=self.id.."_"..m}
-  elseif t==TYPE_MIDI then
+  elseif t==CLADE_MIDI then
     return {midi=key}
   elseif LIVE_RELEASE[t] then
     return {note=key}
@@ -2185,7 +2185,7 @@ function track:launch_queued()
     patterns[track_patterns[self.id][row]].play_percent=0
   else
     -- a stop: drum and melodic samples still sounding fade out over their release, as the clip does
-    local ty=schema.types[self.v_type]
+    local ty=schema.clades[self.v_clade]
     if ty~=nil and ty.sample then
       engine.track_release(self.id)
       self.held_slices={}
@@ -2460,7 +2460,7 @@ function track:thrir_slide_gap(d,ptn)
       local slide=self.v.thrir_slide or 0 -- the instrument's (not this note's overrides)
       for _,mod in ipairs(e.mods or {}) do
         if mod[1]=="M" then
-          local sc=schema.shortcode(TYPE_THRIR,"M",mod[2])
+          local sc=schema.shortcode(CLADE_THRIR,"M",mod[2])
           if sc~=nil then
             slide=sc[1][2]
           end
@@ -2502,7 +2502,7 @@ function track:play_step(t,ptn,rep,round)
         -- A note can have several, as a list.
         mods.m=mods.m or {}
         table.insert(mods.m,tostring(vvv[2]))
-      elseif vvv[1]=="j" and self.v_type==TYPE_MIDI and type(vvv[2])=="string" and vvv[2]:find("!") then
+      elseif vvv[1]=="j" and self.v_clade==CLADE_MIDI and type(vvv[2])=="string" and vvv[2]:find("!") then
         -- j<cc>!<value>: any CC, several per note. The value takes random ranges and lists like
         -- other codes (j74!20:80, j74!20,40,60, j74!20.40.60)
         local cc,val=vvv[2]:match("^(%d+)!(.+)$")
@@ -2511,7 +2511,7 @@ function track:play_step(t,ptn,rep,round)
           mods.cc=mods.cc or {}
           table.insert(mods.cc,{tonumber(cc),util.clamp(math.floor(tonumber(v)),0,127)})
         end
-      elseif vvv[1]=="j" and self.v_type==TYPE_MXSYNTHS and type(vvv[2])=="string" and vvv[2]:find("!") then
+      elseif vvv[1]=="j" and self.v_clade==CLADE_MXSYNTHS and type(vvv[2])=="string" and vvv[2]:find("!") then
         -- j<mod>!<value>: mod 1-4 at 0-100 %, several per note (j1!50 j3!20). The value takes random
         -- ranges and lists like other codes (j1!20:80)
         local n,val=vvv[2]:match("^(%d+)!(.+)$")
@@ -2528,7 +2528,7 @@ function track:play_step(t,ptn,rep,round)
           mods.q_every=util.clamp(math.floor(tonumber(every)),1,255)
           mods.q=chance~="" and (tli.numdashcomr(chance) or tonumber(chance)) or 100
         end
-      elseif schema.takes_text(self.v_type,vvv[1]) then
+      elseif schema.takes_text(self.v_clade,vvv[1]) then
         mods[vvv[1]]=vvv[2] -- read whole: thrir's M<slide>!<accent> isn't a random range
       else
         mods[vvv[1]]=tli.numdashcomr(vvv[2]) or vvv[2]
@@ -2553,7 +2553,7 @@ function track:play_step(t,ptn,rep,round)
     local on_round=mods.q_every==nil or (round or 0)%mods.q_every==0
     if on_round and math.random(0,100)<=(tonumber(mods.q) or params:get(self.id.."probability")) then
       d.note_to_emit=note_to_emit
-      local fn=self.play_fn[self.v_type]
+      local fn=self.play_fn[self.v_clade]
       if fn~=nil then
         self:begin_note(mods)
         self.br_pitch=rep_pitch -- beat repeat pitch and decay, for this note only (end_note)

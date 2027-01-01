@@ -1404,7 +1404,7 @@ Engine_zyxdrasil : CroneEngine {
         }).add;
         });
 
-        // thrir: a TB-303-style mono bass (lib/track.lua play_fn[TYPE_THRIR]). A saw or square into a
+        // thrir: a TB-303-style mono bass (lib/track.lua play_fn[CLADE_THRIR]). A saw or square into a
         // 4-pole ladder filter (MoogFF). The filter envelope starts with the note and decays over decay;
         // env mod sets how far it opens (up to +60 semitones over cutoff, a note). Like the 303, the
         // volume holds while the gate is open (a slide chain stays loud) and fades out over 12 ms when
@@ -3196,7 +3196,7 @@ Engine_zyxdrasil : CroneEngine {
             nons.put(id++note.floor,syn); 
         }); 
 
-        // einradda (lib/track.lua play_fn[TYPE_EINRADDA]). mono release > 0 fades the track's previous
+        // einradda (lib/track.lua play_fn[CLADE_EINRADDA]). mono release > 0 fades the track's previous
         // note; x retrigs play the note again in equal parts of its length
         this.addCommand("einradda_note_on","sfffffffffffffffffffffffffffffs",{ arg msg;
             var id=msg[1].asString;
@@ -3257,7 +3257,7 @@ Engine_zyxdrasil : CroneEngine {
             nons.put(id++note.floor,syn);
         });
 
-        // synk (lib/track.lua play_fn[TYPE_SYNK]): 1 track, 2 note, 3 the note before (the glide starts
+        // synk (lib/track.lua play_fn[CLADE_SYNK]): 1 track, 2 note, 3 the note before (the glide starts
         // there), 4 dB, 5 glide s, 6 bend, 7 duration s, 8 model 1-16, 9 timbre, 10 color, 11 cutoff (a
         // note), 12 resonance, 13-16 attack, decay, sustain, release, 17 pan, 18 compressible,
         // 19 compressing, 20 reverb send, 21 delay send, 22 mono release s, 23 retrigs, 24 vol, 25 locks.
@@ -3314,7 +3314,7 @@ Engine_zyxdrasil : CroneEngine {
             });
         });
 
-        // thrir (lib/track.lua play_fn[TYPE_THRIR]). Mono: a new note cuts the one before. slide > 0 and
+        // thrir (lib/track.lua play_fn[CLADE_THRIR]). Mono: a new note cuts the one before. slide > 0 and
         // the track's thrir voice still sounding: that voice glides to the new note instead (no new
         // envelopes), and is now the new note's for engine.note_off. The track holds the note before a
         // slide until it comes (track:thrir_slide_gap), so the voice is still open then. Its voice is kept under id++"thrir",
@@ -3463,7 +3463,7 @@ Engine_zyxdrasil : CroneEngine {
             });
         };
 
-        // bilun (lib/track.lua play_fn[TYPE_BILUN]): track, slot (0: not a kit), note, db, mode 1-6,
+        // bilun (lib/track.lua play_fn[CLADE_BILUN]): track, slot (0: not a kit), note, db, mode 1-6,
         // length and spacing in seconds, shape, sweep, repeat, crush, fault, pan, compressible,
         // compressing, reverb send, delay send, mono release, retrig, duration, vol, the locks.
         // fault: how much a hit differs from the last: its pitch, length, repeats and spacing move at
@@ -3498,7 +3498,7 @@ Engine_zyxdrasil : CroneEngine {
             });
         });
 
-        // annad (lib/track.lua play_fn[TYPE_ANNAD]): track, slot (0: not a kit), note, the note
+        // annad (lib/track.lua play_fn[CLADE_ANNAD]): track, slot (0: not a kit), note, the note
         // before (for the glide), db, glide in seconds, bend, mode 1-3 (skin, liquid, metal), sweep 1-4
         // (liquid's: +4, +7, +12, +24 semitones), spread, morph, harmonic, attack, decay in seconds,
         // fold, cutoff (a note), resonance, filtered 0/1, pan, compressible, compressing, reverb send,
@@ -3520,7 +3520,7 @@ Engine_zyxdrasil : CroneEngine {
             });
         });
 
-        // hringir (lib/track.lua play_fn[TYPE_HRINGIR]): track, note, db, bend, structure,
+        // hringir (lib/track.lua play_fn[CLADE_HRINGIR]): track, note, db, bend, structure,
         // brightness, damping, position, pan, compressible, compressing, reverb send, delay send, mono
         // release, retrig, duration, vol, the locks
         this.addCommand("hringir_note_on","sffffffffffffffffs",{ arg msg;

@@ -45,8 +45,8 @@ local SOURCE_SETUP={
 }
 -- sample players write to their track's bus 20 dB down (the Mixer's meters allow for it)
 local function bus_gain(t)
-  local ty=tracks[t]~=nil and tracks[t].v_type or nil
-  return (ty==TYPE_DRUM or ty==TYPE_MELODIC or ty==TYPE_CLIP) and 10 or 1
+  local ty=tracks[t]~=nil and tracks[t].v_clade or nil
+  return (ty==CLADE_DRUM or ty==CLADE_MELODIC or ty==CLADE_CLIP) and 10 or 1
 end
 
 function Recorder:new(o)

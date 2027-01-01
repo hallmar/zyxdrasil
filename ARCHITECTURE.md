@@ -2,7 +2,7 @@
 
 A maintainer's map of how the script is built: what runs where, which module owns what, and
 how a key press, a pattern line or a clock pulse becomes sound. It is not a user guide; that is
-`FEATURES.md`. Adding an instrument type has its own guide in `ADDING_AN_INSTRUMENT_TYPE.md`.
+`FEATURES.md`. Adding a clade has its own guide in `ADDING_A_CLADE.md`.
 
 Places in the code are named by file and function, not by line number, so they stay true as
 the files change.
@@ -51,11 +51,11 @@ The relationships:
 - A **pattern** holds text (in a `vterm` editor object), the number of the instrument it plays
   (0 = none: the track keeps what it has loaded), follow-action settings, an optional tempo
   and an optional MIDI program change.
-- An **instrument** is a plain table: a type, its field values, 4 knob assignments, 4 LFOs and
-  possibly a sample. Fields and types are described by the schema
+- An **instrument** is a plain table: a clade, its field values, 4 knob assignments, 4 LFOs and
+  possibly a sample. Fields and clades are described by the schema
   (`lib/instrument_schema.lua`).
 - A **track** is the player. It has a column of slots, a play position, and a *live copy* of
-  the instrument it last loaded (`track.v`, `track.v_type`). All sound is made from `track.v`,
+  the instrument it last loaded (`track.v`, `track.v_clade`). All sound is made from `track.v`,
   never from the instrument table directly.
 
 Time is counted in **pulses**: 24 per beat, so 96 is one bar of 4/4. One clock coroutine
@@ -75,7 +75,7 @@ flowchart LR
   T["tracks[t]"] -->|reads its column| G
   I -->|"copied at pattern start"| V["track.v (live copy)"]
   T --- V
-  V -->|"play_fn[type].note_on"| E["Engine_zyxdrasil"]
+  V -->|"play_fn[clade].note_on"| E["Engine_zyxdrasil"]
   S["instrument_schema"] -.->|"fields, defaults, shortcodes"| I
   S -.-> V
 ```
@@ -124,15 +124,15 @@ order matters where a module reads another's globals at load time; the order in
 | File | Global | Role |
 |---|---|---|
 | `zyxdrasil.lua` | — | Entry point: `init`, `init2`, the clocks, `keyboard.code`, `enc`, `key`, `redraw`, `osc_received`, `midi_receive`, transport (`play`, `stop`, `stop_all`), global params (FX, mixer, MIDI, META), autosave bookkeeping, the message box. |
-| `lib/track.lua` | `track_` | A track: slot playback state, `emit` (per pulse), `play_step`, the per-type `play_fn` table, the live copy `track.v`, live sends to the engine, knobs, punches, throws, "own" fields, LFO application, MIDI out queue, clips, beat repeat, follow actions, launch quantize. The largest and most central file. |
+| `lib/track.lua` | `track_` | A track: slot playback state, `emit` (per pulse), `play_step`, the per-clade `play_fn` table, the live copy `track.v`, live sends to the engine, knobs, punches, throws, "own" fields, LFO application, MIDI out queue, clips, beat repeat, follow actions, launch quantize. The largest and most central file. |
 | `lib/pattern.lua` | `pattern_` | A pattern object: owns a vterm, instrument number, follow settings, tempo, MIDI program. `parse_tli` turns its text into `ptn.tli` and `ptn.track`. |
 | `lib/tli.lua` | `tli_`, instance `tli` | The pattern-language parser ("TLI"): text to a list of timed note events. Pure Lua; runs outside norns (`lib/test.lua`). |
 | `lib/parse_chain.lua` | `parse_chain` | Parses the `chain a*2 b` line of a pattern (phrase order, with `*` and `+`). |
 | `lib/patternops.lua` | `patternops_` | Line rewrites for CTRL+B on the Pattern screen (euclid, to scale, ramp...) and `expand_repeats` (the `"` word), which runs before every parse. |
 | `lib/vterm.lua` | `vterm_` | The text editor of a pattern: lines, cursor, marks, history (undo/redo), clipboard, the rewrite menu, drawing with the play cursor. Calls `on_save` (the pattern's `parse_tli`) on CTRL+S. |
-| `lib/instrument_schema.lua` | `schema` | Single source of truth for instrument types: type numbers, `Schema.fields`, `Schema.types`, defaults, formatting, default knobs, shortcode maps, kit slots. |
-| `lib/instrument.lua` | `instrument_`, `instruments`, `get_instrument` | The instruments table and everything done to one: create, set value/knob/LFO/type (and tell the tracks that have it loaded), copy/paste, clone, dumps/loads with upgrades of old saves, sample ownership, missing-sample search, oilcan kits. |
-| `lib/lfo.lua` | `lfo_` | LFO and envelope definitions, which engine arg each field maps to per type (`Lfo.target`), the `m` shortcode, tempo following, and a Lua model of the shape for drawing and for MIDI CC LFOs. |
+| `lib/instrument_schema.lua` | `schema` | Single source of truth for clades: clade numbers, `Schema.fields`, `Schema.clades`, defaults, formatting, default knobs, shortcode maps, kit slots. |
+| `lib/instrument.lua` | `instrument_`, `instruments`, `get_instrument` | The instruments table and everything done to one: create, set value/knob/LFO/clade (and tell the tracks that have it loaded), copy/paste, clone, dumps/loads with upgrades of old saves, sample ownership, missing-sample search, oilcan kits. |
+| `lib/lfo.lua` | `lfo_` | LFO and envelope definitions, which engine arg each field maps to per clade (`Lfo.target`), the `m` shortcode, tempo following, and a Lua model of the shape for drawing and for MIDI CC LFOs. |
 | `lib/scales.lua` | `scales_` | Scale tables for "to scale" (pattern rewrite). The track's own scale uses `musicutil.SCALES`. |
 | `lib/look.lua` | `look` | Shared screen brightness roles and text-fitting helpers. |
 
@@ -223,7 +223,7 @@ modules reach for.
 | `midi_device`, `midi_device_list` | `add_midi_devs` | entry 1 is "none", entry k+1 is norns MIDI slot k |
 | `solo_track`, `mixer_came_from`, `show_follow_summary`, `pattern_tempo_set` | various | small pieces of shared UI or per-pulse state |
 
-Constants are globals too: `TYPE_*` (schema), `STATE_VTERM`, `FOLLOW_ACTIONS`,
+Constants are globals too: `CLADE_*` (schema), `STATE_VTERM`, `FOLLOW_ACTIONS`,
 `LAUNCH_QUANT_OPTIONS`/`LAUNCH_QUANT_PULSES`, `SWING_OPTIONS`/`SWING_STEPS`,
 `BEAT_REPEAT_*`, `KNOB_COUNT`, `OWN_FIELDS`, `PAGE_ROWS`, `INSTRUMENT_MAX`, `ANNAD_SLOTS`,
 `OILCAN_NUM_TIMBERS`, `MIDI_SLOTS`.
@@ -249,7 +249,7 @@ Sound state:
 | Field | Meaning |
 |---|---|
 | `loaded_inst` | number of the instrument last applied, 0 = none |
-| `v_type`, `v` | the live copy: type and a full field -> value table |
+| `v_clade`, `v` | the live copy: clade and a full field -> value table |
 | `over` | the current note's shortcode values (field -> value), set by `begin_note`, cleared by `end_note` |
 | `locked` | comma list of engine args the current note's shortcodes fixed, sent with the note |
 | `knob_touched[k]` | knob k was moved since the instrument loaded: its value wins over the instrument's |
@@ -259,7 +259,7 @@ Sound state:
 | `held_notes`, `held_slices`, `midi_notes` | what still sounds, so it can be released |
 | `midi_queue`, `cc_sent`, `cc_lfo` | MIDI out timing queue and CC row state |
 | `clip_on`, `clip_pending`, `ext_input`, `jf_on` | clip loop, external input and Just Friends state |
-| `play_fn` | type -> `{note_on=function(d,mods), note_off=...}` |
+| `play_fn` | clade -> `{note_on=function(d,mods), note_off=...}` |
 
 A track saves almost nothing itself (`track:dumps` holds only the legacy `lseq` data). Its
 settings are norns params (`<id>db`, `<id>mute`, ...), saved with the project's params.
@@ -284,7 +284,7 @@ if it holds it, else the first track that does, else 1. A pattern has no track o
 ### An instrument (`lib/instrument.lua`)
 
 ```lua
-{ id=n, name="", type=TYPE_MXSYNTHS,
+{ id=n, name="", clade=CLADE_MXSYNTHS,
   values={field=value,...},   -- only what differs or was set; read through Instrument.value / full_values
   knobs={ {field=,min=,max=,punch=}, x4 },
   lfos={ {target=,shape=,rate=,amount=,dir=,mode=,kind=,atk=,hld=,dec=,sus=,rel=}, x4 },
@@ -292,7 +292,7 @@ if it holds it, else the first track that does, else 1. A pattern has no track o
   dirty=false }
 ```
 
-`Instrument.full_values(inst)` gives schema defaults for the type with the instrument's
+`Instrument.full_values(inst)` gives schema defaults for the clade with the instrument's
 values on top; that is what a track copies into `track.v`.
 
 ---
@@ -398,7 +398,7 @@ message.
 3. Rolls probability (`q`, else the track's probability param), and the round condition.
 4. `begin_note(mods)`: turns shortcodes into `self.over` through `schema.shortcode`, works
    out `self.locked`, applies `m` to the LFOs, picks the note's stereo place.
-5. `pcall(play_fn[v_type].note_on, d, mods)`, then `end_note()`.
+5. `pcall(play_fn[v_clade].note_on, d, mods)`, then `end_note()`.
 
 Follow actions (`track:follow_target`) work on an **island**: the run of filled slots around
 the current row in that track's column (`track:island`). `next` wraps to the island's first
@@ -487,22 +487,22 @@ on a clip track is as long as the clip's loop.
 
 ### The schema
 
-`lib/instrument_schema.lua` describes every instrument type as data:
+`lib/instrument_schema.lua` describes every clade as data:
 
 - `Schema.fields[name]`: `label`, `min`, `max`, `step`, `default` (value or function), `exp`,
-  `fmt`, `kind` (`num`, `option`, `toggle`). Field names are shared across types.
-- `Schema.types[TYPE_X]`: `name`, the ordered `fields` list (the Instrument screen's rows),
+  `fmt`, `kind` (`num`, `option`, `toggle`). Field names are shared across clades.
+- `Schema.clades[CLADE_X]`: `name`, the ordered `fields` list (the Instrument screen's rows),
   default `knobs`, and flags (`sample`, `timbres`, `slots`/`kit`).
-- `Schema.type_order`: the order types are offered in.
-- `Schema.shortcodes[letter]`: per type (or `default`), a function from the shortcode's
+- `Schema.clade_order`: the order clades are offered in.
+- `Schema.shortcodes[letter]`: per clade (or `default`), a function from the shortcode's
   number to a list of `{field, value}`.
 
 The Instrument screen, saving, loading, knobs, MIDI mapping labels and the help page are all
-generated from this. A new field or type needs no change in those places.
+generated from this. A new field or clade needs no change in those places.
 
-Type numbers are stored in saved instruments, so they are never renumbered. Several numbers
-were reused on purpose for a replacement type (`TYPE_SYNK` = the old infinite pad's number,
-`TYPE_ANNAD` = mx.samples', einradda/trom/thrir = dx7/tonic/wsyn) so old projects load as
+Clade numbers are stored in saved instruments, so they are never renumbered. Several numbers
+were reused on purpose for a replacement clade (`CLADE_SYNK` = the old infinite pad's number,
+`CLADE_ANNAD` = mx.samples', einradda/trom/thrir = dx7/tonic/wsyn) so old projects load as
 the replacement; `Instrument.loads` holds the upgrade steps (`dj_upgrade`, `level_upgrade`,
 jf -> crow).
 
@@ -537,7 +537,7 @@ or an "own" value on that field keeps control.
 ### Live fields
 
 Most fields are read once, when a note starts. A **live** field also moves notes that are
-already sounding. The `LIVE` table at the top of `lib/track.lua` maps, per type, each live
+already sounding. The `LIVE` table at the top of `lib/track.lua` maps, per clade, each live
 field to the engine args it sets (with unit conversion). The chain:
 
 ```
@@ -573,7 +573,7 @@ filter sweep on the track does not undo a per-note filter value.
 Each instrument has 4 LFOs (or envelopes: AD, AHD, ADSR). They run **in the engine**, 4 per
 track, each writing to a control bus that the track's voices map onto one of their args.
 
-- `lfo_.target(type, field)` says whether a field can be moved for that type, which engine
+- `lfo_.target(clade, field)` says whether a field can be moved for that clade, which engine
   arg it is, and how the field's value converts (`conv`: as is, note -> Hz, dB -> amplitude,
   semitones -> ratio; then `mul`).
 - `track:apply_lfos(inst)` (at pattern start and when an LFO is edited) sends
@@ -596,12 +596,12 @@ track, each writing to a control bus that the track's voices map onto one of the
 
 ## 11. Play functions
 
-`track.play_fn[type].note_on(d, mods)` is where a note leaves Lua. `d` is the event (with
+`track.play_fn[clade].note_on(d, mods)` is where a note leaves Lua. `d` is the event (with
 `note_to_emit` and `duration_scaled` in seconds); values are read with the local helpers `V`
 (field) and `S` (kit slot). Each sends one engine command carrying every value of the note,
 ending with `self.locked`.
 
-| Type | Engine command | Notes |
+| Clade | Engine command | Notes |
 |---|---|---|
 | mx.synths | `mx_synths` | 14 SynthDefs chosen by the `mx_synths` field; held, released by `note_off` |
 | einradda | `einradda_note_on` | mono-style subtractive synth |
@@ -646,7 +646,7 @@ it down.
 | `bufs` | sample buffers by path, plus `tape`, `rectrack`, bilun's tables |
 | `lfoGroup`, `lfoGroups`, `lfoSyn`, `lfoBus`, `lfoArg`, `lfoLast` | the 8 x 4 LFO synths and control buses |
 | `mx` | the mx.samples player |
-| `mxMakeup`, `synkMakeup`, `levelMakeup` | loudness makeup per voice type (see section 20) |
+| `mxMakeup`, `synkMakeup`, `levelMakeup` | loudness makeup per voice clade (see section 20) |
 
 ### Buses and signal flow
 
@@ -873,7 +873,7 @@ assigned).
 transport -> `params_apply` -> `data_apply`. The order inside `data_apply` matters:
 
 1. stop external inputs; clear `instruments` and undo history;
-2. **instruments** (patterns need their types to know hex from notes);
+2. **instruments** (patterns need their clades to know hex from notes);
 3. `track_patterns`, row and track names;
 4. **patterns** (`pattern_load` parses each);
 5. track data; samples loaded now rather than at first note; settings; external inputs
@@ -989,7 +989,7 @@ what must be present; keep the two in step.
   params added after it. One short and the last param falls out of the group; one over and
   the group swallows the next group's first param. `track:init` computes its count from the
   constants; `params_meta` is a literal.
-- **Type numbers are forever.** Never renumber or reuse one without a load-time upgrade.
+- **Clade numbers are forever.** Never renumber or reuse one without a load-time upgrade.
 - **Loudness makeup lives in two places.** `levelMakeup` / `mxMakeup` / `synkMakeup` in the
   engine and `Schema.level_makeup` in Lua must agree; `Instrument.level_upgrade` uses them
   to keep old instruments sounding the same.
@@ -1002,11 +1002,11 @@ what must be present; keep the two in step.
 - **Don't block the Lua thread while playing.** No synchronous shell commands or large file
   writes in anything a pulse or a key can reach during playback.
 - **Play functions run under `pcall`.** An error in one prints `track n: note: ...` and the
-  sequencer carries on; check the log (maiden) when a type goes silent.
+  sequencer carries on; check the log (maiden) when a clade goes silent.
 - **`track.v` is rebuilt at every pattern start.** Anything written to it directly lasts
   until then. Lasting changes go to the instrument (`Instrument.set_value`) or a track param.
 - **A pattern has no track.** Use `pattern:track_id()`; never treat `pattern.id` as a track.
-- **Instruments before patterns** when loading, because hex/notes depends on the type.
+- **Instruments before patterns** when loading, because hex/notes depends on the clade.
 - **`reverb_on` and `flanger_on` are derived**, not user settings: `check_reverb()` /
   `check_flanger()` turn them on while something sends. Call them when a send changes.
 - **The norns monitor is held at 0** while the script runs (`monitor_hold`), so inputs are
@@ -1024,14 +1024,14 @@ what must be present; keep the two in step.
 with projects by itself. To keep it out: `params:set_save(id,false)` or add it to
 `Projectfile.NOT_SAVED`. To show it on a screen, add a row to that screen's row list.
 
-**Add a field to an instrument type.** Add it to `Schema.fields` and to the type's `fields`
-list, read it in the type's `play_fn` and pass it in the engine command (all three copies of
-the signature). To make it live, add it to `LIVE[type]` and give the SynthDef a matching
+**Add a field to a clade.** Add it to `Schema.fields` and to the clade's `fields`
+list, read it in the clade's `play_fn` and pass it in the engine command (all three copies of
+the signature). To make it live, add it to `LIVE[clade]` and give the SynthDef a matching
 arg. To let LFOs move it, add it to the targets in `lib/lfo.lua`.
 
-**Add an instrument type.** Follow `ADDING_AN_INSTRUMENT_TYPE.md`.
+**Add a clade.** Follow `ADDING_A_CLADE.md`.
 
-**Add a shortcode.** Add the letter to `Schema.shortcodes` with a function per type or a
+**Add a shortcode.** Add the letter to `Schema.shortcodes` with a function per clade or a
 `default`. `begin_note` picks it up; the help page lists it.
 
 **Add a screen.** Write a module with `new`, `keyboard`, `enc`, `key`, `redraw` (and
@@ -1062,7 +1062,7 @@ any of it.
 | `lib/lseq.lua` | created per track and saved in `track:dumps`, but nothing plays it |
 | `oscconnect` | started at `init2`, but `osc_received` has no handler for its `/oscdiscover` messages; the remote-keyboard code that used it is commented out in `keyboard.code` (`norns_keyboard`, META+digit) |
 | pitch polls, tuner readout in `redraw` | created and stopped; the toggle is commented out |
-| `TYPE_MXSAMPLES`, `MxSamplesZyx*.sc`, engine commands `mx` and `note_on` | the number now belongs to annad; the engine still builds the player, and nothing in Lua calls the two commands |
-| `params_kick` / `engine.kick` | still used, by the drum type's layered kick |
+| `CLADE_MXSAMPLES`, `MxSamplesZyx*.sc`, engine commands `mx` and `note_on` | the number now belongs to annad; the engine still builds the player, and nothing in Lua calls the two commands |
+| `params_kick` / `engine.kick` | still used, by the drum clade's layered kick |
 | `test` flag in `zyxdrasil.lua`, `\pad1` SynthDef | leftovers |
 | header comment of `zyxdrasil.lua` | describes zxcvbn's controls, not this script's |

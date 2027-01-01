@@ -7,7 +7,7 @@
 --          edited needs ENTER again.
 -- Project settings > save all instruments writes every instrument the project keeps at once
 -- (Instlib.save_all_plan, Instlib.save_all); unnamed ones are named after the project and number.
--- A saved instrument is what a project keeps of it (Instrument.dumps): type, settings, knobs, LFOs,
+-- A saved instrument is what a project keeps of it (Instrument.dumps): clade, settings, knobs, LFOs,
 -- the sample's path and its cursors, oilcan timbres. A sample that isn't there is looked for as after a
 -- project load (Instrument.find_missing).
 local Instlib={}
@@ -19,7 +19,7 @@ function Instlib:new(o)
   o=o or {}
   setmetatable(o,self)
   self.__index=self
-  o.list={} -- {file=, name=, type=}
+  o.list={} -- {file=, name=, clade=}
   o.row=1
   o.top=1
   o.confirm=nil -- {what="save"|"load", key=, time=}: ENTER again to go ahead
@@ -143,9 +143,9 @@ function Instlib:refresh()
   for _,f in ipairs(util.scandir(Instlib.dir()) or {}) do
     if f:match("%.json$") then
       local data=projectfile_.read_json(Instlib.dir()..f)
-      if data~=nil and schema.types[data.type]~=nil then
+      if data~=nil and schema.clades[data.type]~=nil then
         table.insert(self.list,{file=Instlib.dir()..f,name=(data.name or "")~="" and data.name or f:gsub("%.json$",""),
-          type=data.type})
+          clade=data.type})
       end
     end
   end
@@ -186,7 +186,7 @@ function Instlib:load(inst)
     show_message("could not load "..e.name)
     return false
   end
-  -- tracks playing the number get the new sound; patterns using it read hex or notes by its type
+  -- tracks playing the number get the new sound; patterns using it read hex or notes by its clade
   for _,t in ipairs(tracks or {}) do
     if t.loaded_inst==new.id then
       t:instrument_reloaded(true)
@@ -249,10 +249,10 @@ function Instlib:redraw(inst)
     end
     screen.level(selected and look.selected or look.text)
     screen.move(2,y)
-    screen.text(look.left(2,e.name,schema.type_name(e.type)))
+    screen.text(look.left(2,e.name,schema.clade_name(e.clade)))
     screen.move(127,y)
     screen.level(selected and look.selected or look.label)
-    screen.text_right(schema.type_name(e.type))
+    screen.text_right(schema.clade_name(e.clade))
   end
   screen.level(look.label)
   if #self.list==0 then

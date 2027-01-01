@@ -14,7 +14,7 @@
 --                        oilcan: a sound at random for the timbre shown (the "random timbre" row
 --                        too; SHIFT+RIGHT there: every timbre)
 --   CTRL+C, CTRL+V       oilcan: copy the shown timbre, paste into the shown timbre (any instrument)
---                        the other types: as CTRL+ALT+C and CTRL+ALT+V
+--                        the other clades: as CTRL+ALT+C and CTRL+ALT+V
 --   CTRL+ALT+C, +V       copy the whole instrument, paste it over the shown one (kept from project
 --                        to project)
 --   CTRL+Z, CTRL+Y       undo and redo what was changed here and on the LFO page (lib/instundo.lua)
@@ -103,14 +103,14 @@ end
 -- the rows for the shown instrument, in screen order
 function clade:rows()
   local inst=self:inst()
-  local ty=schema.types[inst.type]
-  local rows={{kind="library",label="library"},{kind="name",label="name"},{kind="type",label="type"}}
+  local ty=schema.clades[inst.clade]
+  local rows={{kind="library",label="library"},{kind="name",label="name"},{kind="clade",label="clade"}}
   if ty.sample then
     table.insert(rows,{kind="sample",label="sample"})
   end
   local get=self:getter()
   for _,field in ipairs(ty.fields) do
-    if not schema.unused(inst.type,get,field) then
+    if not schema.unused(inst.clade,get,field) then
       table.insert(rows,{kind="field",field=field})
     end
     if ty.timbres and field=="volume" then
@@ -129,7 +129,7 @@ function clade:rows()
     -- annad, bilun: under the kit row, with kit on the slot shown and its rows; a sound at random
     -- for it (CTRL+R too; SHIFT+RIGHT: every slot), or with kit off for the one sound
     if ty.slots and field==ty.kit then
-      local kit=schema.is_kit(inst.type,get)
+      local kit=schema.is_kit(inst.clade,get)
       if kit then
         table.insert(rows,{kind="timbre",label="slot"})
       end
@@ -142,7 +142,7 @@ function clade:rows()
       if kit then
         for _,id in ipairs(ty.slot_fields) do
           local name=id.."_"..self.timbre
-          if not schema.unused(inst.type,get,name) then
+          if not schema.unused(inst.clade,get,name) then
             table.insert(rows,{kind="field",field=name,label="  "..schema.field(id).label})
           end
         end
@@ -158,7 +158,7 @@ function clade:rows()
       table.insert(rows,{kind="knob_punch",k=k,label="  punch"})
     end
   end
-  if inst.type==TYPE_MIDI then
+  if inst.clade==CLADE_MIDI then
     table.insert(rows,{kind="action",label="midi panic",value="RIGHT",fn=function()
       for _,t in ipairs(tracks) do
         if t.loaded_inst==inst.id then
@@ -178,12 +178,12 @@ function clade:row_label(r)
     return r.label
   end
   local inst=self:inst()
-  local label=schema.label_for(inst.type,self:getter(),r.field)
-  local letters=schema.shortcode_letters(inst.type,r.field)
+  local label=schema.label_for(inst.clade,self:getter(),r.field)
+  local letters=schema.shortcode_letters(inst.clade,r.field)
   if letters~=nil then
     label=label.." ("..table.concat(letters,",")..")"
   end
-  if r.kind=="field" and lfo_.can_move(inst.type,r.field) then
+  if r.kind=="field" and lfo_.can_move(inst.clade,r.field) then
     for _,l in ipairs(inst.lfos or {}) do
       if l.target==r.field then
         return label.." ~"
@@ -201,15 +201,15 @@ function clade:row_sounding(r)
   end
   local inst=self:inst()
   local t=tracks[TP_x]
-  if t==nil or t.loaded_inst~=inst.id or t.v_type~=inst.type then
+  if t==nil or t.loaded_inst~=inst.id or t.v_clade~=inst.clade then
     return nil
   end
   local v,whose=t:sounding(r.field)
   if v==nil then
     return nil
   end
-  local sounding=schema.format_for(inst.type,self:getter(),r.field,v)
-  if sounding==schema.format_for(inst.type,self:getter(),r.field,instrument_.value(inst,r.field)) then
+  local sounding=schema.format_for(inst.clade,self:getter(),r.field,v)
+  if sounding==schema.format_for(inst.clade,self:getter(),r.field,instrument_.value(inst,r.field)) then
     return nil
   end
   -- in brackets by whose it is, as Zyxi shows it: (a note's code), {a knob}, [the track's own]
@@ -256,8 +256,8 @@ function clade:row_value(r)
   local inst=self:inst()
   if r.kind=="name" then
     return inst.name~="" and inst.name or "--"
-  elseif r.kind=="type" then
-    return schema.type_name(inst.type)
+  elseif r.kind=="clade" then
+    return schema.clade_name(inst.clade)
   elseif r.kind=="sample" then
     local smp=inst.sample_obj
     if smp~=nil and smp.loaded then
@@ -271,9 +271,9 @@ function clade:row_value(r)
     end
     return "CTRL+O loads"
   elseif r.kind=="field" then
-    return schema.format_for(inst.type,self:getter(),r.field,instrument_.value(inst,r.field))
+    return schema.format_for(inst.clade,self:getter(),r.field,instrument_.value(inst,r.field))
   elseif r.kind=="timbre" then
-    if schema.types[inst.type].slots then
+    if schema.clades[inst.clade].slots then
       return string.format("%d (digit %d)",self.timbre,self.timbre-1) -- a pattern's digit plays it
     end
     return tostring(self.timbre)
@@ -282,20 +282,20 @@ function clade:row_value(r)
     if a==nil or a.field==nil then
       return "none"
     end
-    return schema.label_for(inst.type,self:getter(),a.field)
+    return schema.label_for(inst.clade,self:getter(),a.field)
   elseif r.kind=="knob_min" or r.kind=="knob_max" then
     local a=inst.knobs[r.k]
-    return schema.format_for(inst.type,self:getter(),a.field,r.kind=="knob_min" and a.min or a.max)
+    return schema.format_for(inst.clade,self:getter(),a.field,r.kind=="knob_min" and a.min or a.max)
   elseif r.kind=="knob_punch" then
     local a=inst.knobs[r.k]
-    return schema.format_for(inst.type,self:getter(),a.field,a.punch~=nil and a.punch or a.max)
+    return schema.format_for(inst.clade,self:getter(),a.field,a.punch~=nil and a.punch or a.max)
   elseif r.kind=="action" then
     return r.value or ""
   end
   return ""
 end
 
--- the fields a knob can control: every field of the type the instrument uses
+-- the fields a knob can control: every field of the clade the instrument uses
 -- CTRL+SHIFT+M (lib/midilearn.lua) on a knob's rows: that knob of the selected track
 function clade:learn_target()
   if self.mode~="fields" then
@@ -311,8 +311,8 @@ end
 function clade:knob_choices()
   local choices={"none"}
   local get=self:getter()
-  for _,name in ipairs(schema.field_names(self:inst().type)) do
-    if not schema.unused(self:inst().type,get,name) then
+  for _,name in ipairs(schema.field_names(self:inst().clade)) do
+    if not schema.unused(self:inst().clade,get,name) then
       table.insert(choices,name)
     end
   end
@@ -323,16 +323,16 @@ function clade:change(r,d,coarse)
   local inst=self:inst()
   if r.kind=="library" then
     self.lib_pick=util.clamp(self.lib_pick+d,1,2)
-  elseif r.kind=="type" then
+  elseif r.kind=="clade" then
     local idx=1
-    for i,t in ipairs(schema.type_order) do
-      if t==inst.type then
+    for i,t in ipairs(schema.clade_order) do
+      if t==inst.clade then
         idx=i
       end
     end
-    idx=util.clamp(idx+d,1,#schema.type_order)
-    if schema.type_order[idx]~=inst.type then
-      instrument_.set_type(inst,schema.type_order[idx])
+    idx=util.clamp(idx+d,1,#schema.clade_order)
+    if schema.clade_order[idx]~=inst.clade then
+      instrument_.set_clade(inst,schema.clade_order[idx])
       self.timbre=1
       -- drum and oilcan patterns read hex, the rest notes: re-parse the patterns using it
       for _,ptn in pairs(patterns) do
@@ -380,13 +380,13 @@ end
 -- CTRL+Z brings the old one back.
 function clade:randomize(all)
   local inst=self:inst()
-  if schema.random_sound(inst.type)==nil then
+  if schema.random_sound(inst.clade)==nil then
     return false
   end
-  local ty=schema.types[inst.type]
-  if ty.slots and not schema.is_kit(inst.type,self:getter()) then
+  local ty=schema.clades[inst.clade]
+  if ty.slots and not schema.is_kit(inst.clade,self:getter()) then
     -- an annad or bilun that is not a kit: its one sound
-    for id,x in pairs(schema.random_sound(inst.type)) do
+    for id,x in pairs(schema.random_sound(inst.clade)) do
       instrument_.set_value(inst,id,x)
     end
     tracks[TP_x]:play_fn_preview_oilcan(inst,0)
@@ -395,7 +395,7 @@ function clade:randomize(all)
   end
   local what=ty.slots and "slot" or "timbre"
   for j=(all and 1 or self.timbre),(all and self:timbre_max() or self.timbre) do
-    for id,x in pairs(schema.random_sound(inst.type)) do
+    for id,x in pairs(schema.random_sound(inst.clade)) do
       instrument_.set_value(inst,id.."_"..j,x)
     end
   end
@@ -406,15 +406,15 @@ end
 
 -- how many timbres (oilcan) or slots (an annad or bilun kit) the shown instrument has
 function clade:timbre_max()
-  return schema.types[self:inst().type].slots and ANNAD_SLOTS or OILCAN_NUM_TIMBERS
+  return schema.clades[self:inst().clade].slots and ANNAD_SLOTS or OILCAN_NUM_TIMBERS
 end
 
 -- true when the shown instrument has timbres or slots to copy and paste one by one: an oilcan, or an
 -- annad or bilun with kit on
 function clade:has_parts()
   local inst=self:inst()
-  local ty=schema.types[inst.type]
-  return ty.timbres==true or (ty.slots==true and schema.is_kit(inst.type,self:getter()))
+  local ty=schema.clades[inst.clade]
+  return ty.timbres==true or (ty.slots==true and schema.is_kit(inst.clade,self:getter()))
 end
 
 function clade:select_row(d)
@@ -452,8 +452,8 @@ function clade:toggle_sample()
     return
   end
   local inst=self:inst()
-  if not schema.types[inst.type].sample then
-    show_message("no sample for "..schema.type_name(inst.type))
+  if not schema.clades[inst.clade].sample then
+    show_message("no sample for "..schema.clade_name(inst.clade))
     return
   end
   local smp=instrument_.sample(inst)
@@ -471,8 +471,8 @@ function clade:toggle_lfo()
     return
   end
   local inst=self:inst()
-  if not lfo_.has_lfos(inst.type) then
-    show_message("no LFOs for "..schema.type_name(inst.type))
+  if not lfo_.has_lfos(inst.clade) then
+    show_message("no LFOs for "..schema.clade_name(inst.clade))
     return
   end
   self.mode="lfo"
@@ -491,8 +491,8 @@ function clade:toggle_record()
     return
   end
   local inst=self:inst()
-  if not schema.types[inst.type].sample then
-    show_message("recording is for sample types")
+  if not schema.clades[inst.clade].sample then
+    show_message("recording is for sample clades")
     return
   end
   recorder.on_saved=function(target,path)
@@ -512,20 +512,20 @@ function clade:open_loader()
     self.mode="fields"
     return
   end
-  if inst.type==TYPE_OILCAN then
+  if inst.clade==CLADE_OILCAN then
     self.kits:refresh()
     self.mode="kits"
     return
   end
-  if not schema.types[inst.type].sample then
-    show_message("samples are for sample types")
+  if not schema.clades[inst.clade].sample then
+    show_message("samples are for sample clades")
     return
   end
   local picker=get_file_picker()
   -- starts: the file is a chain just made (lib/viewselect.lua), and these are its parts' starts in
   -- seconds. A drum gets a cursor at each, so the parts are its slices (16 at most)
   picker.on_load=function(path,starts)
-    if starts~=nil and schema.sample_kind(inst.type)=="drum" then
+    if starts~=nil and schema.sample_kind(inst.clade)=="drum" then
       local cursors={}
       for i=1,math.min(#starts,16) do
         cursors[i]=starts[i]
@@ -626,15 +626,15 @@ function clade:copy_paste_timbre(copy)
     show_message("copy, paste: oilcan timbres, kit slots")
     return
   end
-  local what=schema.types[inst.type].slots and "slot" or "timbre"
+  local what=schema.clades[inst.clade].slots and "slot" or "timbre"
   if copy then
-    timbre_clipboard={values=instrument_.copy_timbre(inst,self.timbre),type=inst.type,
+    timbre_clipboard={values=instrument_.copy_timbre(inst,self.timbre),clade=inst.clade,
       from=string.format("I%s %s %d",instrument_.hex(inst.id),what,self.timbre)}
     show_message("copied "..timbre_clipboard.from)
   elseif timbre_clipboard==nil then
     show_message("nothing copied: CTRL+C")
-  elseif timbre_clipboard.type~=inst.type then
-    show_message("copied from another type") -- an oilcan timbre does not fit an annad slot
+  elseif timbre_clipboard.clade~=inst.clade then
+    show_message("copied from another clade") -- an oilcan timbre does not fit an annad slot
   else
     instrument_.paste_timbre(inst,self.timbre,timbre_clipboard.values)
     show_message("pasted to "..what.." "..self.timbre)
@@ -696,7 +696,7 @@ function clade:keyboard_inner(k,v)
     end
     return
   end
-  if k=="CTRL+R" and self.mode=="fields" and schema.random_sound(inst.type)~=nil then
+  if k=="CTRL+R" and self.mode=="fields" and schema.random_sound(inst.clade)~=nil then
     if v==1 then
       self:randomize(false) -- oilcan has no sample to record: a sound at random
     end
@@ -713,7 +713,7 @@ function clade:keyboard_inner(k,v)
     return
   end
   if self.mode=="lfo" and k~="CTRL+M" then
-    if not lfo_.has_lfos(inst.type) then
+    if not lfo_.has_lfos(inst.clade) then
       self.mode="fields"
       return
     end
@@ -914,13 +914,13 @@ function clade:redraw()
     get_file_picker():redraw()
     return
   elseif self.mode=="kits" then
-    if inst.type==TYPE_OILCAN then
+    if inst.clade==CLADE_OILCAN then
       self.kits:redraw(inst)
       return
     end
     self.mode="fields"
   elseif self.mode=="lfo" then
-    if lfo_.has_lfos(inst.type) then
+    if lfo_.has_lfos(inst.clade) then
       self.lfo:redraw(inst)
       return
     end

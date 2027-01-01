@@ -403,7 +403,7 @@ function VTerm:rewrite(op,all)
   end
   local ptn=patterns[self.id]
   local hex=ptn~=nil and ptn:hex() or false
-  if ptn~=nil and ptn:instrument_type()==TYPE_CLIP then
+  if ptn~=nil and ptn:instrument_clade()==CLADE_CLIP then
     show_message("clip: no notes to rewrite")
     return
   elseif hex and (op=="scale" or op=="arp" or op=="mirror" or op=="fold" or op=="scatter" or op=="chords") then

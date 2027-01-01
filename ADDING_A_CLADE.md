@@ -1,8 +1,8 @@
-# Adding an instrument type
+# Adding a clade
 
 How to add a new kind of instrument (a "clade") to zyxdrasil.
 
-The worked example is a 303-style acid voice called `TYPE_ACID`. Notes marked **Percussion** cover a drum voice. Trom (`TYPE_TROM`, one channel of a Syncussion-style drum) is a finished percussion type to copy from. Thrir (`TYPE_THRIR`) is a finished 303-style type, with per-note slide and accent.
+The worked example is a 303-style acid voice called `CLADE_ACID`. Notes marked **Percussion** cover a drum voice. Trom (`CLADE_TROM`, one channel of a Syncussion-style drum) is a finished percussion clade to copy from. Thrir (`CLADE_THRIR`) is a finished 303-style clade, with per-note slide and accent.
 
 Places in the code are named by table or function, not by line number, so they stay correct as the files change.
 
@@ -10,9 +10,9 @@ Places in the code are named by table or function, not by line number, so they s
 
 | Step | File | What |
 |---|---|---|
-| 1 | `lib/instrument_schema.lua` | the type number |
+| 1 | `lib/instrument_schema.lua` | the clade number |
 | 2 | `lib/instrument_schema.lua` | new fields, in `Schema.fields` |
-| 3 | `lib/instrument_schema.lua` | the type, in `Schema.types` and `Schema.type_order` |
+| 3 | `lib/instrument_schema.lua` | the clade, in `Schema.clades` and `Schema.clade_order` |
 | 4 | `lib/track.lua` | the play function, in `self.play_fn` |
 | 5 | `lib/Engine_zyxdrasil.sc` | the SynthDef |
 | 6 | `lib/Engine_zyxdrasil.sc` | the engine command that plays a note |
@@ -20,12 +20,12 @@ Places in the code are named by table or function, not by line number, so they s
 
 The schema covers a lot on its own: saving and loading, the Instrument screen, the macro knobs and MIDI mapping all read it. You don't need to change them.
 
-## 1. The type number
+## 1. The clade number
 
-At the top of `lib/instrument_schema.lua`, after `TYPE_CLIP=14`:
+At the top of `lib/instrument_schema.lua`, after `CLADE_CLIP=14`:
 
 ```lua
-TYPE_ACID=15
+CLADE_ACID=15
 ```
 
 Take the next free number. Never renumber or reuse a number, because saved instruments store it. (Number 2 was dx7's, number 8 was tonic's and number 13 was wsyn's. Einradda, trom and thrir took them over on purpose, so old dx7, tonic and wsyn instruments load as einradda, trom and thrir. Number 12 was jf's: it stays unused, and `Instrument.loads` turns an old jf instrument into crow with its "jf" outputs.)
@@ -36,7 +36,7 @@ Fields live in `Schema.fields` in `lib/instrument_schema.lua`.
 
 Reuse an existing field when it means the same thing: `volume`, `filter`, `glide`, `gate_note`, `attack`, `release`, `pan`, `compressing`, `compressible`, `send_reverb`, `send_delay`, `send_flanger` and others.
 
-Field names are shared by every type, so give new ones a prefix:
+Field names are shared by every clade, so give new ones a prefix:
 
 ```lua
 acid_wave={label="wave",kind="option",options={"saw","square"},default=1},
@@ -56,14 +56,14 @@ acid_accent={label="accent",min=0,max=1,step=0.01,default=0.5,fmt=pct},
 | `fmt(v)` | the text shown for the value. `pct`, `ms`, `num2` and `note_name` are defined at the top of the file. |
 | `kind` | `"num"` (the default); `"option"` (stores the index, 1 = first; `options` is a list or a function that returns one); or `"toggle"` (stores 0 or 1) |
 
-You can add a field to a type later without breaking anything: old saves get the field's default.
+You can add a field to a clade later without breaking anything: old saves get the field's default.
 
-## 3. The type
+## 3. The clade
 
-Add the type to `Schema.types` in `lib/instrument_schema.lua`:
+Add the clade to `Schema.clades` in `lib/instrument_schema.lua`:
 
 ```lua
-[TYPE_ACID]={name="acid",
+[CLADE_ACID]={name="acid",
   fields={"volume","acid_wave","filter","acid_res","acid_envmod","acid_decay",
     "acid_accent","glide","gate_note","pan","compressing","compressible",
     "send_reverb","send_delay","send_flanger"},
@@ -75,17 +75,17 @@ Add the type to `Schema.types` in `lib/instrument_schema.lua`:
 | `name` | shown on the Instrument screen |
 | `fields` | in screen order. Always start with `"volume"`. The instrument's dB is added to the track's own volume, and `self:db()` in step 4 gives the sum. |
 | `knobs` | the default fields for macro knobs 1–4 (up to four). Each instrument can reassign them on the Instrument screen. |
-| `sample=true` | the type plays a sample. This adds the sample row, TAB and CTRL+O. `Schema.sample_kind` says how its sample screen works (drum slices, melodic markers or a clip's loop). |
+| `sample=true` | the clade plays a sample. This adds the sample row, TAB and CTRL+O. `Schema.sample_kind` says how its sample screen works (drum slices, melodic markers or a clip's loop). |
 | `timbres=true` | oilcan only (per-timbre fields) |
 
-Then add `TYPE_ACID` to `Schema.type_order`, at the place it should come when you cycle through the types.
+Then add `CLADE_ACID` to `Schema.clade_order`, at the place it should come when you cycle through the clades.
 
 ## 4. The play function
 
-In `lib/track.lua`, add the play function next to `self.play_fn[TYPE_ZASSERSBY]`:
+In `lib/track.lua`, add the play function next to `self.play_fn[CLADE_ZASSERSBY]`:
 
 ```lua
-self.play_fn[TYPE_ACID]={
+self.play_fn[CLADE_ACID]={
   note_on=function(d,mods)
     -- d.note_to_emit is the midi note after transpose and scale
     -- self:pitch() is the track's note param, or this note's n shortcode
@@ -215,25 +215,25 @@ Changes to `.sc` files load only after **SYSTEM > RESTART** on the norns.
 
 **Where:** the `LIVE` table at the top of `lib/track.lua`.
 
-Add an entry for the type: each live field maps to the SynthDef arguments it sets, with any conversion. Changes to those fields (knobs, Instrument screen edits) then reach notes that are already sounding, through `engine.track_set(track,arg,value)`. Fields left out are read once, when a note starts.
+Add an entry for the clade: each live field maps to the SynthDef arguments it sets, with any conversion. Changes to those fields (knobs, Instrument screen edits) then reach notes that are already sounding, through `engine.track_set(track,arg,value)`. Fields left out are read once, when a note starts.
 
 ```lua
-[TYPE_ACID]=with_compression(with_common{
+[CLADE_ACID]=with_compression(with_common{
   filter=arg_fn("filter",hz),
   acid_res=arg_fn("res"),
 }),
 ```
 
-`with_common` adds volume (`vol`), pan and the reverb, delay and flanger sends; `with_compression` adds the two compression toggles, for types that have them; `with_release` adds `release` (in seconds), for types whose envelope releases at note off, since an envelope reads its release time when the note lets go. A shortcode on a note locks that note's args, so live changes leave it alone.
+`with_common` adds volume (`vol`), pan and the reverb, delay and flanger sends; `with_compression` adds the two compression toggles, for clades that have them; `with_release` adds `release` (in seconds), for clades whose envelope releases at note off, since an envelope reads its release time when the note lets go. A shortcode on a note locks that note's args, so live changes leave it alone.
 
 ### LFOs
 
 **Where:** `Lfo.targets` in `lib/lfo.lua`.
 
-Add an entry for the type: each field an LFO may move maps to its SynthDef argument, with how the field's value converts (`lin`: as is, `ms`: milliseconds to seconds, `note`: note to Hz, `db`: dB to amplitude, `ratio`: semitones to a frequency ratio). `common` adds volume, pan and the two sends. Only continuous fields the engine gets belong here: not toggles, choices, or values Lua works out (gate, hold). A type without an entry has no LFO page.
+Add an entry for the clade: each field an LFO may move maps to its SynthDef argument, with how the field's value converts (`lin`: as is, `ms`: milliseconds to seconds, `note`: note to Hz, `db`: dB to amplitude, `ratio`: semitones to a frequency ratio). `common` adds volume, pan and the two sends. Only continuous fields the engine gets belong here: not toggles, choices, or values Lua works out (gate, hold). A clade without an entry has no LFO page.
 
 ```lua
-[TYPE_ACID]=common{
+[CLADE_ACID]=common{
   filter=note("filter"),acid_res=lin("res"),decay=ms("decay"),
 },
 ```
@@ -242,40 +242,40 @@ Add an entry for the type: each field an LFO may move maps to its SynthDef argum
 
 **Where:** `Schema.shortcodes` in `lib/instrument_schema.lua`.
 
-A letter plus a number in the pattern text sets fields for that note only. To give the new type its own meaning for a letter:
+A letter plus a number in the pattern text sets fields for that note only. To give the new clade its own meaning for a letter:
 
 ```lua
-j={..., [TYPE_ACID]=function(x) return {{"acid_res",util.clamp(x,0,100)/100}} end},
+j={..., [CLADE_ACID]=function(x) return {{"acid_res",util.clamp(x,0,100)/100}} end},
 ```
 
-The letters a–g are notes. A letter's `default` entry applies to types that don't have their own entry.
+The letters a–g are notes. A letter's `default` entry applies to clades that don't have their own entry.
 
 ### Hex notes (percussion)
 
 **Where:** `pattern:parse_tli` in `lib/pattern.lua`.
 
-To write the pattern as hex numbers, as drum, oilcan and clip do, add the type to the `TYPE_DRUM or TYPE_OILCAN or TYPE_CLIP` check there. The check sets `is_hex`, which decides how the pattern text is read.
+To write the pattern as hex numbers, as drum, oilcan and clip do, add the clade to the `CLADE_DRUM or CLADE_OILCAN or CLADE_CLIP` check there. The check sets `is_hex`, which decides how the pattern text is read.
 
 ### Description
 
 **Where:** `track:description()` in `lib/track.lua`.
 
-This function adds type details, such as the synth name, to a track's one-line description.
+This function adds clade details, such as the synth name, to a track's one-line description.
 
 ### Preview
 
 **Where:** `play_fn[...].preview`.
 
-Only oilcan's "preview timbre" row on the Instrument screen calls this, so most types don't need it.
+Only oilcan's "preview timbre" row on the Instrument screen calls this, so most clades don't need it.
 
 ## Checklist
 
-- [ ] `TYPE_...` number added (next free number, never reused)
+- [ ] `CLADE_...` number added (next free number, never reused)
 - [ ] new fields in `Schema.fields`, with a prefix
-- [ ] type in `Schema.types`, starting with `"volume"`, and added to `Schema.type_order`
-- [ ] `self.play_fn[TYPE_...]` in `track.lua`, with the `held_notes` line if notes hold
+- [ ] clade in `Schema.clades`, starting with `"volume"`, and added to `Schema.clade_order`
+- [ ] `self.play_fn[CLADE_...]` in `track.lua`, with the `held_notes` line if notes hold
 - [ ] SynthDef with the `kill` and `vol` lines, the standard output lines, and the `gate_done` line
 - [ ] engine command whose type string matches the Lua call
 - [ ] voices started with `this.withLfo(...)` after `this.lfoTrig(id)`
 - [ ] optional: `LIVE` entry, `Lfo.targets` entry, shortcodes, hex notes, description
-- [ ] SYSTEM > RESTART on the norns, then make an instrument of the new type and play a pattern with it
+- [ ] SYSTEM > RESTART on the norns, then make an instrument of the new clade and play a pattern with it

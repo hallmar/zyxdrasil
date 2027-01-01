@@ -43,7 +43,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
   sound engine, like an LSDJ or M8 instrument, and is assigned to a pattern (CTRL+I, then ENTER). Many
   patterns can share one instrument. Instruments can be named, cloned (CTRL+SHIFT+C) and made new
   (CTRL+SHIFT+RIGHT: the next free number). Switching an instrument's type and back restores its settings
-  for that type.
+  for that clade.
 - **Instrument screen (CTRL+I).** Shows the highlighted pattern's instrument. When it isn't assigned to the
   current pattern, the header says how many patterns use it ("I05 3 pat").
 - **Instrument library.** The Instrument screen's top row saves the shown instrument on its own, or loads a
@@ -131,7 +131,7 @@ Contents: [At a glance](#at-a-glance) · [New features](#new-features) ·
 
 ### Instruments
 
-| Type      |             |                                                                                                                                                                                                                                                     |
+| Clade     |             |                                                                                                                                                                                                                                                     |
 | --------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | mx.synths | from zxcvbn | each synth brought up (or down) to the level of the other clades; in zxcvbn they sat 10–30 dB lower                                                                                                                                                 |
 | einradda  | **new**     | a mono synth in the style of the Roland SH-101: saw, pulse, sub and noise into a ladder filter, one envelope, glide, drive                                                                                                                          |
@@ -265,14 +265,14 @@ zxcvbn. New or different:
   text, as in zxcvbn.
 - **DJ filter on samples and external input.** Melodic, drum, clip and midi's external input have a one-knob
   DJ filter (low-pass below 0, high-pass above) instead of a resonant low-pass. Their `i` code is now
-  −100..100 on it: an older pattern's `i` on these types sounds different.
-- **Clade becomes instrument type**, chosen per instrument, not per track. Track-level settings (volume,
+  −100..100 on it: an older pattern's `i` on these clades sounds different.
+- **The clade is chosen per instrument**, not per track. Track-level settings (volume,
   probability, transpose, scale, mute groups and so on) stay on the track.
 - **Screen look.** One set of brightness levels across all screens; fonts chosen to fit the small screen.
 
 ## Removed
 
-- **DX7 clade.** Removed with its patch library. Its type number now belongs to einradda, so old DX7 settings
+- **DX7 clade.** Removed with its patch library. Its clade number now belongs to einradda, so old DX7 settings
   load as einradda.
 - **softcut clade** (live sampling into softcut). Recording into a sample instrument (CTRL+R) takes its place.
 - **w/syn clade.** Replaced by thrir; old w/syn settings load as thrir.
@@ -292,7 +292,7 @@ zxcvbn. New or different:
 - zxcvbn's saves don't load as they are: the tracks, params and data folder are different. A zxcvbn PSET can be
   merged into a project instead (Project settings > merge): its tracks 1–8 become one row of patterns, each
   with an instrument made from that track's settings. zxcvbn's archives and pages don't carry over.
-- zyxdrasil instruments saved with a type that was later removed load as the type that took its place:
+- zyxdrasil instruments saved with a clade that was later removed load as the clade that took its place:
   DX7 as einradda, w/syn as thrir, Just Friends as crow.
 - Changes to the SuperCollider engine need SYSTEM > RESTART on the norns, as in zxcvbn.
 
@@ -386,7 +386,7 @@ On every screen:
   not). Under it "slot" picks the slot shown (its pattern digit beside it), with that slot's rows below;
   "preview slot" plays it; CTRL+R (or "random slot") rolls a sound at random for it, SHIFT+RIGHT on the row
   for all eight; tune, level and pan stay. CTRL+C and CTRL+V copy and paste a slot, into any instrument of
-  the same type. With kit off CTRL+R rolls the one sound. A new hit cuts the one before it of the same slot
+  the same clade. With kit off CTRL+R rolls the one sound. A new hit cuts the one before it of the same slot
   (the mono release row).
 - annad costs about 5 % of one of the norns' cores per sounding hit (as much as a granular note), bilun
   about 1 %, hringir under 1 %.
@@ -522,7 +522,7 @@ Codes after a note:
 | `x` | retrig: `x3` is 3 hits | |
 | `o` | shift the note later, in pulses | |
 | `r` `s` `t` | arpeggio shape (u d ud du co di codi), length in notes, step in pulses | |
-| `j` | per type: mx.synths mod 1–4 as `j<mod>!<value>` (`j2!50`: mod 2 at 50 %, 0–100, several per note; a bare `j50` is mod 1), drum, oilcan and clip decimate, synk timbre, hringir structure, annad harmonic, bilun shape (0–100), midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep, melodic position (0–100, wavetable and granular) | |
+| `j` | per clade: mx.synths mod 1–4 as `j<mod>!<value>` (`j2!50`: mod 2 at 50 %, 0–100, several per note; a bare `j50` is mod 1), drum, oilcan and clip decimate, synk timbre, hringir structure, annad harmonic, bilun shape (0–100), midi `j74!40` (CC 74 value 40, any CC, several per note), zassersby wavefold, einradda resonance, trom sweep, melodic position (0–100, wavetable and granular) | |
 | `i` | filter cutoff (note = i+30); melodic, drum, clip and midi: DJ filter, below 0 low-pass, above high-pass (−100..100); zassersby FM low; trom width; synk color; hringir brightness; annad morph; bilun sweep (−100..100) | 0–105 |
 | `k` | attack; zassersby FM high; hringir position; annad attack (−100..100); bilun repeat (1–16) | 5–2000 ms |
 | `l` | release; trom decay; oilcan release; hringir damping; annad decay (10–4000 ms); bilun length (1–2000 ms) | 5–2000 ms |
@@ -536,7 +536,7 @@ Codes after a note:
 | `M` | trom mode (1–6 = A–F); thrir `M<slide>!<accent>` (`M1` slide, `M0!1` accent, `M1!1` both) | |
 | `m` | LFO: `m<n>!<rate>!<shape>!<amount>`, until the next note (`m1!48!sin!50`, `m2!!sqr`) | |
 
-Per instrument type:
+Per clade:
 
 - Drum: one hex digit per slice, `0`–`F`; `03` plays slices together.
 - Oilcan: one digit per timbre, `0`–`6`; `03` plays timbres together.
@@ -598,7 +598,7 @@ CTRL+O on the Pattern screen; CTRL+O, ESC or TAB go back to the text.
 - Changing the type and back restores that type's settings (until a restart).
 - Changes reach notes already sounding.
 - CTRL+Z takes back what a key or an encoder changed on the Instrument screen and its LFO page: a row's
-  value, the type, the name, a knob's field, range or punch, a paste, an oilcan kit or a library
+  value, the clade, the name, a knob's field, range or punch, a paste, an oilcan kit or a library
   instrument loaded, an LFO's setting. CTRL+Y or CTRL+SHIFT+Z brings it again. Each instrument has its own
   steps (up to 32); a held key, or the same key again on the same row within a second, is one step. They
   aren't saved, and are gone when another project loads. Not undone: which sample file is loaded.
@@ -608,8 +608,8 @@ CTRL+O on the Pattern screen; CTRL+O, ESC or TAB go back to the text.
 - **Undo on the FX, AUDIO IN and AUDIO OUT screens** (the same keys), each with its own steps (up to 64): a
   row's value as it was before a key or an encoder changed it, and the cursor goes to that row. A change
   from a MIDI controller, the arc or PARAMETERS is no step, and the norns' own output level is none either.
-- CTRL+ALT+C copies the whole instrument (name, type, settings, knobs, LFOs, the sample's path and
-  cursors); CTRL+ALT+V pastes it over the shown one. Plain CTRL+C and CTRL+V do the same on every type but
+- CTRL+ALT+C copies the whole instrument (name, clade, settings, knobs, LFOs, the sample's path and
+  cursors); CTRL+ALT+V pastes it over the shown one. Plain CTRL+C and CTRL+V do the same on every clade but
   oilcan, where they are a timbre's. The copy is kept on this norns
   (`data/zyxdrasil/meta/instrument_clipboard.json`), so it can go into another project.
 - After a row's label, in round brackets, is the letter that sets the row on a note. After its value,
@@ -617,13 +617,13 @@ CTRL+O on the Pattern screen; CTRL+O, ESC or TAB go back to the text.
   code, for as long as the note lasts; `{0.40}` a knob, moved or punched; `[-0.30]` the track's own send,
   pan or hold.
 - Library (the top row): save the shown instrument under its name, or load a saved one into its number,
-  in any project. Saved: type, settings, knobs, LFOs, the sample's path and cursors, oilcan timbres; in
+  in any project. Saved: clade, settings, knobs, LFOs, the sample's path and cursors, oilcan timbres; in
   `data/zyxdrasil/instruments`. A name saved before, or loading over an instrument in use or edited,
   needs ENTER again. A missing sample is looked for as after a project load.
 - `~` after a label: an LFO moves that field.
 - norns: E2 picks a row, E3 changes it.
 
-Settings most types share: volume, pan, filter, attack, release, hold (gate), mono release, glide, tune,
+Settings most clades share: volume, pan, filter, attack, release, hold (gate), mono release, glide, tune,
 reverb, delay and flanger sends, "compressing" (drives the sidechain) and "compressible" (ducked by it).
 
 Melodic, drum, clip and midi (its external input) have a DJ filter instead of a cutoff: one knob, off at 0,
@@ -631,7 +631,7 @@ low-pass below (LP 1–100 %) and high-pass above (HP 1–100 %), no resonance, 
 keep their cutoff as the low-pass side, and a knob or LFO on their filter moves the DJ filter. Needs
 SYSTEM > RESTART after the update.
 
-| Type | Its own settings |
+| Clade | Its own settings |
 |---|---|
 | mx.synths *(zxcvbn)* | 14 synths (polyperc, synthy, casio, icarus, epiano, toshiya, malone, kalimba, mdapiano, dreadpiano, aaaaaa, triangles, bigbass, supersaw), mod 1–4, sub |
 | synk | model, timbre, color, ladder low-pass with resonance, attack, decay, sustain, release, glide. One voice: a new note fades the one before out (mono release) and glides from it. The models, and what timbre and color do: **saw square** (shape; saw to square), **fold** (fold amount; sine to triangle), **buzz** (how many harmonics; a second one detuned), **square sub** and **saw sub** (pulse width or saw shape; a square two octaves down below the middle, one octave down above it), **square sync** and **saw sync** (the second oscillator's tuning, up to 64 semitones; balance of the two), **3 saw, 3 square, 3 triangle, 3 sine** (the intervals of the second and third, −24 to +24 semitones), **3 ring** (the same, ring modulated), **swarm** (seven saws: spread; low cut), **fm**, **feedback fm**, **chaotic fm** (amount; interval of the modulator). Written with SuperCollider's own oscillators: the character of Braids' models, not their exact sound |
@@ -678,7 +678,7 @@ LFOs (CTRL+I on the Instrument screen; 1–4 or CTRL+LEFT/RIGHT pick one):
 
 Knobs:
 
-- 4 per track. The instrument chooses which field each knob moves (each type has defaults).
+- 4 per track. The instrument chooses which field each knob moves (each clade has defaults).
 - Turned from PARAMETERS > TRACK n, MIDI maps, the Mixer's K1–K4 pages, the arc and E2/E3.
 - Knob positions aren't saved with the project.
 - Punch: under each knob's min and max on the Instrument screen is its punch value (the max until it is

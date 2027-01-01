@@ -22,17 +22,17 @@ function Instrument.new_table(n)
   local inst={
     id=n,
     name="",
-    type=TYPE_MXSYNTHS,
-    values=schema.defaults(TYPE_MXSYNTHS),
-    knobs=schema.default_knobs(TYPE_MXSYNTHS),
-    lfos=lfo_.sanitize(nil,TYPE_MXSYNTHS), -- 4 LFOs (lib/lfo.lua), edited on the LFO page (CTRL+I twice)
+    clade=CLADE_MXSYNTHS,
+    values=schema.defaults(CLADE_MXSYNTHS),
+    knobs=schema.default_knobs(CLADE_MXSYNTHS),
+    lfos=lfo_.sanitize(nil,CLADE_MXSYNTHS), -- 4 LFOs (lib/lfo.lua), edited on the LFO page (CTRL+I twice)
     sample=nil, -- {file=path, state=json} once a sample is loaded
     dirty=false,
   }
   return inst
 end
 
--- returns instruments[n], creating it on first use (type mx.synths, schema defaults)
+-- returns instruments[n], creating it on first use (clade mx.synths, schema defaults)
 function get_instrument(n)
   n=tonumber(n)
   if n==nil or n<1 or n>INSTRUMENT_MAX then
@@ -52,9 +52,9 @@ function Instrument.hex(n)
   return string.format("%02X",n)
 end
 
--- schema defaults for the type, with the instrument's own values on top
+-- schema defaults for the clade, with the instrument's own values on top
 function Instrument.full_values(inst)
-  local v=schema.defaults(inst.type)
+  local v=schema.defaults(inst.clade)
   for k,x in pairs(inst.values) do
     if v[k]~=nil then
       v[k]=x
@@ -122,7 +122,7 @@ function Instrument.set_value(inst,field,value)
     load_on_stopped(inst)
   end
   -- annad's and bilun's kit row: with it on the patterns are digits, off they are notes: read again
-  local ty=schema.types[inst.type]
+  local ty=schema.clades[inst.clade]
   if ty~=nil and ty.kit==field and patterns~=nil then
     for _,ptn in pairs(patterns) do
       if ptn.instrument==inst.id then
@@ -149,78 +149,78 @@ function Instrument.set_knob(inst,k,knob)
   end
 end
 
--- changing the type: the instrument remembers its values, knobs and LFOs under the type it leaves
--- (inst.by_type, until the script restarts: not saved, not cloned), and going back to a type it has
--- had brings those back. A type it hasn't had keeps the values whose names it shares, except the
--- type's own defaults and Schema.type_defaults; the rest take the new defaults.
-function Instrument.set_type(inst,t)
-  if schema.types[t]==nil or t==inst.type then
+-- changing the clade: the instrument remembers its values, knobs and LFOs under the clade it leaves
+-- (inst.by_clade, until the script restarts: not saved, not cloned), and going back to a clade it has
+-- had brings those back. A clade it hasn't had keeps the values whose names it shares, except the
+-- clade's own defaults and Schema.clade_defaults; the rest take the new defaults.
+function Instrument.set_clade(inst,t)
+  if schema.clades[t]==nil or t==inst.clade then
     return
   end
-  inst.by_type=inst.by_type or {}
-  inst.by_type[inst.type]={values=copy(inst.values),knobs=copy(inst.knobs),lfos=copy(inst.lfos)}
-  inst.type=t
-  local mem=inst.by_type[t]
+  inst.by_clade=inst.by_clade or {}
+  inst.by_clade[inst.clade]={values=copy(inst.values),knobs=copy(inst.knobs),lfos=copy(inst.lfos)}
+  inst.clade=t
+  local mem=inst.by_clade[t]
   if mem~=nil then
-    inst.values=Instrument.full_values({type=t,values=copy(mem.values)})
+    inst.values=Instrument.full_values({clade=t,values=copy(mem.values)})
     inst.knobs=copy(mem.knobs)
     inst.lfos=lfo_.sanitize(copy(mem.lfos),t)
   else
-    Instrument.take_type_defaults(inst,t)
+    Instrument.take_clade_defaults(inst,t)
   end
   inst.dirty=true
-  -- a sample type other than the one the sample was loaded as (drum, melodic, clip) needs it loaded
-  -- the other way. Through a type without a sample and back, it stays as it was.
+  -- a sample clade other than the one the sample was loaded as (drum, melodic, clip) needs it loaded
+  -- the other way. Through a clade without a sample and back, it stays as it was.
   local smp=inst.sample_obj
-  if smp~=nil and smp.loaded and schema.types[t].sample and schema.sample_kind(t)~=smp:kind() and inst.sample~=nil and inst.sample.file~=nil then
+  if smp~=nil and smp.loaded and schema.clades[t].sample and schema.sample_kind(t)~=smp:kind() and inst.sample~=nil and inst.sample.file~=nil then
     Instrument.load_sample(inst,inst.sample.file,nil,true)
   end
   for _,tr in ipairs(loaded_tracks(inst)) do
     tr:instrument_reloaded(true)
   end
-  if t==TYPE_MIDI then
+  if t==CLADE_MIDI then
     load_on_stopped(inst)
   end
 end
 
--- what the Instrument screen's undo keeps of an instrument (lib/instundo.lua): its name, type,
+-- what the Instrument screen's undo keeps of an instrument (lib/instundo.lua): its name, clade,
 -- values, knobs and LFOs. Not its sample.
 function Instrument.snapshot(inst)
-  return {name=inst.name,type=inst.type,values=copy(inst.values),knobs=copy(inst.knobs),lfos=copy(inst.lfos)}
+  return {name=inst.name,clade=inst.clade,values=copy(inst.values),knobs=copy(inst.knobs),lfos=copy(inst.lfos)}
 end
 
 -- the instrument becomes what a snapshot has, and is heard so
 function Instrument.restore(inst,state)
-  local type_changed=inst.type~=state.type
+  local clade_changed=inst.clade~=state.clade
   inst.name=state.name
-  inst.type=state.type
+  inst.clade=state.clade
   inst.values=copy(state.values)
   inst.knobs=copy(state.knobs)
   inst.lfos=copy(state.lfos)
   inst.dirty=true
-  if type_changed then
-    -- as set_type: a sample loaded as another kind (drum, melodic, clip) is loaded the other way
+  if clade_changed then
+    -- as set_clade: a sample loaded as another kind (drum, melodic, clip) is loaded the other way
     local smp=inst.sample_obj
-    if smp~=nil and smp.loaded and schema.types[inst.type].sample and schema.sample_kind(inst.type)~=smp:kind() and inst.sample~=nil and inst.sample.file~=nil then
+    if smp~=nil and smp.loaded and schema.clades[inst.clade].sample and schema.sample_kind(inst.clade)~=smp:kind() and inst.sample~=nil and inst.sample.file~=nil then
       Instrument.load_sample(inst,inst.sample.file,nil,true)
     end
   end
-  Instrument.heard(inst,type_changed)
+  Instrument.heard(inst,clade_changed)
 end
 
--- an instrument changed as a whole: tracks playing it get the new sound, and with another type its
+-- an instrument changed as a whole: tracks playing it get the new sound, and with another clade its
 -- patterns are read again (drum and oilcan read hex, the rest notes)
-function Instrument.heard(inst,type_changed)
+function Instrument.heard(inst,clade_changed)
   for _,tr in ipairs(loaded_tracks(inst)) do
-    tr:instrument_reloaded(type_changed)
+    tr:instrument_reloaded(clade_changed)
   end
-  if type_changed then
+  if clade_changed then
     for _,ptn in pairs(patterns) do
       if ptn.instrument==inst.id then
         ptn:parse_tli()
       end
     end
-    if inst.type==TYPE_MIDI then
+    if inst.clade==CLADE_MIDI then
       load_on_stopped(inst)
     end
   end
@@ -240,7 +240,7 @@ function Instrument.copy_whole(inst)
   projectfile_.write_json(clipboard_file(),clipboard)
 end
 
--- the copy over instrument number n: everything (name, type, values, knobs, LFOs, the sample and
+-- the copy over instrument number n: everything (name, clade, values, knobs, LFOs, the sample and
 -- its cursors). Returns the instrument and a note about a sample that is missing, or nil: nothing
 -- was copied.
 function Instrument.paste_whole(n)
@@ -263,16 +263,16 @@ function Instrument.paste_whole(n)
   return new,missing
 end
 
--- the first time an instrument becomes type t: shared values carried over, the rest the defaults
-function Instrument.take_type_defaults(inst,t)
+-- the first time an instrument becomes clade t: shared values carried over, the rest the defaults
+function Instrument.take_clade_defaults(inst,t)
   local old=inst.values
   local nv=schema.defaults(t)
   local keep_default={}
-  for _,k in ipairs(schema.type_defaults) do
+  for _,k in ipairs(schema.clade_defaults) do
     keep_default[k]=true
   end
-  -- the new type's own defaults win too (einradda: a closed filter, mono)
-  for k,_ in pairs(schema.types[t].defaults or {}) do
+  -- the new clade's own defaults win too (einradda: a closed filter, mono)
+  for k,_ in pairs(schema.clades[t].defaults or {}) do
     keep_default[k]=true
   end
   for k,_ in pairs(nv) do
@@ -282,12 +282,12 @@ function Instrument.take_type_defaults(inst,t)
   end
   inst.values=nv
   inst.knobs=schema.default_knobs(t)
-  inst.lfos=lfo_.sanitize(inst.lfos,t) -- an LFO whose target the new type lacks turns off
+  inst.lfos=lfo_.sanitize(inst.lfos,t) -- an LFO whose target the new clade lacks turns off
 end
 
 -- the instrument's sample object (drum and melodic only), created and loaded when first needed
 function Instrument.sample(inst)
-  if inst==nil or schema.types[inst.type]==nil or not schema.types[inst.type].sample then
+  if inst==nil or schema.clades[inst.clade]==nil or not schema.clades[inst.clade].sample then
     return nil
   end
   if inst.sample_obj==nil then
@@ -304,9 +304,9 @@ function Instrument.has_sample(inst)
   return inst~=nil and inst.sample_obj~=nil and inst.sample_obj.loaded
 end
 
--- a sample type whose sample file isn't there (moved, renamed, another norns): it stays silent
+-- a sample clade whose sample file isn't there (moved, renamed, another norns): it stays silent
 function Instrument.sample_missing(inst)
-  return inst~=nil and schema.types[inst.type]~=nil and schema.types[inst.type].sample
+  return inst~=nil and schema.clades[inst.clade]~=nil and schema.clades[inst.clade].sample
     and inst.sample~=nil and inst.sample.file~=nil and inst.sample.file~=""
     and not util.file_exists(inst.sample.file)
 end
@@ -424,7 +424,7 @@ function Instrument.samples_text(found,left)
   end
 end
 
--- ask: loaded by hand (file picker, type change). A drum sample then asks auto or manual.
+-- ask: loaded by hand (file picker, clade change). A drum sample then asks auto or manual.
 function Instrument.load_sample(inst,path,state,ask)
   if not util.file_exists(path) or string.sub(path,-1)=="/" then
     show_message("no file")
@@ -438,7 +438,7 @@ function Instrument.load_sample(inst,path,state,ask)
   -- a saved state with cursors (a project, a PSET) restores them: no onset detection for them
   local saved=state~=nil and state~="{}" and json.decode(state) or nil
   local restoring=type(saved)=="table" and saved.cursors~=nil
-  inst.sample_obj:load_sample(path,schema.sample_kind(inst.type),Instrument.value(inst,"slices") or 16,ask and (state==nil or state=="{}"),restoring)
+  inst.sample_obj:load_sample(path,schema.sample_kind(inst.clade),Instrument.value(inst,"slices") or 16,ask and (state==nil or state=="{}"),restoring)
   if state~=nil and state~="{}" then
     inst.sample_obj:loads(state)
   end
@@ -474,7 +474,7 @@ end
 -- one oilcan timbre's values, by field id (the Instrument screen's CTRL+C)
 -- the fields one timbre (oilcan) or one slot (an annad or bilun kit) has, without its number
 local function part_fields(inst)
-  local ty=schema.types[inst.type]
+  local ty=schema.clades[inst.clade]
   if ty~=nil and ty.slots then
     return ty.slot_fields
   end
@@ -519,7 +519,7 @@ function Instrument.dumps(inst)
   local data={
     id=inst.id,
     name=inst.name,
-    type=inst.type,
+    type=inst.clade, -- the saved key stays "type": older saves and Zyxi read it
     level=schema.LEVEL, -- its volume is for the engine with the loudness makeup (Instrument.level_upgrade)
     values=inst.values,
     knobs=inst.knobs,
@@ -554,7 +554,7 @@ end
 -- melodic, drum, clip and midi had a low-pass filter (a cutoff note, the shared filter field); now
 -- they have a DJ filter (djfilter, -100..100). An older instrument's cutoff becomes the low-pass side
 -- at about the same frequency (open: off), and a knob or LFO on the filter moves the DJ filter.
-local DJ_TYPES={[TYPE_MELODIC]=true,[TYPE_DRUM]=true,[TYPE_CLIP]=true,[TYPE_MIDI]=true}
+local DJ_TYPES={[CLADE_MELODIC]=true,[CLADE_DRUM]=true,[CLADE_CLIP]=true,[CLADE_MIDI]=true}
 function Instrument.filter_to_dj(note)
   note=tonumber(note)
   if note==nil or note>=134 then
@@ -586,12 +586,12 @@ end
 
 -- an instrument saved before the synths were brought to one loudness: the engine now plays it louder
 -- (or softer) by schema.level_makeup, so its volume goes the other way and it sounds as it did. A knob
--- on its volume moves with it. inst.values and inst.type are set; inst.knobs come after (loads).
+-- on its volume moves with it. inst.values and inst.clade are set; inst.knobs come after (loads).
 function Instrument.level_upgrade(inst,data)
   if (tonumber(data.level) or 1)>=schema.LEVEL then
     return 0
   end
-  local d=schema.level_makeup(inst.type,inst.values)
+  local d=schema.level_makeup(inst.clade,inst.values)
   if d==0 then
     return 0
   end
@@ -617,18 +617,18 @@ function Instrument.loads(data)
   local inst=Instrument.new_table(math.floor(data.id))
   inst.name=data.name or ""
   local values=data.values or {}
-  if data.type==TYPE_JF then
+  if data.type==CLADE_JF then
     -- jf is now one of crow's outputs: an old jf instrument loads as crow set to "jf"
-    inst.type=TYPE_CROW
+    inst.clade=CLADE_CROW
     values={volume=values.volume,crow_type=CROW_JF}
-  elseif schema.types[data.type]~=nil then
-    inst.type=data.type
+  elseif schema.clades[data.type]~=nil then
+    inst.clade=data.type
   end
-  if inst.type==TYPE_SYNK and values.synk_model==nil and values.fletta_model~=nil then
+  if inst.clade==CLADE_SYNK and values.synk_model==nil and values.fletta_model~=nil then
     values.synk_model=schema.synk_from_fletta(values.fletta_model) -- a fletta from Zyxi
   end
-  Instrument.dj_upgrade(inst.type,values,data)
-  inst.values=Instrument.full_values({type=inst.type,values=values})
+  Instrument.dj_upgrade(inst.clade,values,data)
+  inst.values=Instrument.full_values({clade=inst.clade,values=values})
   if type(data.option_names)=="table" then
     for k,name in pairs(data.option_names) do
       local f=schema.field(k)
@@ -646,11 +646,11 @@ function Instrument.loads(data)
   if (tonumber(inst.values.midi_audio) or 1)>2 then
     inst.values.midi_audio=2 -- in L and in R are gone: an external input is stereo
   end
-  inst.knobs=schema.default_knobs(inst.type)
+  inst.knobs=schema.default_knobs(inst.clade)
   if type(data.knobs)=="table" then
-    -- a knob on a field the type no longer has (midi's cc value) is left empty
+    -- a knob on a field the clade no longer has (midi's cc value) is left empty
     local has={}
-    for _,name in ipairs(schema.field_names(inst.type)) do
+    for _,name in ipairs(schema.field_names(inst.clade)) do
       has[name]=true
     end
     for k=1,4 do
@@ -660,7 +660,7 @@ function Instrument.loads(data)
       end
     end
   end
-  inst.lfos=lfo_.sanitize(data.lfos,inst.type)
+  inst.lfos=lfo_.sanitize(data.lfos,inst.clade)
   inst.sample=data.sample
   inst.dirty=true -- it came from disk, so keep saving it
   instruments[inst.id]=inst
@@ -686,7 +686,7 @@ function Instrument.free_number()
   end
 end
 
--- CTRL+SHIFT+C on the Instrument screen: everything (name, type, values, knobs, LFOs, the sample
+-- CTRL+SHIFT+C on the Instrument screen: everything (name, clade, values, knobs, LFOs, the sample
 -- and its cursors) copied to number n, which it replaces. Patterns keep their own instruments.
 function Instrument.clone(inst,n)
   local data=copy(Instrument.dumps(inst))

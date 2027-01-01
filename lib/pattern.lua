@@ -7,7 +7,7 @@ STATE_SAMPLE=2
 STATE_LOADSCREEN=3
 STATE_CLADE=4
 
--- TYPE_* numbers live in lib/instrument_schema.lua
+-- CLADE_* numbers live in lib/instrument_schema.lua
 
 FOLLOW_ACTIONS={"next","prev","first","last","again","any","other","jump","stop","none"}
 
@@ -87,15 +87,15 @@ function pattern:pulses(t)
   return self.tli.pulses or 0
 end
 
--- the instrument type this pattern plays: its own instrument's, or its track's loaded one
-function pattern:instrument_type()
+-- the clade this pattern plays: its own instrument's, or its track's loaded one
+function pattern:instrument_clade()
   if self.instrument~=nil and self.instrument>0 and instruments[self.instrument]~=nil then
-    return instruments[self.instrument].type
+    return instruments[self.instrument].clade
   end
   if tracks~=nil and tracks[self:track_id()]~=nil then
-    return tracks[self:track_id()]:type()
+    return tracks[self:track_id()]:clade()
   end
-  return TYPE_MXSYNTHS
+  return CLADE_MXSYNTHS
 end
 
 -- true when this pattern plays a kit: its instrument (or its track's loaded one) is an annad or a
@@ -103,19 +103,19 @@ end
 function pattern:is_kit()
   if self.instrument~=nil and self.instrument>0 and instruments[self.instrument]~=nil then
     local inst=instruments[self.instrument]
-    return schema.is_kit(inst.type,function(f) return instrument_.value(inst,f) end)
+    return schema.is_kit(inst.clade,function(f) return instrument_.value(inst,f) end)
   end
   local tr=tracks~=nil and tracks[self:track_id()] or nil
-  return tr~=nil and schema.is_kit(tr:type(),function(f) return tr:val(f) end) or false
+  return tr~=nil and schema.is_kit(tr:clade(),function(f) return tr:val(f) end) or false
 end
 
 -- drum, oilcan and kit patterns are digits, not notes: true and the highest digit (CTRL+B and
 -- CTRL+SHIFT+UP/DOWN on the Pattern screen ask)
 function pattern:hex()
-  local it=self:instrument_type()
-  if it==TYPE_DRUM then
+  local it=self:instrument_clade()
+  if it==CLADE_DRUM then
     return true,15
-  elseif it==TYPE_OILCAN then
+  elseif it==CLADE_OILCAN then
     return true,6
   elseif self:is_kit() then
     return true,ANNAD_SLOTS-1
@@ -180,7 +180,7 @@ end
 -- program change is only for patterns with their own MIDI instrument
 function pattern:has_midi_instrument()
   local inst=(self.instrument or 0)>0 and instruments[self.instrument] or nil
-  return inst~=nil and inst.type==TYPE_MIDI
+  return inst~=nil and inst.clade==CLADE_MIDI
 end
 
 -- assign an instrument (Instrument screen, ENTER). Drum and oilcan read their text as hex, so re-parse.
@@ -211,8 +211,8 @@ function pattern:parse_tli()
   local text=self.states[STATE_VTERM]:get_text()
   local tli_parsed=nil
   -- drum, oilcan, clip and kit (annad, bilun) patterns are parsed as hex numbers, the rest as notes
-  local itype=self:instrument_type()
-  local is_hex=itype==TYPE_DRUM or itype==TYPE_OILCAN or itype==TYPE_CLIP or self:is_kit()
+  local iclade=self:instrument_clade()
+  local is_hex=iclade==CLADE_DRUM or iclade==CLADE_OILCAN or iclade==CLADE_CLIP or self:is_kit()
   local t=self:track_id()
   -- '"' (the note before, again) is written out first: the parser has no such word
   tli_parsed,err=tli:parse_tli(patternops_.expand_repeats(text),is_hex)
@@ -225,7 +225,7 @@ function pattern:parse_tli()
   -- a clip needs no notes: an empty pattern is as long as the clip's loop (pattern:pulses), or one
   -- bar (p96) without a clip, so the slot plays and its follow action comes round
   tli_parsed.empty=#(tli_parsed.track or {})==0
-  if itype==TYPE_CLIP and (tli_parsed.pulses or 0)<=0 then
+  if iclade==CLADE_CLIP and (tli_parsed.pulses or 0)<=0 then
     tli_parsed.pulses=96
   end
   self.tli=tli_parsed
@@ -284,8 +284,8 @@ function pattern:keyboard(k,v)
     if v>0 then
       -- the line's notes (the marked lines') a semitone (drum, oilcan: a digit) up or down; CTRL+S
       -- applies it, as typing does
-      local it=self:instrument_type()
-      if it==TYPE_CLIP then
+      local it=self:instrument_clade()
+      if it==CLADE_CLIP then
         show_message("clip: no notes to move")
       else
         local hex,top=self:hex()

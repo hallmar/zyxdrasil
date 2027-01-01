@@ -23,7 +23,7 @@ json=require("cjson")
 look=include("lib/look") -- the screen levels every page shares
 PAGE_ROWS=4 -- PAGE UP/DOWN: rows per press, on the Pattern screen and in the menus (once per press, no repeat)
 parse_chain=include("lib/parse_chain")
-schema=include("lib/instrument_schema") -- instrument types, fields, defaults, shortcodes, default knobs
+schema=include("lib/instrument_schema") -- clades, fields, defaults, shortcodes, default knobs
 lfo_=include("lib/lfo") -- the 4 LFOs of an instrument: shapes, modes, what they can move
 lfopage_=include("lib/lfopage") -- the LFO page (CTRL+I on the Instrument screen)
 instrument_=include("lib/instrument") -- instruments table, get_instrument(n), load/save of one instrument
@@ -909,7 +909,7 @@ function play(sync_receive)
   params:set("play",1)
   for i=1,8 do
     --tracks[i]:playPtn(TP_y) --start all patterns in row
-    if tracks[i]:type()==TYPE_MIDI and sync_receive ~= 1 then
+    if tracks[i]:clade()==CLADE_MIDI and sync_receive ~= 1 then
       dev_temp = tracks[i]:val("midi_dev")
       midi_device_name = midi_device[dev_temp] and midi_device[dev_temp].name or "none"
       nb_check = string.find(midi_device_name,"nb")
@@ -949,7 +949,7 @@ function stop(sync_receive)
   show_message("stop")
   params:set("play",0)
   for i=1,8 do
-    if tracks[i]:type()==TYPE_MIDI and sync_receive ~= 1 then
+    if tracks[i]:clade()==CLADE_MIDI and sync_receive ~= 1 then
       dev_temp = tracks[i]:val("midi_dev")
       midi_device_name = midi_device[dev_temp] and midi_device[dev_temp].name or "none"
       nb_check = string.find(midi_device_name,"nb")
@@ -1835,7 +1835,7 @@ function midi_receive(k,data)
     if params:get("midi_dev_note")==k+1 then
       local i=util.clamp(msg_ch,1,8)
       tracks[i]:live_prepare() -- stopped: the highlighted slot's instrument, as on the grid
-      local fn=tracks[i].play_fn[tracks[i]:type()]
+      local fn=tracks[i].play_fn[tracks[i]:clade()]
       if fn~=nil then
         fn.note_on(d,mods)
       end

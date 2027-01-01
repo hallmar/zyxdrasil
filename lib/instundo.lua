@@ -1,5 +1,5 @@
 -- undo for an instrument (from Zyxi's lua/instundo.lua): CTRL+Z on the Instrument screen and its LFO
--- page takes back what a key or encoder changed (a row's value, the type, the name, a knob's field,
+-- page takes back what a key or encoder changed (a row's value, the clade, the name, a knob's field,
 -- range or punch, a paste, an oilcan kit or a library instrument loaded, an LFO's setting); CTRL+Y or
 -- CTRL+SHIFT+Z brings it again. Each instrument has its own steps; a held key, or a run of the same
 -- key on one row, is one step. Not kept with the project, and gone when another project loads.

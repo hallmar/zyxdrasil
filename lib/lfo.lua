@@ -31,7 +31,7 @@ Lfo.RATE_MAX=3072
 -- SHIFT+LEFT/RIGHT on the rate jumps between these
 Lfo.rate_steps={1,2,3,4,6,8,12,16,24,32,48,64,96,128,192,256,384,512,768,1024,1536,2048,3072}
 
--- what an LFO can move, per type: the engine arg, how the field's value converts to it
+-- what an LFO can move, per clade: the engine arg, how the field's value converts to it
 -- (conv 0: as is, 1: note -> Hz, 2: dB -> amplitude, 3: semitones -> ratio) and a factor after that (mul)
 local function lin(arg,mul) return {arg=arg,conv=0,mul=mul or 1} end
 local function ms(arg) return {arg=arg,conv=0,mul=0.001} end
@@ -51,77 +51,77 @@ local function drum_rate_mul(t)
   return clock.get_tempo()/t:val("bpm")*2^(params:get(t.id.."pitch")/12)/(1+t:val("stretch"))
 end
 Lfo.targets={
-  [TYPE_MXSYNTHS]=common{
+  [CLADE_MXSYNTHS]=common{
     filter=note("lpf"),mod1=lin("mod1"),mod2=lin("mod2"),mod3=lin("mod3"),mod4=lin("mod4"),
     db_sub=db("sub"),attack=ms("attack"),release=ms("release"),glide=ms("glide"),bend=lin("bend"),
   },
-  [TYPE_SYNK]=common{
+  [CLADE_SYNK]=common{
     filter=lin("cutoff"),fletta_res=lin("res"),fletta_timbre=lin("timbre"),fletta_color=lin("color"),bend=lin("bend"),
     attack=ms("attack"),fletta_decay=ms("decay"),release=ms("release"),glide=ms("glide"),
   },
-  [TYPE_HRINGIR]=common{
+  [CLADE_HRINGIR]=common{
     hring_structure=lin("structure"),hring_brightness=lin("brightness"),hring_damping=lin("damping"),
     hring_position=lin("position"),bend=lin("bend"),
   },
   -- annad and bilun: these of one that is not a kit (a kit's slots are not LFO targets)
-  [TYPE_ANNAD]=common{
+  [CLADE_ANNAD]=common{
     annad_morph=lin("morph"),annad_fold=lin("fold"),annad_harmonic=lin("harm"),annad_spread=lin("spread"),
     filter=lin("cutoff"),annad_res=lin("res"),bend=lin("bend"),annad_decay=ms("decay"),
   },
-  [TYPE_BILUN]=common{
+  [CLADE_BILUN]=common{
     bilun_shape=lin("shape"),bilun_sweep=lin("sweep"),bilun_crush=lin("crush"),bilun_length=ms("length"),bilun_space=ms("space"),
   },
-  [TYPE_ZASSERSBY]=common{
+  [CLADE_ZASSERSBY]=common{
     wavefold=lin("waveFolds"),fm_low=lin("fm1Amount"),fm_high=lin("fm2Amount"),
     fm_low_ratio=lin("fm1Ratio"),fm_high_ratio=lin("fm2Ratio"),peak=lin("peak"),
     aux_env=lin("auxEnvAmt"),pb_attack=ms("attack"),release=ms("release"),
     aux_release=ms("auxEnvRel"),glide=ms("glide"),bend=ratio("pitchBendRatio"),
   },
-  [TYPE_EINRADDA]=common{
+  [CLADE_EINRADDA]=common{
     filter=lin("cutoff"),ein_res=lin("res"),ein_env=lin("envamt"),ein_keyfollow=lin("keyfollow"),
     ein_saw=lin("saw"),ein_pulse=lin("pulse"),ein_pw=lin("pw"),ein_sub=lin("sub"),ein_noise=lin("noise"),
     drive=lin("drive"),bend=lin("bend"),
     attack=ms("attack"),ein_decay=ms("decay"),release=ms("release"),glide=ms("glide"),
   },
   -- decay is read when a note starts: an LFO on it sets each note's
-  [TYPE_THRIR]=common{
+  [CLADE_THRIR]=common{
     filter=lin("cutoff"),thrir_res=lin("res"),thrir_envmod=lin("envmod"),thrir_accent=lin("acclevel"),
     thrir_keyfollow=lin("keyfollow"),
     drive=lin("drive"),thrir_decay=ms("decay"),
   },
   -- decay and sweep speed are read when a hit starts: an LFO on them sets each hit's
-  [TYPE_TROM]=common{
+  [CLADE_TROM]=common{
     trom_sweep=lin("sweep"),trom_width=lin("width"),trom_lfo=lin("lfodepth"),trom_lfo_speed=lin("lfospeed"),
     bend=lin("bend"),trom_decay=ms("decay"),trom_sweep_speed=ms("sweepspeed"),
   },
-  [TYPE_OILCAN]=common{
+  [CLADE_OILCAN]=common{
     filter=note("lpf"),decimate=lin("decimate"),
   },
-  [TYPE_MELODIC]=common{
+  [CLADE_MELODIC]=common{
     djfilter=lin("filter",0.01),drive=lin("drive"),attack=ms("attack"),release=ms("release"),
     mel_position=lin("position"),
   },
-  [TYPE_DRUM]=common{
+  [CLADE_DRUM]=common{
     djfilter=lin("filter",0.01),drive=lin("drive"),compression=lin("compression"),decimate=lin("decimate"),
     rate={arg="rate",conv=0,mul=drum_rate_mul},attack=ms("attack"),release=ms("release"),
   },
   -- clip: attack is read when the loop starts
-  [TYPE_CLIP]=common{
+  [CLADE_CLIP]=common{
     djfilter=lin("filter",0.01),decimate=lin("decimate"),release=ms("release"),
   },
   -- midi: its external input, while audio is on (Schema.unused hides these while it's off)
-  [TYPE_MIDI]=common{
+  [CLADE_MIDI]=common{
     djfilter=lin("filter",0.01),drive=lin("drive"),
   },
 }
 -- midi's cc rows: there is no engine arg to move, so these LFOs run in Lua (track:cc_tick, Lfo.level)
 -- and the value goes out as a controller, pitch bend or aftertouch
-Lfo.lua_targets={[TYPE_MIDI]={}}
+Lfo.lua_targets={[CLADE_MIDI]={}}
 for n=1,4 do
-  Lfo.lua_targets[TYPE_MIDI]["midi_cc"..n.."_val"]=n
+  Lfo.lua_targets[CLADE_MIDI]["midi_cc"..n.."_val"]=n
 end
 
--- the engine's target entry for a field of a type, or nil
+-- the engine's target entry for a field of a clade, or nil
 function Lfo.target(t,field)
   local m=Lfo.targets[t]
   return m~=nil and field~=nil and m[field] or nil
@@ -138,10 +138,10 @@ function Lfo.can_move(t,field)
   return Lfo.target(t,field)~=nil or Lfo.lua_target(t,field)~=nil
 end
 
--- the fields an LFO of this type can move, in the Instrument screen's order
+-- the fields an LFO of this clade can move, in the Instrument screen's order
 function Lfo.target_fields(t)
   local list={}
-  local ty=schema.types[t]
+  local ty=schema.clades[t]
   for _,field in ipairs(ty~=nil and ty.fields or {}) do
     if Lfo.can_move(t,field) then
       table.insert(list,field)
@@ -158,7 +158,7 @@ function Lfo.default()
   return {target="",shape=1,rate=96,amount=0,dir=1,mode=1,kind=1,atk=5,hld=0,dec=300,sus=50,rel=300}
 end
 
--- 4 LFOs from saved data (missing or bad values take the defaults); targets the type lacks are off
+-- 4 LFOs from saved data (missing or bad values take the defaults); targets the clade lacks are off
 function Lfo.sanitize(list,t)
   local out={}
   for i=1,Lfo.COUNT do

@@ -81,9 +81,9 @@ end
 -- the rows for an instrument (nil: none assigned)
 function Help.pattern_rows(inst)
   local rows={}
-  local ty=inst~=nil and schema.types[inst.type] or nil
-  local kit=inst~=nil and schema.is_kit(inst.type,function(f) return instrument_.value(inst,f) end)
-  local hex=inst~=nil and (inst.type==TYPE_DRUM or inst.type==TYPE_OILCAN or inst.type==TYPE_CLIP or kit)
+  local ty=inst~=nil and schema.clades[inst.clade] or nil
+  local kit=inst~=nil and schema.is_kit(inst.clade,function(f) return instrument_.value(inst,f) end)
+  local hex=inst~=nil and (inst.clade==CLADE_DRUM or inst.clade==CLADE_OILCAN or inst.clade==CLADE_CLIP or kit)
 
   heading(rows,ty~=nil and ty.name or "no instrument")
   local has={}
@@ -93,20 +93,20 @@ function Help.pattern_rows(inst)
   local any=false
   for _,letter in ipairs(schema.shortcode_order) do
     -- mx.synths: j<mod>!<value> for mod 1-4, named for the chosen synth
-    local mx_j=letter=="j" and inst~=nil and inst.type==TYPE_MXSYNTHS
+    local mx_j=letter=="j" and inst~=nil and inst.clade==CLADE_MXSYNTHS
     if mx_j then
       local get=function(field) return inst.values~=nil and instrument_.value(inst,field) or nil end
       for m=1,4 do
-        if not schema.unused(inst.type,get,"mod"..m) then
-          item(rows,"j"..m.."!",schema.label_for(inst.type,get,"mod"..m),"0-100")
+        if not schema.unused(inst.clade,get,"mod"..m) then
+          item(rows,"j"..m.."!",schema.label_for(inst.clade,get,"mod"..m),"0-100")
           any=true
         end
       end
     end
-    for _,target in ipairs(mx_j and {} or schema.shortcode(inst~=nil and inst.type or -1,letter,0) or {}) do
+    for _,target in ipairs(mx_j and {} or schema.shortcode(inst~=nil and inst.clade or -1,letter,0) or {}) do
       local field=target[1]
       -- midi: the external input's fields are the instrument's, no note changes them
-      if has[field] and not (inst.type==TYPE_MIDI and MIDI_AUDIO_FIELDS[field]) then
+      if has[field] and not (inst.clade==CLADE_MIDI and MIDI_AUDIO_FIELDS[field]) then
         local hint=schema.shortcode_hints[letter.."."..field] or {}
         local f=schema.field(field)
         item(rows,letter,hint.label or (f~=nil and f.label or field),hint.range)
@@ -119,7 +119,7 @@ function Help.pattern_rows(inst)
       end
     end
   end
-  if inst~=nil and inst.type==TYPE_MIDI then
+  if inst~=nil and inst.clade==CLADE_MIDI then
     item(rows,"j74!40","cc 74, value 40")
     note(rows,"any cc, several per note")
     note(rows,"j74!20:80 random value")
@@ -129,7 +129,7 @@ function Help.pattern_rows(inst)
     note(rows,"no instrument codes")
   end
 
-  if lfo_.has_lfos(inst~=nil and inst.type or -1) then
+  if lfo_.has_lfos(inst~=nil and inst.clade or -1) then
     heading(rows,"lfo")
     item(rows,"m","LFO n:rate:shape:amt")
     note(rows,"m1!48!sin!50  m2!!sqr")
@@ -162,10 +162,10 @@ function Help.pattern_rows(inst)
   item(rows,"( )","group into one step")
   item(rows,".","rest")
   item(rows,"-","hold the previous")
-  if inst~=nil and inst.type==TYPE_DRUM then
+  if inst~=nil and inst.clade==CLADE_DRUM then
     item(rows,"0-F","slice 1-16")
     item(rows,"03","slices together")
-  elseif inst~=nil and inst.type==TYPE_OILCAN then
+  elseif inst~=nil and inst.clade==CLADE_OILCAN then
     item(rows,"0-6","timbre 1-7")
     item(rows,"03","timbres together")
   elseif kit then
@@ -173,7 +173,7 @@ function Help.pattern_rows(inst)
     item(rows,"03","slots together")
     note(rows,"j i k l M on a note go")
     note(rows,"to the slot it plays")
-  elseif inst~=nil and inst.type==TYPE_CLIP then
+  elseif inst~=nil and inst.clade==CLADE_CLIP then
     note(rows,"plays from the slot launch,")
     note(rows,"looping by itself")
     item(rows,"0","restart the loop")
@@ -711,7 +711,7 @@ end
 -- the Instrument screen (lib/clade.lua), editing fields
 function Help.instrument_rows(inst)
   local rows={}
-  local ty=inst~=nil and schema.types[inst.type] or {}
+  local ty=inst~=nil and schema.clades[inst.clade] or {}
   heading(rows,"instrument")
   item(rows,"UP DOWN","select row")
   item(rows,"PAGE UP DOWN","4 at a time")
@@ -744,15 +744,15 @@ function Help.instrument_rows(inst)
   item(rows,"letters","type the name")
   note(rows,"name row: BACKSPACE")
   note(rows,"deletes a letter")
-  item(rows,"type","")
-  note(rows,"back to an earlier type:")
+  item(rows,"clade","")
+  note(rows,"back to an earlier clade:")
   note(rows,"its settings come back")
   note(rows,"(until restart, not saved)")
   if ty.sample then
     item(rows,"TAB","sample view")
     item(rows,"CTRL+O","load a sample")
     item(rows,"CTRL+R","record a sample")
-  elseif inst~=nil and inst.type==TYPE_OILCAN then
+  elseif inst~=nil and inst.clade==CLADE_OILCAN then
     item(rows,"CTRL+O","kits: load, save")
     item(rows,"CTRL+R","a sound at random")
     note(rows,"for the timbre shown;")
@@ -773,7 +773,7 @@ function Help.instrument_rows(inst)
     item(rows,"CTRL+V","paste slot")
     note(rows,"into the shown slot")
   end
-  if inst~=nil and inst.type==TYPE_SYNK then
+  if inst~=nil and inst.clade==CLADE_SYNK then
     item(rows,"model","16 oscillators;")
     note(rows,"timbre and color do in")
     note(rows,"each what suits it:")
@@ -787,14 +787,14 @@ function Help.instrument_rows(inst)
     note(rows,"one voice: a new note")
     note(rows,"cuts the one before")
   end
-  if inst~=nil and inst.type==TYPE_HRINGIR then
+  if inst~=nil and inst.clade==CLADE_HRINGIR then
     note(rows,"a struck resonator:")
     item(rows,"structure","harmonic to bell")
     item(rows,"brightness","the tone")
     item(rows,"damping","how long it rings")
     item(rows,"position","where it is struck")
   end
-  if inst~=nil and inst.type==TYPE_MIDI then
+  if inst~=nil and inst.clade==CLADE_MIDI then
     item(rows,"cc 1-4","a controller's number")
     note(rows,"past 127: pitch bend, then")
     note(rows,"aftertouch. Under it the")
@@ -803,7 +803,7 @@ function Help.instrument_rows(inst)
     note(rows,"bend: 64 is none")
     item(rows,"timing","its MIDI comes later")
   end
-  if lfo_.has_lfos(inst~=nil and inst.type or -1) then
+  if lfo_.has_lfos(inst~=nil and inst.clade or -1) then
     item(rows,"CTRL+I","LFO page")
     note(rows,"~ after a label: an LFO")
     note(rows,"moves that field")

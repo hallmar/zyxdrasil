@@ -198,7 +198,7 @@ function Sample:toggle_mono()
 end
 
 -- kind: "drum", "melodic" or "clip" (Schema.sample_kind). ask: a sample loaded by hand (file picker,
--- recording, type change). A drum sample then asks whether to find the cursors automatically or to
+-- recording, clade change). A drum sample then asks whether to find the cursors automatically or to
 -- place them by hand (see Sample:choose); a clip guesses its bpm.
 -- restoring: saved cursors come right after (Sample:loads), so a drum needs no onset detection
 function Sample:load_sample(path,kind,slices,ask,restoring)

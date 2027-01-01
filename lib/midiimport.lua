@@ -138,12 +138,12 @@ end
 
 -- "drum" or "oilcan" when the pattern reads its text as hex digits, "clip" for clips (no notes)
 local function hex_kind(ptn)
-  local itype=ptn~=nil and ptn:instrument_type() or nil
-  if itype==TYPE_DRUM then
+  local iclade=ptn~=nil and ptn:instrument_clade() or nil
+  if iclade==CLADE_DRUM then
     return "drum"
-  elseif itype==TYPE_OILCAN then
+  elseif iclade==CLADE_OILCAN then
     return "oilcan"
-  elseif itype==TYPE_CLIP then
+  elseif iclade==CLADE_CLIP then
     return "clip"
   end
 end
