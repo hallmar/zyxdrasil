@@ -13,12 +13,13 @@
 <div id="mySidenav" class="sidenav">
 <a href="javascript:void(0)" class="closebtn" onclick="closeNav()">&times;</a>
 <a href="#the title">Top</a>
-  <a href="#the title">Tracker view</a>
-  <a href="#the title">Pattern view</a>
-  <a href="#the title">Instrument view</a>
-  <a href="#the title">Mixer view</a>
-  <a href="#the title">FX settings</a>
-  <a href="#the title">Project settings</a>
+<a href="#the_pages">The pages/views</a>
+  <a href="#tracker_view">Tracker view</a>
+  <a href="#pattern_view">Pattern view</a>
+  <a href="#instrument_view">Instrument view</a>
+  <a href="#mixer_view">Mixer view</a>
+  <a href="#fx_settings">FX settings</a>
+  <a href="#project_settings">Project settings</a>
 </div>
 <!-- Use any element to open the sidenav -->
 <span class="openbtn" onclick="openNav()" aria-label="Open menu">&#9776;</span>
@@ -53,7 +54,7 @@ function closeNav() {
 <li>Plethora of sound engines/Clades that include melodic sample player, slice sample player, clip sample player (Ableton like), west coast synthesis engine, SH101 inspired clone, TB303 inspired clone, Braids inspired clone, 4 different drum machines and more!</li>
 </ul>
 
-<h1 id="Pages">The pages/views</h1>
+<h1 id="the_pages">The pages/views</h1>
 In this script I decided to implement a <kbd>CTRL</kbd>+<kbd>Character</kbd> to navigate between screens, this is kind of how zxcvbn did it but expanded. 
 <br><br>For some of these pages there are subpages, such as Pattern settings for Patterns and the LFO page for Instruments.
 The subpages are accessible via the keypress for the parent view, with it navigating back to the parent view with the same keypress.
@@ -87,8 +88,83 @@ Help - <kbd>CTRL</kbd>+<kbd>H</kbd>
 
 <h1 id="tracker_view">Tracker View</h1>
 When you open the script the first screen you see is the Tracker view. This is where you queue patterns, create new patterns and organize your trackers patterns to either create a song, series of songs or more. 
-<img src="images/tracker.png" alt=""
+<img src="images/tracker.png" alt="">
+Normally you are presented with an empty tracker view with no patterns available.<br>
+You need to first create a pattern, this is done with <kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>RIGHT</kbd><br>
+Then you can navigate to the pattern by either pressing <kbd>ENTER</kbd> or <kbd>CTRL</kbd>+<kbd>P</kbd>
+<br><br>
+Here's the list of keyboard combo's for the Tracker view.
+<br><br>
+<table>
+  <thead>
+    <tr><th>Keys</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><th colspan="2">Moving around</th></tr>
+    <tr><td><kbd>ARROWS</kbd></td><td>Move the cursor. Holding <kbd>UP</kbd> or <kbd>DOWN</kbd> keeps going.</td></tr>
+    <tr><td><kbd>PAGE UP</kbd> / <kbd>PAGE DOWN</kbd></td><td>Move 6 rows.</td></tr>
+    <tr><td><kbd>HOME</kbd> / <kbd>END</kbd></td><td>Go to the first / last filled row.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>HOME</kbd></td><td>Go to the playing row.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>1</kbd>-<kbd>8</kbd></td><td>Select track 1-8.</td></tr>
+    <tr><td><kbd>TAB</kbd></td><td>Show the slot's sample.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>F</kbd></td><td>Show where the pattern is used.</td></tr>
 
+    <tr><th colspan="2">Patterns in a slot</th></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>LEFT</kbd> / <kbd>RIGHT</kbd></td><td>Previous / next existing pattern. On an empty slot: the last used pattern.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>RIGHT</kbd></td><td>New empty pattern. Press again for the next free number.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>LEFT</kbd></td><td>On a new empty pattern: the free number below.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>C</kbd></td><td>Clone the pattern to a new number.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>BACKSPACE</kbd></td><td>Delete the pattern (press twice). It leaves every slot.</td></tr>
+
+    <tr><th colspan="2">Selecting, copying and pasting</th></tr>
+    <tr><td><kbd>SHIFT</kbd>+<kbd>ARROWS</kbd></td><td>Select slots. <kbd>ARROWS</kbd> or <kbd>ESC</kbd> drops the selection.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>C</kbd></td><td>Copy.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>X</kbd></td><td>Cut.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>V</kbd></td><td>Paste at the cursor, over what's there.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>V</kbd></td><td>Paste as copies with new pattern numbers. With all 8 tracks selected, row names are copied too.</td></tr>
+    <tr><td><kbd>BACKSPACE</kbd></td><td>Clear the slots.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>Z</kbd></td><td>Undo (cut, paste, clear, clone, row moves).</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>Y</kbd> or <kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
+
+    <tr><th colspan="2">Rows</th></tr>
+    <tr><td><kbd>INSERT</kbd></td><td>Insert an empty row. The rest moves down.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>DELETE</kbd></td><td>Delete the row. The rest moves up.</td></tr>
+    <tr><td><kbd>ALT</kbd>+<kbd>UP</kbd> / <kbd>DOWN</kbd></td><td>Move the row up / down.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>D</kbd></td><td>Duplicate the row right below, over what's there.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>D</kbd></td><td>Duplicate the row as new patterns.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>N</kbd></td><td>Name the row (4 characters, shown on the right). <kbd>ENTER</kbd> or <kbd>ESC</kbd> when done.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>N</kbd></td><td>Name the track (3 letters, shown instead of its number).</td></tr>
+
+    <tr><th colspan="2">Launching and playback</th></tr>
+    <tr><td><kbd>SPACE</kbd></td><td>Mark the slot. On an empty slot: mark a stop.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SPACE</kbd></td><td>Queue the marked slots. With no marks: queue this slot. On a slot that is waiting: take its launch back.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>SPACE</kbd></td><td>Queue the whole row.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>ENTER</kbd></td><td>Play / stop.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>ENTER</kbd></td><td>Silence.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>M</kbd></td><td>Mute the track.</td></tr>
+    <tr><td><kbd>SHIFT</kbd>+<kbd>M</kbd></td><td>Solo the track.</td></tr>
+    <tr><td><kbd>ALT</kbd>+<kbd>1</kbd>-<kbd>9</kbd>, <kbd>0</kbd></td><td>Mute group 1-10.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>UP</kbd> / <kbd>DOWN</kbd></td><td>Tempo. With <kbd>SHIFT</kbd>: by 10 BPM.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>Q</kbd></td><td>Next launch quantize setting. With <kbd>SHIFT</kbd>: the one before.</td></tr>
+
+    <tr><th colspan="2">FX throws</th></tr>
+    <tr><td><kbd>ALT</kbd>+<kbd>SHIFT</kbd>+<kbd>1</kbd>-<kbd>8</kbd></td><td>Reverb throw on track 1-8, while held.</td></tr>
+    <tr><td><kbd>ALT</kbd>+<kbd>SHIFT</kbd>+<kbd>Q</kbd>-<kbd>I</kbd></td><td>Delay throw on track 1-8, while held.</td></tr>
+
+    <tr><th colspan="2">Saving and bouncing</th></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>S</kbd></td><td>Quick save. The first time it asks for a name. A dot by the play mark means there is unsaved work.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>B</kbd></td><td>Bounce the slot to an audio clip or file (a MIDI slot: a .mid file). In the menu: <kbd>UP</kbd> / <kbd>DOWN</kbd> picks the row, <kbd>LEFT</kbd> / <kbd>RIGHT</kbd> the choice, <kbd>ENTER</kbd> starts, <kbd>ESC</kbd> ends it.</td></tr>
+
+    <tr><th colspan="2">Other</th></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>M</kbd></td><td>MIDI learn.</td></tr>
+
+    <tr><th colspan="2">Norns keys</th></tr>
+    <tr><td>Hold <kbd>K2</kbd></td><td>Delay throw on the selected track.</td></tr>
+    <tr><td>Hold <kbd>K3</kbd></td><td>Reverb throw on the selected track.</td></tr>
+    <tr><td><kbd>K1</kbd>+<kbd>K2</kbd></td><td>Mute / unmute the selected track.</td></tr>
+    <tr><td><kbd>K1</kbd>+<kbd>K3</kbd></td><td>Play / stop.</td></tr>
+  </tbody>
+</table>
 
 
 </div>
