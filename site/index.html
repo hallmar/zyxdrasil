@@ -17,6 +17,8 @@
   <a href="#tracker_view">Tracker view</a>
   <a href="#pattern_view">Pattern view</a>
   <a href="#instrument_view">Instrument view</a>
+  <a href="#sample_editor">Sample editor</a>
+  <a href="#sample_picker">Sample picker</a>
   <a href="#mixer_view">Mixer view</a>
   <a href="#fx_settings">FX settings</a>
   <a href="#project_settings">Project settings</a>
@@ -86,6 +88,30 @@ Track View - <kbd>CTRL</kbd>+<kbd>J</kbd>
 Help - <kbd>CTRL</kbd>+<kbd>H</kbd>
 <br>
 
+<h1 id="common_keys">Common keys</h1>
+<details>
+<summary>Keyboard combos</summary>
+<table>
+  <thead>
+    <tr><th>Keys</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><kbd>ARROWS</kbd></td><td>Move, select a row, change a value.</td></tr>
+    <tr><td><kbd>PAGE UP</kbd> / <kbd>PAGE DOWN</kbd></td><td>Move several rows at a time.</td></tr>
+    <tr><td><kbd>SHIFT</kbd>+<kbd>LEFT</kbd> / <kbd>RIGHT</kbd></td><td>Change a value in big steps.</td></tr>
+    <tr><td><kbd>+</kbd> / <kbd>_</kbd></td><td>Change a value by one step.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>Z</kbd></td><td>Undo.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>Y</kbd> or <kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>Z</kbd></td><td>Redo.</td></tr>
+    <tr><td><kbd>ESC</kbd></td><td>Back, or drop a selection.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>M</kbd></td><td>Mute the track.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>M</kbd></td><td>MIDI learn: move a control. Again: off.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>ENTER</kbd></td><td>Play / stop.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>H</kbd></td><td>Help for the current page. Again: close.</td></tr>
+    <tr><td><kbd>E2</kbd> / <kbd>E3</kbd></td><td>On settings pages: select a row / change its value.</td></tr>
+  </tbody>
+</table>
+</details>
+
 <h1 id="tracker_view">Tracker View</h1>
 When you open the script the first screen you see is the Tracker view. This is where you queue patterns, create new patterns and organize your trackers patterns to either create a song, series of songs or more. 
 <img src="images/tracker.png" alt="">
@@ -95,6 +121,8 @@ Then you can navigate to the pattern by either pressing <kbd>CTRL</kbd>+<kbd>P</
 <br><br>
 Here's the list of keyboard combo's for the Tracker view.
 <br><br>
+<details>
+<summary>Keyboard combos</summary>
 <table>
   <thead>
     <tr><th>Keys</th><th>What it does</th></tr>
@@ -165,7 +193,156 @@ Here's the list of keyboard combo's for the Tracker view.
     <tr><td><kbd>K1</kbd>+<kbd>K3</kbd></td><td>Play / stop.</td></tr>
   </tbody>
 </table>
+</details>
 
+<h1 id="pattern_view">Pattern view</h1>
+<details>
+<summary>Keyboard combos</summary>
+<table>
+  <thead>
+    <tr><th>Keys</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><kbd>CTRL</kbd>+<kbd>S</kbd></td><td>Apply the text. Until then the old text plays.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>Q</kbd></td><td>Clear the text.</td></tr>
+    <tr><td><kbd>SHIFT</kbd>+<kbd>UP</kbd> / <kbd>DOWN</kbd></td><td>Mark lines.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>C</kbd> / <kbd>X</kbd></td><td>Copy / cut the line.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>V</kbd></td><td>Paste above.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>D</kbd></td><td>Duplicate the line.</td></tr>
+    <tr><td><kbd>ALT</kbd>+<kbd>UP</kbd> / <kbd>DOWN</kbd></td><td>Move the line up / down.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>UP</kbd> / <kbd>DOWN</kbd></td><td>Line an octave up / down.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>UP</kbd> / <kbd>DOWN</kbd></td><td>Line a semitone up / down.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>B</kbd></td><td>Rewrite the line (invert, reverse, rotate, shuffle, euclid and more).</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy / paste the whole pattern.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>O</kbd></td><td>Import a MIDI file. Replaces the text.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>F</kbd></td><td>Show where the pattern is used.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>P</kbd></td><td>Pattern settings. Again: back to the pattern.</td></tr>
+    <tr><td><kbd>TAB</kbd></td><td>Sample view.</td></tr>
+    <tr><td><kbd>E1</kbd></td><td>Track volume.</td></tr>
+    <tr><td><kbd>E2</kbd> / <kbd>E3</kbd></td><td>Knob 1 / knob 2.</td></tr>
+    <tr><td><kbd>K2</kbd> / <kbd>K3</kbd></td><td>Previous / next track.</td></tr>
+  </tbody>
+</table>
+</details>
+
+<h1 id="instrument_view">Instrument view</h1>
+<details>
+<summary>Keyboard combos</summary>
+<table>
+  <thead>
+    <tr><th>Keys</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><kbd>CTRL</kbd>+<kbd>LEFT</kbd> / <kbd>RIGHT</kbd></td><td>Previous / next instrument.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>LEFT</kbd> / <kbd>RIGHT</kbd></td><td>A new instrument on a free number.</td></tr>
+    <tr><td><kbd>ENTER</kbd></td><td>Assign the instrument to the pattern. On the library row: save or load.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>SHIFT</kbd>+<kbd>C</kbd></td><td>Clone to the next free number.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>ALT</kbd>+<kbd>C</kbd> / <kbd>V</kbd></td><td>Copy the whole instrument / paste it over this one.</td></tr>
+    <tr><td>Letters</td><td>On the name row: type the name.</td></tr>
+    <tr><td><kbd>TAB</kbd></td><td>Sample view (sample instruments).</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>O</kbd></td><td>Load a sample (sample instruments).</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>R</kbd></td><td>Record a sample (sample instruments).</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>I</kbd></td><td>LFO page. Again: back to the instrument.</td></tr>
+  </tbody>
+</table>
+</details>
+
+<h1 id="sample_editor">Sample editor</h1>
+<details>
+<summary>Keyboard combos</summary>
+<table>
+  <thead>
+    <tr><th>Keys</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><kbd>CTRL</kbd>+<kbd>LEFT</kbd> / <kbd>RIGHT</kbd></td><td>Pick which cursor to move.</td></tr>
+    <tr><td><kbd>LEFT</kbd> / <kbd>RIGHT</kbd></td><td>Move the cursor. With <kbd>SHIFT</kbd>: big steps (clip: a beat).</td></tr>
+    <tr><td><kbd>UP</kbd> / <kbd>DOWN</kbd> or <kbd>=</kbd> / <kbd>-</kbd></td><td>Zoom.</td></tr>
+    <tr><td><kbd>SPACE</kbd></td><td>Listen. Clip: loop on / off.</td></tr>
+    <tr><td><kbd>ENTER</kbd></td><td>Drum: split here (a new slice). Melodic: listen. Clip: loop on / off.</td></tr>
+    <tr><td><kbd>BACKSPACE</kbd></td><td>Drum: delete the cursor.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>B</kbd></td><td>A list of things to do to the sample (normalize, mono; drum: detect onsets, grid of slices, save cursors).</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>R</kbd></td><td>Record a new sample.</td></tr>
+    <tr><td><kbd>TAB</kbd></td><td>Back.</td></tr>
+    <tr><td><kbd>E1</kbd></td><td>Drum: kick under the slice.</td></tr>
+    <tr><td><kbd>E2</kbd> / <kbd>E3</kbd></td><td>Move the cursor / zoom.</td></tr>
+    <tr><td><kbd>K2</kbd></td><td>Next cursor.</td></tr>
+    <tr><td><kbd>K3</kbd></td><td>Listen. Clip: loop on / off.</td></tr>
+    <tr><td><kbd>K1</kbd>+<kbd>K3</kbd></td><td>Drum: detect onsets.</td></tr>
+  </tbody>
+</table>
+</details>
+
+<h1 id="sample_picker">Sample picker</h1>
+<details>
+<summary>Keyboard combos</summary>
+<table>
+  <thead>
+    <tr><th>Keys</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><kbd>ENTER</kbd></td><td>Open the folder / listen to the file.</td></tr>
+    <tr><td><kbd>BACKSPACE</kbd></td><td>Up a folder.</td></tr>
+    <tr><td>Hold <kbd>ENTER</kbd></td><td>Load the sample.</td></tr>
+    <tr><td><kbd>M</kbd></td><td>Mark / unmark a file for a chain.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>A</kbd></td><td>Mark all files in this folder.</td></tr>
+    <tr><td>Hold <kbd>ENTER</kbd> with marks</td><td>Join the marked files into one, in the order marked, and load it.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>O</kbd></td><td>Back to the instrument.</td></tr>
+  </tbody>
+</table>
+</details>
+
+<h1 id="mixer_view">Mixer view</h1>
+<details>
+<summary>Keyboard combos</summary>
+<table>
+  <thead>
+    <tr><th>Keys</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><kbd>1</kbd>-<kbd>8</kbd></td><td>Raise track 1-8.</td></tr>
+    <tr><td><kbd>Q</kbd>-<kbd>I</kbd></td><td>Lower track 1-8.</td></tr>
+    <tr><td><kbd>9</kbd> / <kbd>O</kbd></td><td>Raise / lower the audio in.</td></tr>
+    <tr><td><kbd>0</kbd> / <kbd>P</kbd></td><td>Raise / lower the audio out.</td></tr>
+    <tr><td><kbd>SHIFT</kbd>+ any of the above</td><td>Big steps.</td></tr>
+    <tr><td><kbd>TAB</kbd></td><td>Next page: volume, knob 1-4.</td></tr>
+    <tr><td><kbd>M</kbd></td><td>Mute the track.</td></tr>
+    <tr><td><kbd>SHIFT</kbd>+<kbd>M</kbd></td><td>Solo the track.</td></tr>
+    <tr><td><kbd>ENTER</kbd></td><td>On the in / out strip: audio in / out settings.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>L</kbd></td><td>Audio out master FX. Again: back to the mixer.</td></tr>
+  </tbody>
+</table>
+</details>
+
+<h1 id="fx_settings">FX settings</h1>
+<details>
+<summary>Keyboard combos</summary>
+<table>
+  <thead>
+    <tr><th>Keys</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><kbd>BACKSPACE</kbd></td><td>Set the row back to its default value.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>K</kbd></td><td>Back to the Tracker view.</td></tr>
+  </tbody>
+</table>
+</details>
+
+<h1 id="project_settings">Project settings</h1>
+<details>
+<summary>Keyboard combos</summary>
+<table>
+  <thead>
+    <tr><th>Keys</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><kbd>ENTER</kbd></td><td>Do it (save, load and so on). Load and overwriting a taken name need <kbd>ENTER</kbd> twice.</td></tr>
+    <tr><td>Letters, <kbd>0</kbd>-<kbd>9</kbd>, <kbd>-</kbd>, <kbd>_</kbd></td><td>Type a name for "save as". <kbd>SPACE</kbd> types <kbd>_</kbd>.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>U</kbd></td><td>Close and go back to the screen you were on.</td></tr>
+    <tr><td><kbd>CTRL</kbd>+<kbd>K</kbd></td><td>Back to the Tracker view.</td></tr>
+  </tbody>
+</table>
+</details>
 
 </div>
   </body>

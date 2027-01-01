@@ -439,3 +439,9 @@ button {
   font-weight: 600;
 }
 
+
+/* collapsible key tables */
+details > summary {
+  cursor: pointer;
+  margin: 10px 0;
+}
