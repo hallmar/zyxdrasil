@@ -20,6 +20,7 @@ if not string.find(package.cpath,"/home/we/dust/code/zyxdrasil/lib/") then
   package.cpath=package.cpath..";/home/we/dust/code/zyxdrasil/lib/?.so"
 end
 json=require("cjson")
+VERSION="1.0.0" -- shown on the "update zyxdrasil" row of Project settings; keep in step with the first line
 look=include("lib/look") -- the screen levels every page shares
 PAGE_ROWS=4 -- PAGE UP/DOWN: rows per press, on the Pattern screen and in the menus (once per press, no repeat)
 parse_chain=include("lib/parse_chain")

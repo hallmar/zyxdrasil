@@ -583,6 +583,8 @@ function projectmenu:redraw()
           value=self:cleanup_value()
         elseif r.id=="template" then
           value=projectfile_.template() or "none"
+        elseif r.id=="update" then
+          value="v"..VERSION -- the version running now
         elseif r.param=="lap_timer" and lap_.on() then
           value="total "..lap_.text(lap_.total) -- (only stop all, CTRL+SHIFT+ENTER, sets it to zero)
         elseif r.param~=nil then
